@@ -1,8 +1,8 @@
-"""示例：子弹图（bullet chart，`geom_rect` 区间背景 + `geom_col` 实际值）。
+"""示例：子弹图（bullet chart，`geom_rect` 区间背景 + 实际值横条）。
 
 对应参考图 <https://www.bioinformatics.com.cn/plot_basic_bullet_chart_078_en>（SRplot）。
-六个质控指标：每行铺三段性能区间（0–60 / 60–85 / 85–100），实际值画成细柱，
-目标值画成一条竖直短线。数据手写，重跑得到逐字节相同的 PNG / SVG。
+六个质控指标：每行铺三段性能区间（0–60 / 60–85 / 85–100），实际值画成一根从 0
+拉起的细横条，目标值画成一条竖直短线。数据手写，重跑得到逐字节相同的 PNG / SVG。
 
     pixi run examples:bullet-chart      # 重画本目录下的 bullet-chart.png / .svg
 """
@@ -19,7 +19,6 @@ if str(_SRC) not in sys.path:
 from gg4py import (
     aes,
     from_dict,
-    geom_col,
     geom_rect,
     geom_segment,
     ggplot,
@@ -65,6 +64,19 @@ def bands():
     return from_dict(rows)
 
 
+def bars():
+    """每个指标一根 0 → actual 的横条，共 6 个矩形。"""
+    n = len(METRICS)
+    return from_dict(
+        {
+            "xmin": [0.0] * n,
+            "xmax": ACTUAL,
+            "ymin": [i - 0.15 for i in range(n)],
+            "ymax": [i + 0.15 for i in range(n)],
+        }
+    )
+
+
 def plot() -> ggplot:
     bands_data = bands()
     return (
@@ -77,7 +89,13 @@ def plot() -> ggplot:
             colour="white",
             linewidth=0.4,
         )
-        + geom_col(width=0.3, fill="#3C6E9E")
+        # 实际值：0 → actual 的横条（用矩形而不是 geom_col，见 PR 说明）。
+        + geom_rect(
+            mapping=aes(xmin="xmin", xmax="xmax", ymin="ymin", ymax="ymax"),
+            data=bars(),
+            inherit_aes=False,
+            fill="#3C6E9E",
+        )
         # 目标标记：一条跨过柱高的竖线。
         + geom_segment(
             aes(x="target", xend="target", y="ymin_metric", yend="ymax_metric"),

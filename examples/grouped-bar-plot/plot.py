@@ -34,7 +34,8 @@ SLUG = "grouped-bar-plot"
 SIZE_IN = (7.4, 4.8)
 
 CATEGORIES = ["PI3K", "MAPK", "JAK-STAT", "TGF-beta", "Wnt", "Notch"]
-GROUPS = ["Wild type", "Mutant"]
+#: 两组按字母序排列：图例顺序、dodge 左右与色值绑定都跟着这个顺序走。
+GROUPS = ["Control", "Treated"]
 #: 两组 × 六个通路的柱高（富集分数）。
 VALUES = [
     [68.4, 55.2, 47.8, 39.5, 31.2, 24.6],
@@ -82,7 +83,8 @@ def plot() -> ggplot:
             size=2.9,
             colour="#333333",
         )
-        + scale_fill_manual(values=FILLS, name=None)
+        # `limits` 钉住图例顺序与色值绑定：Control 蓝、Treated 橙（与 `GROUPS` 同序）。
+        + scale_fill_manual(values=FILLS, name=None, limits=GROUPS)
         + labs(title="Pathway enrichment score", x=None, y="Enrichment score")
         + theme_bw()
         # 分组柱之间不需要竖向网格线，图例放顶部一行更像参考页。

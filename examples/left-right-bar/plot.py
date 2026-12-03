@@ -25,7 +25,7 @@ from gg4py import (
     ggplot,
     labs,
     scale_fill_manual,
-    scale_y_discrete,
+    scale_x_discrete,
     theme_bw,
 )
 from ggcore.theme import element_blank, theme
@@ -56,7 +56,8 @@ def plot() -> ggplot:
         + coord_flip()
         + geom_hline(yintercept=0.0, linewidth=0.6, colour="#555555")
         + scale_fill_manual(values=FILLS, name=None)
-        + scale_y_discrete(limits=GENES)
+        # `coord_flip()` 之前基因在 x 轴上，类别顺序由 x 标度决定（翻转后渲染在 y 轴）。
+        + scale_x_discrete(limits=GENES)
         + labs(title="Differential expression", x=None, y="log2 fold change")
         + theme_bw()
         + theme(**{"panel.grid.major.y": element_blank(), "legend.position": "top"})

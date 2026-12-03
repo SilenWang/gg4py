@@ -16,7 +16,7 @@ _SRC = Path(__file__).resolve().parents[2] / "src"
 if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
-from gg4py import aes, from_dict, geom_point, geom_segment, ggplot, labs, theme_bw
+from gg4py import aes, from_dict, geom_linerange, geom_point, ggplot, labs, theme_bw
 
 SLUG = "stem-plot"
 SIZE_IN = (7.2, 4.6)
@@ -27,15 +27,15 @@ VALUES = [42.5, 38.1, 33.7, 29.4, 25.8, 21.2, 16.6, 11.3]
 
 
 def data():
-    """8 个基因 × 1 个数值；x 是离散类别，y 是实数。"""
-    return from_dict({"gene": GENES, "value": VALUES})
+    """8 个基因 × 1 个数值；`zero` 列是每根杆的固定起点（基线 0）。"""
+    return from_dict({"gene": GENES, "value": VALUES, "zero": [0.0] * len(GENES)})
 
 
 def plot() -> ggplot:
     return (
         ggplot(data(), aes(x="gene", y="value"))
-        # 常量参数写在 aes 外面：每根杆都从 y = 0 拉起。
-        + geom_segment(aes(xend="gene"), yend=0.0, linewidth=0.9, colour="#4A6FA5")
+        # 杆用 `geom_linerange`：ymin / ymax 两端都走美学映射，0 → 数值。
+        + geom_linerange(aes(ymin="zero", ymax="value"), linewidth=0.9, colour="#4A6FA5")
         + geom_point(size=3.0, colour="#1F3B57")
         + labs(title="Mutation burden by gene", x=None, y="Mutations per Mb")
         + theme_bw()

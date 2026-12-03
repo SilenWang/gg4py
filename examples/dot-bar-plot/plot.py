@@ -19,8 +19,8 @@ if str(_SRC) not in sys.path:
 from gg4py import (
     aes,
     from_dict,
+    geom_errorbarh,
     geom_point,
-    geom_segment,
     ggplot,
     labs,
     scale_x_continuous,
@@ -46,26 +46,31 @@ CATEGORIES = list(COUNTS)
 
 
 def data():
-    """线段的两个端点，以及 1..count 的整数点。"""
-    segment = {"category": [], "x": [], "xend": []}
+    """横条的两端（0 → count），以及 1..count 的整数点。"""
+    bars = {"category": [], "zero": [], "count": []}
     dots = {"category": [], "step": []}
     for name in CATEGORIES:
         count = COUNTS[name]
-        segment["category"].append(name)
-        segment["x"].append(0)
-        segment["xend"].append(count)
+        bars["category"].append(name)
+        bars["zero"].append(0.0)
+        bars["count"].append(float(count))
         for step in range(1, count + 1):
             dots["category"].append(name)
             dots["step"].append(step)
-    return from_dict(segment), from_dict(dots)
+    return from_dict(bars), from_dict(dots)
 
 
 def plot() -> ggplot:
-    line, dots = data()
+    bars, dots = data()
     return (
-        # 线段与点两层各自带数据：层内 `aes()` 覆盖底图映射。
-        ggplot(line, aes(y="category"))
-        + geom_segment(aes(x="x", xend="xend", yend="category"), linewidth=0.7, colour="#B9C8D6")
+        # 横条与点阵两层各自带数据：层内 `aes()` 覆盖底图映射。
+        ggplot(bars, aes(y="category"))
+        + geom_errorbarh(
+            aes(xmin="zero", xmax="count", y="category"),
+            height=0,
+            linewidth=0.7,
+            colour="#B9C8D6",
+        )
         + geom_point(mapping=aes(x="step", y="category"), data=dots, size=3.0, colour="#2C6E9B")
         + scale_y_discrete(limits=CATEGORIES)
         + scale_x_continuous(breaks=list(range(0, 14)))
