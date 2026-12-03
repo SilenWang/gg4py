@@ -1,0 +1,7 @@
+family = "geom-col"
+features = ["aes-mapping", "colour-aes", "scale-discrete", "scale-limits", "coord-flip"]
+ci = true
+title = "SRplot 复刻：基因上下调倍数条形图"
+source = "svglite:ggplot2 4.0.3 (R 4.5.3, svglite 2.2.2) 复刻 SRplot:https://www.bioinformatics.com.cn/plot_basic_gene_up_down_bar_plot_014_en"
+tolerance = { png = 0.02 }
+notes = "1 行 × 7 列 demo 数据（基因名 + log2FC）转长表；正值红、负值绿，0 基线由 geom_hline 画出，x 标签旋转 45°。"

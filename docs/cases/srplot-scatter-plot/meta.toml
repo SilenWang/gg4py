@@ -1,0 +1,7 @@
+family = "geom-point"
+features = ["aes-mapping", "scale-limits", "stat-smooth"]
+ci = true
+title = "SRplot 复刻：带线性拟合的散点图"
+source = "svglite:ggplot2 4.0.3 (R 4.5.3, svglite 2.2.2) 复刻 SRplot:https://www.bioinformatics.com.cn/plot_basic_scatter_plot_053_en"
+tolerance = { png = 0.02 }
+notes = "10 个基因的 X/Y 值：shape 21 的填充与描边（fill #4C78A8 / colour black / stroke 0.6），叠加 method=\"lm\" 的拟合线。"

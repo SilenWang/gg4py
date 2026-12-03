@@ -1,0 +1,7 @@
+family = "geom-point"
+features = ["colour-aes", "scale-discrete", "scale-limits", "multi-layer"]
+ci = true
+title = "SRplot 复刻：带倍数变化线的散点图"
+source = "svglite:ggplot2 4.0.3 (R 4.5.3, svglite 2.2.2) 复刻 SRplot:https://www.bioinformatics.com.cn/plot_basic_scatter_plot_with_fc_lines_044_en"
+tolerance = { png = 0.02 }
+notes = "12500 个点由整数公式确定性生成（R 与 Python 逐值相同，不内联整表）；y = x ± 1 两条线分 up / not changed / down 三色。"

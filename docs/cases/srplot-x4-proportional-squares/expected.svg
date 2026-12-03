@@ -1,0 +1,58 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' width='288.00pt' height='288.00pt' viewBox='0 0 288.00 288.00'>
+<g class='svglite'>
+<defs>
+  <style type='text/css'><![CDATA[
+    .svglite line, .svglite polyline, .svglite polygon, .svglite path, .svglite rect, .svglite circle {
+      fill: none;
+      stroke: #000000;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-miterlimit: 10.00;
+    }
+    .svglite text {
+      white-space: pre;
+    }
+    .svglite g.glyphgroup path {
+      fill: inherit;
+      stroke: none;
+    }
+  ]]></style>
+</defs>
+<rect width='100%' height='100%' style='stroke: none; fill: #FFFFFF;'/>
+<defs>
+  <clipPath id='cpMC4wMHwyODguMDB8MC4wMHwyODguMDA='>
+    <rect x='0.00' y='0.00' width='288.00' height='288.00' />
+  </clipPath>
+</defs>
+<g clip-path='url(#cpMC4wMHwyODguMDB8MC4wMHwyODguMDA=)'>
+<rect x='0.00' y='0.00' width='288.00' height='288.00' style='stroke-width: 0.00; stroke: none;' />
+</g>
+<defs>
+  <clipPath id='cpMC4wMHwyMzMuNjV8MC4wMHwyODguMDA='>
+    <rect x='0.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000' y='0.00' width='233.65' height='288.00' />
+  </clipPath>
+</defs>
+<g clip-path='url(#cpMC4wMHwyMzMuNjV8MC4wMHwyODguMDA=)'>
+<rect x='23.48' y='28.94' width='83.88' height='103.39' style='stroke-width: 1.07; stroke: none; stroke-linecap: butt; stroke-linejoin: miter; fill: #E64B35;' />
+<rect x='121.50' y='23.04' width='93.46' height='115.20' style='stroke-width: 1.07; stroke: none; stroke-linecap: butt; stroke-linejoin: miter; fill: #4DBBD5;' />
+<rect x='26.40' y='159.26' width='78.04' height='96.19' style='stroke-width: 1.07; stroke: none; stroke-linecap: butt; stroke-linejoin: miter; fill: #00A087;' />
+<rect x='136.68' y='168.48' width='63.09' height='77.76' style='stroke-width: 1.07; stroke: none; stroke-linecap: butt; stroke-linejoin: miter; fill: #3C5488;' />
+<text x='65.42' y='83.97' text-anchor='middle' style='font-size: 9.67px;fill: #FFFFFF; font-family: "Arimo";' textLength='49.09px' lengthAdjust='spacingAndGlyphs'>geneA 26.6</text>
+<text x='168.23' y='83.97' text-anchor='middle' style='font-size: 9.67px;fill: #FFFFFF; font-family: "Arimo";' textLength='49.45px' lengthAdjust='spacingAndGlyphs'>geneB 33.0</text>
+<text x='65.42' y='210.69' text-anchor='middle' style='font-size: 9.67px;fill: #FFFFFF; font-family: "Arimo";' textLength='49.98px' lengthAdjust='spacingAndGlyphs'>geneC 23.0</text>
+<text x='168.23' y='210.69' text-anchor='middle' style='font-size: 9.67px;fill: #FFFFFF; font-family: "Arimo";' textLength='49.98px' lengthAdjust='spacingAndGlyphs'>geneD 15.0</text>
+</g>
+<g clip-path='url(#cpMC4wMHwyODguMDB8MC4wMHwyODguMDA=)'>
+<text x='239.32' y='110.48' style='font-size: 11.00px; font-family: "Arimo";' textLength='24.50px' lengthAdjust='spacingAndGlyphs'>gene</text>
+<rect x='240.03' y='117.81' width='15.86' height='15.86' style='stroke-width: 1.07; stroke: none; stroke-linecap: butt; stroke-linejoin: miter; fill: #E64B35;' />
+<rect x='240.03' y='135.09' width='15.86' height='15.86' style='stroke-width: 1.07; stroke: none; stroke-linecap: butt; stroke-linejoin: miter; fill: #4DBBD5;' />
+<rect x='240.03' y='152.37' width='15.86' height='15.86' style='stroke-width: 1.07; stroke: none; stroke-linecap: butt; stroke-linejoin: miter; fill: #00A087;' />
+<rect x='240.03' y='169.65' width='15.86' height='15.86' style='stroke-width: 1.07; stroke: none; stroke-linecap: butt; stroke-linejoin: miter; fill: #3C5488;' />
+<text x='262.08' y='128.78' style='font-size: 8.80px; font-family: "Arimo";' textLength='25.44px' lengthAdjust='spacingAndGlyphs'>geneA</text>
+<text x='262.08' y='146.06' style='font-size: 8.80px; font-family: "Arimo";' textLength='25.44px' lengthAdjust='spacingAndGlyphs'>geneB</text>
+<text x='262.08' y='163.34' style='font-size: 8.80px; font-family: "Arimo";' textLength='25.92px' lengthAdjust='spacingAndGlyphs'>geneC</text>
+<text x='262.08' y='180.62' style='font-size: 8.80px; font-family: "Arimo";' textLength='25.92px' lengthAdjust='spacingAndGlyphs'>geneD</text>
+</g>
+</g>
+</svg>

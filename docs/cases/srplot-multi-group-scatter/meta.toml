@@ -1,0 +1,7 @@
+family = "geom-smooth"
+features = ["aes-grouping", "colour-aes", "shape-aes", "scale-discrete", "stat-smooth"]
+ci = true
+title = "SRplot 复刻：多组散点 + 回归线"
+source = "svglite:ggplot2 4.0.3 (R 4.5.3, svglite 2.2.2) 复刻 SRplot:https://www.bioinformatics.com.cn/plot_basic_multi_group_scatter_plot_041_en"
+tolerance = { png = 0.02 }
+notes = "两组（g1/g2）各 4/6 点，`geom_smooth(method=\"lm\")` 按组拟合，颜色与点形状由两个 manual scale 固定。"

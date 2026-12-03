@@ -1,0 +1,7 @@
+family = "geom-col"
+features = ["fill-aes", "scale-discrete", "scale-limits", "coord-flip", "sec-axis"]
+ci = true
+title = "SRplot 复刻：双 Y 轴人口金字塔"
+source = "svglite:ggplot2 4.0.3 (R 4.5.3, svglite 2.2.2) 复刻 SRplot:https://www.bioinformatics.com.cn/plot_basic_dual_y_axis_horizontal_bar_plot_037_en"
+tolerance = { png = 0.02 }
+notes = "18 个年龄组：Women 取负值画在左半、Men 画在右半；coord_flip 后横向，负半轴标签取绝对值。"

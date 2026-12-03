@@ -1,0 +1,7 @@
+family = "geom-segment"
+features = ["aes-mapping", "colour-aes", "scale-discrete", "scale-limits"]
+ci = true
+title = "SRplot 复刻：哑铃图"
+source = "svglite:ggplot2 4.0.3 (R 4.5.3, svglite 2.2.2) 复刻 SRplot:https://www.bioinformatics.com.cn/plot_basic_dumbbell_chart_032_en"
+tolerance = { png = 0.02 }
+notes = "23 个基因的 CNV 频率：Deletion（红）/ Amplification（蓝）两点由灰线相连；y 轴按原始行序倒排，第一行在顶部。"

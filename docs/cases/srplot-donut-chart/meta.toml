@@ -1,0 +1,7 @@
+family = "coord"
+features = ["coord-polar", "fill-aes", "scale-discrete", "scale-limits"]
+ci = true
+title = "SRplot 复刻：圆环图"
+source = "svglite:ggplot2 4.0.3 (R 4.5.3, svglite 2.2.2) 复刻 SRplot:https://www.bioinformatics.com.cn/plot_basic_donut_chart_plot_051_en"
+tolerance = { png = 0.02 }
+notes = "极坐标 + x 轴留白挖孔：柱固定在 x=2、范围 0.5–2.5，`coord_polar(theta=\"y\")` 后中心 1 个单位宽成孔。"

@@ -1,0 +1,7 @@
+family = "geom-line"
+features = ["aes-grouping", "colour-aes", "shape-aes", "scale-discrete", "scale-limits"]
+ci = true
+title = "SRplot 复刻：表达量配对连线图"
+source = "svglite:ggplot2 4.0.3 (R 4.5.3, svglite 2.2.2) 复刻 SRplot:https://www.bioinformatics.com.cn/plot_basic_expression_connection_lines_029_en"
+tolerance = { png = 0.02 }
+notes = "7 个重复的配对表达量：Normal 方形 / Cancer 圆形，同一 rep 用灰线相连；左右端点是两种独立 marker。"

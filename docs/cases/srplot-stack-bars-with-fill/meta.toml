@@ -1,0 +1,7 @@
+family = "geom-rect"
+features = ["aes-mapping", "fill-aes", "colour-aes", "scale-discrete", "scale-limits"]
+ci = true
+title = "SRplot 复刻：带连接线的堆叠柱"
+source = "svglite:ggplot2 4.0.3 (R 4.5.3, svglite 2.2.2) 复刻 SRplot:https://www.bioinformatics.com.cn/plot_basic_vertical_stackbar_with_links_and_fill_plot_038_en"
+tolerance = { png = 0.02 }
+notes = "5 个样本 × 5 个区段：geom_rect 画堆叠块、geom_segment 连相邻样本同段顶边；图例固定 5UTR → 3UTR。"
