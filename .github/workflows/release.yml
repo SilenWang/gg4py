@@ -9,7 +9,7 @@
 # 需要的仓库设置：
 #   PyPI 端    pypi.org → Your projects → Publishing → 添加上 GitHub publisher：
 #              owner `SilenWang`、repo `gg4py`、workflow `release.yml`、environment `pypi`
-#              （首次发布用 pending publisher；abandon / invalid / maintenance 三种）。
+#              （项目还不存在时用 pending publisher，第一次上传成功后才真正建项目）。
 #   secrets.PREFIX_DEV_TOKEN  prefix.dev 频道写权限（与 SilenWang/Recipes 同名）
 #   vars.PREFIX_CHANNEL       频道名：`sylens`
 name: release
