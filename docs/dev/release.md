@@ -76,6 +76,10 @@ gg4py = "0.1.0.*"
 | secret | `PREFIX_DEV_TOKEN` | prefix.dev 频道写权限（与 Recipes 仓库同名 secret） |
 | secret 或 variable | `PREFIX_CHANNEL` | `sylens`；两处都读（先 variable，后 secret），放哪个都行 |
 
+换频道时要改**两处**：CI 的 `PREFIX_CHANNEL`（上传到哪）与 `pixi.toml` 的
+`package:channel` 里 `-c https://prefix.dev/sylens`（从哪解 skia-python）。
+后者是 solve 用的，硬编码是为了本地不设变量也能构建。
+
 因为两个触发可能先后各跑一次（先推 tag 再建 Release），上传步骤是幂等的：
 PyPI 用 `uv publish --check-url`，prefix.dev 用 `rattler-build upload -s`，
 已存在的文件跳过而不是报错。

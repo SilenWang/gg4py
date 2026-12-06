@@ -414,6 +414,9 @@ bench = "pytest benchmarks -q --benchmark-autosave"
 # 里的 import / pip check / 构图出图的冒烟（上传器只上传、不测试）。
 # conda-forge 供 python / numpy / 字体，本频道供自维护的 skia-python；顺序即
 # 优先级，本频道的包不会从 conda-forge 被拿走。
+# 换频道要改**两处**：这里的 `-c https://prefix.dev/sylens`（solve 用，保证本地
+# 不设变量也能构建）与 CI 的 `PREFIX_CHANNEL`（上传用）。pixi 的任务命令只做
+# `$VAR` 替换、不支持 `${VAR:-default}`，所以没法安全地只留一处。
 "package:channel" = { cmd = "rattler-build build --recipe recipe/recipe.yaml --test native -c conda-forge -c https://prefix.dev/sylens --output-dir dist/channel", depends-on = ["build:dist", "version:check"] }
 # PREFIX_CHANNEL=<user>/<channel>（rattler-build upload 直接读这个环境变量），
 # 认证用 `pixi auth login prefix.dev --token <key>` 或 PREFIX_API_KEY。
