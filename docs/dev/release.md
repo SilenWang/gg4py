@@ -73,7 +73,7 @@ gg4py = "0.1.0.*"
 | --- | --- | --- |
 | PyPI 设置 | Trusted Publisher | 在 pypi.org → Your projects → Publishing 添加：owner `SilenWang`、repo `gg4py`、workflow `release.yml`、environment `pypi`。项目还不存在时用 **pending publisher**，第一次成功上传后自动建项目 |
 | secret | `PREFIX_DEV_TOKEN` | prefix.dev 频道写权限（与 Recipes 仓库同名 secret） |
-| variable | `PREFIX_CHANNEL` | `sylens` |
+| secret 或 variable | `PREFIX_CHANNEL` | `sylens`；两处都读（先 variable，后 secret），放哪个都行 |
 
 因为两个触发可能先后各跑一次（先推 tag 再建 Release），上传步骤是幂等的：
 PyPI 用 `uv publish --check-url`，prefix.dev 用 `rattler-build upload -s`，
