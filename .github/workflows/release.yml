@@ -1,15 +1,20 @@
-# 发布：GitHub tag `v<version>` + release 触发，先复跑产物自检，再上传。
+# 发布：推 `v<version>` tag 即发版。同一轮 tag 同时喂三条分发链，版本号只有一处
+# 事实源（`src/ggcore/__init__.py`），tag 名必须与它一致，否则第一步就红。
 #
-# 需要先在仓库设置里配好（0.1.0 手工发时用本机凭据，这几项等切到 CI 再填）：
-#   secrets.PYPI_API_TOKEN       PyPI API token（或改用 Trusted Publishing）
-#   secrets.PREFIX_API_KEY       prefix.dev 频道写权限的 key
-#   vars.PREFIX_CHANNEL          例如 silenseek14/gg4py
-# 步骤与已知限制见 docs/dev/release.md。
+#   PyPI      → wheel + sdist
+#   prefix.dev → recipe/recipe.yaml 构建的频道包（不是 conda：工具链是
+#                pixi / rattler-build / prefix.dev）
+#   GitHub    → release 附件
+#
+# 需要的仓库设置：
+#   secrets.PYPI_API_TOKEN    PyPI API token（scope 含 `gg4py`）
+#   secrets.PREFIX_DEV_TOKEN  prefix.dev 频道写权限（与 SilenWang/Recipes 同名）
+#   vars.PREFIX_CHANNEL       频道名，例如 `sylens`
 name: release
 
 on:
-  release:
-    types: [published]
+  push:
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
       publish:
@@ -17,47 +22,63 @@ on:
         type: boolean
         default: false
 
-permissions:
-  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
     name: build and check
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - uses: prefix-dev/setup-pixi@v0.8.0
+      - uses: prefix-dev/setup-pixi@v0.9.4
         with:
           environments: default
           cache: true
+
+      # tag 名 ↔ 代码里的版本号：三处副本（ggcore / pixi.toml / recipe）已经由
+      # version:check 对齐，这里再钉住 tag，避免 v0.1.1 的 tag 发出 0.1.0。
+      - name: tag matches the code version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          code=$(pixi run python -c "import sys; sys.path.insert(0, 'src'); import ggcore; print(ggcore.__version__)")
+          tag="${GITHUB_REF#refs/tags/v}"
+          echo "tag: $tag, code: $code"
+          test "$tag" = "$code"
       - name: version agrees everywhere
         run: pixi run version:check
+
       - name: wheel + sdist, installed and drawn from
         run: pixi run release:check
-      - name: conda package (recipe tests included)
-        run: pixi run package:conda
+
+      # 频道包从上面那份 sdist 构建。skia-python 是本频道自维护的包
+      # （SilenWang/Recipes/skia-python），CI 从 prefix.dev/sylens 求解它。
+      - name: prefix.dev package (recipe tests included)
+        run: pixi run package:channel
+
       - uses: actions/upload-artifact@v4
         with:
           name: dist
           path: |
             dist/*.whl
             dist/*.tar.gz
-            dist/conda/noarch/*.conda
+            dist/channel/noarch/*.conda
 
   publish:
     name: publish
     needs: build
-    if: github.event_name == 'release' || inputs.publish
+    if: startsWith(github.ref, 'refs/tags/') || inputs.publish
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     environment: pypi
     permissions:
-      contents: read
-      id-token: write  # Trusted Publishing（换成 API token 时不需要）
+      contents: write
+      id-token: write
     steps:
       - uses: actions/checkout@v4
-      - uses: prefix-dev/setup-pixi@v0.8.0
+      - uses: prefix-dev/setup-pixi@v0.9.4
         with:
           environments: default
           cache: true
@@ -65,13 +86,25 @@ jobs:
         with:
           name: dist
           path: dist
+
       - name: upload to PyPI
         env:
           TWINE_USERNAME: __token__
           TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
         run: pixi run publish:pypi
+
       - name: upload to prefix.dev
         env:
-          PREFIX_API_KEY: ${{ secrets.PREFIX_API_KEY }}
+          PREFIX_DEV_TOKEN: ${{ secrets.PREFIX_DEV_TOKEN }}
           PREFIX_CHANNEL: ${{ vars.PREFIX_CHANNEL }}
-        run: pixi run publish:prefix
+        run: |
+          pixi auth login prefix.dev --token "$PREFIX_DEV_TOKEN"
+          pixi run publish:prefix
+
+      - name: GitHub release with the artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" dist/*.whl dist/*.tar.gz dist/channel/noarch/*.conda --clobber

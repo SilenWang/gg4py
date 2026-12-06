@@ -393,9 +393,9 @@ bench = "pytest benchmarks -q --benchmark-autosave"
 
 # --- 发布（0.1.0 起）--------------------------------------------------------
 # 唯一事实源是 `src/ggcore/__init__.py` 的 `__version__`：pixi 工作区版本、
-# pyproject/PyPI 元数据与 conda recipe 都由 `version:check` 对齐。步骤与凭据
+# pyproject/PyPI 元数据与 recipe/recipe.yaml 都由 `version:check` 对齐。步骤与凭据
 # 见 docs/dev/release.md。`build:dist` 是唯一产物入口——wheel / sdist 落在
-# dist/，conda 包从同一份 sdist 构建，两条分发链的字节来源一致。
+# dist/，频道包从同一份 sdist 构建，两条分发链的字节来源一致。
 "version:check" = "python tools/gates/check_version.py"
 # --no-isolation：hatchling 已由 pixi 装进 dev 环境，构建不再联网。
 "build:dist" = "python -m build --no-isolation --outdir dist"
@@ -406,12 +406,15 @@ bench = "pytest benchmarks -q --benchmark-autosave"
 "publish:pypi" = "twine upload dist/*.whl dist/*.tar.gz"
 # TestPyPI 预发：先验元数据与 README 渲染，再发正式。
 "publish:pypi:test" = "twine upload --repository testpypi dist/*.whl dist/*.tar.gz"
-# conda 包：从 build:dist 那份 sdist 构建，并先跑 recipe 里的 import / pip check /
-# 构图冒烟（`pixi upload` 只上传、不测试）。
-"package:conda" = { cmd = "rattler-build build --recipe packaging/conda/recipe.yaml --test native --output-dir dist/conda", depends-on = ["build:dist", "version:check"] }
-# PREFIX_CHANNEL=<user>/<channel>（pixi upload 直接读这个环境变量），
-# 认证用 `pixi auth login prefix.dev` 或 PREFIX_API_KEY。
-"publish:prefix" = { cmd = "pixi upload prefix dist/conda/noarch/*.conda", depends-on = ["package:conda"] }
+# 频道包（rattler-build，不是 conda）：从 build:dist 那份 sdist 构建，并跑 recipe
+# 里的 import / pip check / 构图出图的冒烟（上传器只上传、不测试）。
+# conda-forge 供 python / numpy / 字体，本频道供自维护的 skia-python；顺序即
+# 优先级，本频道的包不会从 conda-forge 被拿走。
+"package:channel" = { cmd = "rattler-build build --recipe recipe/recipe.yaml --test native -c conda-forge -c https://prefix.dev/sylens --output-dir dist/channel", depends-on = ["build:dist", "version:check"] }
+# PREFIX_CHANNEL=<user>/<channel>（rattler-build upload 直接读这个环境变量），
+# 认证用 `pixi auth login prefix.dev --token <key>` 或 PREFIX_API_KEY。
+# 与 SilenWang/Recipes 的发布链一致：同样用 rattler-build 上传，不碰 conda 工具。
+"publish:prefix" = { cmd = "rattler-build upload prefix -c $PREFIX_CHANNEL dist/channel/noarch/*.conda", depends-on = ["package:channel"] }
 
 # --- 横切门禁 (X1) ---------------------------------------------------------
 # Every gate is a plain script with a non-zero exit code, so it runs both from
@@ -505,7 +508,7 @@ check = { depends-on = [
   "docs:theme:check",
   "docs:guide:check",
   "docs:upstream-map:check",
-  # SIL-1115：发布前先把版本号钉死——ggcore / pixi 工作区 / conda recipe 三处同号。
+  # SIL-1115：发布前先把版本号钉死——ggcore / pixi 工作区 / recipe 三处同号。
   "version:check",
   # SIL-1017：入库 parity 报告必须与实测一致。`:check` 是不用浏览器的静态层
   # （几毫秒：重算 docs/cases 清单 + 三处交叉）；CI 跑 `:check:measure`，它先

@@ -44,7 +44,7 @@ concurrency:
 
 jobs:
   package:
-    name: package (wheel / sdist / conda)
+    name: package (wheel / sdist / channel)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -53,12 +53,14 @@ jobs:
         with:
           environments: default
           cache: true
-      # SIL-1115：发布面本身也要过门禁——漏包、元数据错版本、conda recipe 解不出来
+      # SIL-1115：发布面本身也要过门禁——漏包、元数据错版本、recipe 解不出来
       # 都只在真正构建时暴露，源码树里的 pytest 看不到。
       - name: wheel + sdist, installed and drawn from
         run: pixi run release:check
-      - name: conda package (recipe tests included)
-        run: pixi run package:conda
+      # skia-python 由 Sylens 频道自维护（SilenWang/Recipes），所以这里要从
+      # prefix.dev/sylens 求解；频道不可达时这条会红，这是有意的。
+      - name: channel package (recipe tests included)
+        run: pixi run package:channel
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -66,7 +68,7 @@ jobs:
           path: |
             dist/*.whl
             dist/*.tar.gz
-            dist/conda/noarch/*.conda
+            dist/channel/noarch/*.conda
           if-no-files-found: warn
 
   check:
