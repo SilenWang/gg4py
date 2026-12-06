@@ -21,7 +21,7 @@ noarch conda 包。三件都从同一份 sdist 派生——`build:dist` 是唯�
 | 任务 | 产物 | 自检 |
 | --- | --- | --- |
 | `pixi run build:dist` | `dist/gg4py-<v>-py3-none-any.whl`、`dist/gg4py-<v>.tar.gz` | 构建（`--no-isolation`，hatchling 由 pixi 提供，不联网） |
-| `pixi run release:check` | — | 按 `pyproject.toml` 的包清单核对 wheel **与** sdist 都没漏包；校验 Metadata（`packaging` + `twine check`）；把 wheel 解到空目录，从那里 import 每个包并真画一张 PNG |
+| `pixi run release:check` | — | 按 `pyproject.toml` 的包清单核对 wheel **与** sdist，并要求 sdist 带上 wheel 的全部 `.py` 模块；校验 Metadata（`packaging` + `twine check`）；把 wheel 解到空目录，从那里 import 每个包并真画一张 PNG |
 | `pixi run package:conda` | `dist/conda/noarch/gg4py-<v>-*.conda` | `rattler-build --test native`：import 测试 + `pip check` + 构图 / IR 冒烟 |
 
 0.1.0 实测（2026-12-06）：wheel 909,657 B、sdist 848,479 B、conda 713,088 B
