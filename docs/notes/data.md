@@ -15,9 +15,10 @@ dict of arrays   ─┘
   缺包时抛 `ImportError` 并指向 dev 环境与 `pixi add`；
 - `import ggio` 只需要 numpy：prod 环境（没有 dev 依赖）能 import，只是用不了
   `from_pandas` / `from_arrow` 两条路径。验证命令要带 `PYTHONPATH=src`
-  （`PYTHONPATH=src pixi run -e prod python -c "import ggio"`）：仓库是 src
-  layout、没有 build backend，裸跑 `pixi run -e prod python -c "import ggio"` 报
-  `ModuleNotFoundError` 是路径问题，不是 prod 环境的回归。
+  （`PYTHONPATH=src pixi run -e prod python -c "import ggio"`）：开发环境不安装
+  本仓库（`pyproject.toml` 的构建只服务发布），裸跑
+  `pixi run -e prod python -c "import ggio"` 报 `ModuleNotFoundError` 是路径问题，
+  不是 prod 环境的回归。
 
 ## 1. 入口
 
