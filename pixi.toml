@@ -276,6 +276,7 @@ pyarrow = ">=26.0.0, <27"
 build = ">=1.3, <2"
 twine = ">=7, <8"
 hatchling = ">=1.27, <2"
+uv = ">=0.9, <1"
 
 # R reference values for R-parity modules (units first). `grid` ships inside
 # r-base, so no extra package is needed for `grid::unit`.
@@ -403,9 +404,12 @@ bench = "pytest benchmarks -q --benchmark-autosave"
 # 依赖仓库内路径，这里都会红；最后过一遍 twine 自己的元数据校验（twine 7 起
 # `check` 与 `upload` 用同一套 2.5 支持，不再需要绕开）。
 "release:check" = { cmd = "python tools/release/check_wheel.py && twine check dist/*.whl dist/*.tar.gz", depends-on = ["version:check", "build:dist"] }
-"publish:pypi" = "twine upload dist/*.whl dist/*.tar.gz"
+# PyPI 用 uv publish：CI 里走 OIDC Trusted Publishing（PyPI 上的 pending publisher
+# 不需要任何 token），本地有 UV_PUBLISH_TOKEN 时也能用 token。`--check-url` 让
+# 「tag push」与「发布 Release」两次触发不会互相报「文件已存在」。
+"publish:pypi" = "uv publish --trusted-publishing automatic --check-url https://pypi.org/simple dist/*.whl dist/*.tar.gz"
 # TestPyPI 预发：先验元数据与 README 渲染，再发正式。
-"publish:pypi:test" = "twine upload --repository testpypi dist/*.whl dist/*.tar.gz"
+"publish:pypi:test" = "uv publish --trusted-publishing automatic --publish-url https://test.pypi.org/legacy/ --check-url https://test.pypi.org/simple dist/*.whl dist/*.tar.gz"
 # 频道包（rattler-build，不是 conda）：从 build:dist 那份 sdist 构建，并跑 recipe
 # 里的 import / pip check / 构图出图的冒烟（上传器只上传、不测试）。
 # conda-forge 供 python / numpy / 字体，本频道供自维护的 skia-python；顺序即
@@ -414,7 +418,8 @@ bench = "pytest benchmarks -q --benchmark-autosave"
 # PREFIX_CHANNEL=<user>/<channel>（rattler-build upload 直接读这个环境变量），
 # 认证用 `pixi auth login prefix.dev --token <key>` 或 PREFIX_API_KEY。
 # 与 SilenWang/Recipes 的发布链一致：同样用 rattler-build 上传，不碰 conda 工具。
-"publish:prefix" = { cmd = "rattler-build upload prefix -c $PREFIX_CHANNEL dist/channel/noarch/*.conda", depends-on = ["package:channel"] }
+# `-s`：tag push 与「发布 Release」是两个触发，后者会重跑构建；已存在的包跳过。
+"publish:prefix" = { cmd = "rattler-build upload prefix -s -c $PREFIX_CHANNEL dist/channel/noarch/*.conda", depends-on = ["package:channel"] }
 
 # --- 横切门禁 (X1) ---------------------------------------------------------
 # Every gate is a plain script with a non-zero exit code, so it runs both from

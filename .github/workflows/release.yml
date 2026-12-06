@@ -1,20 +1,26 @@
-# 发布：推 `v<version>` tag 即发版。同一轮 tag 同时喂三条分发链，版本号只有一处
-# 事实源（`src/ggcore/__init__.py`），tag 名必须与它一致，否则第一步就红。
+# 发布：推 `v<version>` tag、或在 GitHub 上**发布**一个同名 Release，都会构建并发版。
+# 两种触发跑同一条链，版本号只有一处事实源（`src/ggcore/__init__.py`）。
 #
-#   PyPI      → wheel + sdist
+#   PyPI      → wheel + sdist（OIDC Trusted Publishing，不需要任何 token）
 #   prefix.dev → recipe/recipe.yaml 构建的频道包（不是 conda：工具链是
 #                pixi / rattler-build / prefix.dev）
 #   GitHub    → release 附件
 #
 # 需要的仓库设置：
-#   secrets.PYPI_API_TOKEN    PyPI API token（scope 含 `gg4py`）
+#   PyPI 端    pypi.org → Your projects → Publishing → 添加上 GitHub publisher：
+#              owner `SilenWang`、repo `gg4py`、workflow `release.yml`、environment `pypi`
+#              （首次发布用 pending publisher；abandon / invalid / maintenance 三种）。
 #   secrets.PREFIX_DEV_TOKEN  prefix.dev 频道写权限（与 SilenWang/Recipes 同名）
-#   vars.PREFIX_CHANNEL       频道名，例如 `sylens`
+#   vars.PREFIX_CHANNEL       频道名：`sylens`
 name: release
 
 on:
   push:
     tags: ["v*"]
+  # GitHub 上点「Publish release」时触发。tag 已经推过时 Release 也走这里，
+  # 上传用 --skip-existing / --check-url，不会因为文件已存在而红。
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       publish:
@@ -23,8 +29,13 @@ on:
         default: false
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.ref_name }}
   cancel-in-progress: false
+
+env:
+  # `push: tags` 的 ref 是 tag，`release: published` 的 ref 是分支，
+  # 所以统一从这两种来源里取版本号，后面的步骤只看这个。
+  RELEASE_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || github.ref_name }}
 
 jobs:
   build:
@@ -41,10 +52,11 @@ jobs:
       # tag 名 ↔ 代码里的版本号：三处副本（ggcore / pixi.toml / recipe）已经由
       # version:check 对齐，这里再钉住 tag，避免 v0.1.1 的 tag 发出 0.1.0。
       - name: tag matches the code version
-        if: startsWith(github.ref, 'refs/tags/')
+        # workflow_dispatch 的 ref 是分支，没有 tag 可比；只在 tag / Release 时校验。
+        if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/')
         run: |
           code=$(pixi run python -c "import sys; sys.path.insert(0, 'src'); import ggcore; print(ggcore.__version__)")
-          tag="${GITHUB_REF#refs/tags/v}"
+          tag="${RELEASE_TAG#v}"
           echo "tag: $tag, code: $code"
           test "$tag" = "$code"
       - name: version agrees everywhere
@@ -69,13 +81,13 @@ jobs:
   publish:
     name: publish
     needs: build
-    if: startsWith(github.ref, 'refs/tags/') || inputs.publish
+    if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/') || inputs.publish
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: pypi
     permissions:
       contents: write
-      id-token: write
+      id-token: write  # PyPI Trusted Publishing（OIDC）
     steps:
       - uses: actions/checkout@v4
       - uses: prefix-dev/setup-pixi@v0.9.4
@@ -88,9 +100,6 @@ jobs:
           path: dist
 
       - name: upload to PyPI
-        env:
-          TWINE_USERNAME: __token__
-          TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
         run: pixi run publish:pypi
 
       - name: upload to prefix.dev
@@ -105,6 +114,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
-            || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes
-          gh release upload "$GITHUB_REF_NAME" dist/*.whl dist/*.tar.gz dist/channel/noarch/*.conda --clobber
+          gh release view "$RELEASE_TAG" >/dev/null 2>&1 \
+            || gh release create "$RELEASE_TAG" --title "$RELEASE_TAG" --generate-notes
+          gh release upload "$RELEASE_TAG" dist/*.whl dist/*.tar.gz dist/channel/noarch/*.conda --clobber

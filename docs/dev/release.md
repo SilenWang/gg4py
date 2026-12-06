@@ -29,6 +29,7 @@
 | --- | --- | --- |
 | `pixi run build:dist` | `dist/gg4py-<v>-py3-none-any.whl`、`dist/gg4py-<v>.tar.gz` | 构建（`--no-isolation`，hatchling 由 pixi 提供，不联网） |
 | `pixi run release:check` | — | 按 `pyproject.toml` 的包清单核对 wheel **与** sdist，并要求 sdist 带上 wheel 的全部 `.py` 模块；校验 Metadata（`packaging` + `twine check`）；把 wheel 解到空目录，从那里 import 每个包并真画一张 PNG |
+| `pixi run publish:pypi` | — | `uv publish --trusted-publishing automatic`：CI 里用 OIDC，本地有 `UV_PUBLISH_TOKEN` 时用 token |
 | `pixi run package:channel` | `dist/channel/noarch/gg4py-<v>-*.conda` | `rattler-build --test native`：import 测试 + `pip check` + 构图出图冒烟（**会真的 `ggsave` 一张 PNG**，所以 skia 与字体必须装得起来） |
 
 0.1.0 实测（2026-12-07）：wheel 909,657 B、sdist 848,479 B、频道包 129 个文件
@@ -54,23 +55,29 @@ gg4py = "0.1.0.*"
 
 （反过来，`skia-python` 有问题就去 Recipes 仓库改，不要在本仓库里绕。）
 
-## 4. tag 触发的发布工作流
+## 4. tag / Release 触发的发布工作流
 
-`v*` tag 推送后，[`.github/workflows/release.yml`](../../.github/workflows/release.yml) 跑：
+两种触发跑同一条链：**推送 `v*` tag**，或在 GitHub 上**发布**一个同名 Release。
+[`.github/workflows/release.yml`](../../.github/workflows/release.yml) 跑：
 
 1. tag 名 == 代码版本号 == `pixi.toml` == `recipe.yaml`（`version:check`）；
 2. `release:check` 构建并自检 wheel / sdist；
 3. `package:channel` 从同一份 sdist 构建频道包并跑 recipe 测试；
-4. 上传 PyPI（`publish:pypi`）与 prefix.dev（`publish:prefix`）；
+4. 上传 PyPI（`publish:pypi`，**OIDC Trusted Publishing，不需要 token**）与
+   prefix.dev（`publish:prefix`，仍要 `PREFIX_DEV_TOKEN`）；
 5. 建 GitHub Release 并附上三件产物。
 
 仓库需要配好：
 
 | 类型 | 名字 | 用途 |
 | --- | --- | --- |
-| secret | `PYPI_API_TOKEN` | PyPI API token（scope 含 `gg4py`） |
+| PyPI 设置 | Trusted Publisher | 在 pypi.org → Your projects → Publishing 添加：owner `SilenWang`、repo `gg4py`、workflow `release.yml`、environment `pypi`。项目还不存在时用 **pending publisher**，第一次成功上传后自动建项目 |
 | secret | `PREFIX_DEV_TOKEN` | prefix.dev 频道写权限（与 Recipes 仓库同名 secret） |
 | variable | `PREFIX_CHANNEL` | `sylens` |
+
+因为两个触发可能先后各跑一次（先推 tag 再建 Release），上传步骤是幂等的：
+PyPI 用 `uv publish --check-url`，prefix.dev 用 `rattler-build upload -s`，
+已存在的文件跳过而不是报错。
 
 ## 5. 手工发布
 
@@ -79,27 +86,29 @@ rm -rf dist                       # 旧版本的 glob 会被一起传上去
 pixi run release:check
 pixi run package:channel          # 需要能访问 prefix.dev/sylens
 
-# TestPyPI（可选但建议）
-TWINE_USERNAME=__token__ TWINE_PASSWORD=<testpypi-token> pixi run publish:pypi:test
+# TestPyPI（可选但建议；OIDC 只在 GitHub Actions 里可用）
+UV_PUBLISH_TOKEN=<testpypi-token> pixi run publish:pypi:test
 
-# PyPI
-TWINE_USERNAME=__token__ TWINE_PASSWORD="$PYPI_KEY" pixi run publish:pypi
+# PyPI：OIDC 只在 GitHub Actions 里能用；本地需要 token
+UV_PUBLISH_TOKEN=<pypi-token> pixi run publish:pypi
 
 # prefix.dev
 pixi auth login prefix.dev --token "$PREFIX_DEV_TOKEN"
 PREFIX_CHANNEL=sylens pixi run publish:prefix
 ```
 
+正常情况下**不需要**手工上传——推 `v<version>` tag（或在 GitHub 上发布该 Release）
+就会走完整条链，见 §4。
+
 ## 6. 发布前要接受的限制
 
 - **平台**：`pixi.toml` 只声明 `linux-64`，`requires-python = ">=3.12"`。wheel 标
   `py3-none-any`（纯 Python），但运行时依赖 skia-python 的平台包与
   fontconfig / glib 等系统库；实测只覆盖 Linux x86-64。
-- **twine 必须 ≥ 7**：twine 6.2 的 `twine/package.py` 把 `packaging.metadata` 的版本表
-  猴补成只到 2.4，而 hatchling 写的是 `Metadata-Version: 2.5`（PEP 639 license 表达式）。
-  `twine upload` 与 `twine check` 走同一个 `PackageFile.from_filename()`，所以在 6.x 上
-  **上传本身就会本地失败**；twine 7.0.0 删掉了这段猴补。`pixi.toml` 与 `pyproject.toml`
-  的 dev extra 都钉在 `>=7,<8`，`release:check` 末尾也会跑一次 `twine check`。
+- **twine 必须 ≥ 7**（只用于 `release:check` 里的元数据校验）：twine 6.2 的
+  `twine/package.py` 把 `packaging.metadata` 的版本表猴补成只到 2.4，而 hatchling 写的是
+  `Metadata-Version: 2.5`（PEP 639 license 表达式），在 6.x 上 `twine check` 与
+  `twine upload` 都会本地失败。上传已经改用 `uv publish`，不依赖 twine。
 - **频道包字节不可复现**：rattler-build 会把打包时间写进 `info/index.json` 和包内
   mtime，所以同一版本重跑会得到差几十字节的 `.conda`；文件数（129）稳定。重传同版本
   前先确认是不是真的改了内容。
