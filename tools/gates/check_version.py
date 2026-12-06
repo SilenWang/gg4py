@@ -19,6 +19,18 @@ VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
 NAME_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)")
 PYTHON_FLOOR_RE = re.compile(r"(?:>=|==)?\s*(\d+)\.(\d+)")
 
+#: Channel-only run dependencies: system libraries and the managed font set.
+#: They are not Python distributions, so they never appear in pyproject.toml.
+CHANNEL_ONLY = frozenset(
+    {
+        "python",
+        "font-ttf-noto",
+        "font-ttf-noto-cjk",
+        "font-ttf-noto-emoji",
+        "font-ttf-dejavu",
+    }
+)
+
 
 def _core_version(root: Path) -> str:
     text = (root / "src" / "ggcore" / "__init__.py").read_text(encoding="utf-8")
@@ -40,17 +52,17 @@ def _pixi_version(root: Path) -> str:
 
 
 def _recipe(root: Path) -> dict[str, Any]:
-    text = (root / "packaging" / "conda" / "recipe.yaml").read_text(encoding="utf-8")
+    text = (root / "recipe" / "recipe.yaml").read_text(encoding="utf-8")
     version = re.search(r'^  version: "([^"]+)"$', text, re.MULTILINE)
     if version is None:
-        raise SystemExit("packaging/conda/recipe.yaml: no `context.version`")
+        raise SystemExit("recipe/recipe.yaml: no `context.version`")
     run = re.search(r"^  run:\n(.*?)(?=^\S|\Z)", text, re.MULTILINE | re.DOTALL)
     if run is None:
-        raise SystemExit("packaging/conda/recipe.yaml: no `requirements.run`")
+        raise SystemExit("recipe/recipe.yaml: no `requirements.run`")
     names = re.findall(r"^    - ([A-Za-z0-9][A-Za-z0-9._-]*)", run.group(1), re.MULTILINE)
     python = re.search(r"^    - python (.+)$", run.group(1), re.MULTILINE)
     if python is None:
-        raise SystemExit("packaging/conda/recipe.yaml: requirements.run has no `python` pin")
+        raise SystemExit("recipe/recipe.yaml: requirements.run has no `python` pin")
     return {"version": version.group(1), "run": set(names), "python": python.group(1).strip()}
 
 
@@ -76,7 +88,7 @@ def check(root: Path = ROOT) -> str:
     versions = {
         "src/ggcore/__init__.py": _core_version(root),
         "pixi.toml [workspace]": _pixi_version(root),
-        "packaging/conda/recipe.yaml": recipe["version"],
+        "recipe/recipe.yaml": recipe["version"],
     }
     bad = {where: value for where, value in versions.items() if not VERSION_RE.match(value)}
     if bad:
@@ -107,20 +119,20 @@ def check(root: Path = ROOT) -> str:
     if missing:
         raise SystemExit(f"pyproject dependencies not declared to pixi: {sorted(missing)}")
 
-    unknown_run = recipe["run"] - pypi - {"python"}
+    unknown_run = recipe["run"] - pypi - CHANNEL_ONLY
     if unknown_run:
-        raise SystemExit(f"conda run deps not in pyproject: {sorted(unknown_run)}")
+        raise SystemExit(
+            f"channel run deps not in pyproject or CHANNEL_ONLY: {sorted(unknown_run)}"
+        )
 
-    # A conda package that claims to support an older Python than the wheel would
+    # A channel package that claims an older Python than the wheel would install
     # install into an interpreter the code never ran on.
     floors = {
         "pyproject.toml requires-python": _floor(
             project["requires-python"], "pyproject.toml requires-python"
         ),
         "pixi.toml python": _floor(str(pixi["dependencies"]["python"]), "pixi.toml python"),
-        "packaging/conda/recipe.yaml python": _floor(
-            recipe["python"], "packaging/conda/recipe.yaml python"
-        ),
+        "recipe/recipe.yaml python": _floor(recipe["python"], "recipe/recipe.yaml python"),
     }
     if len(set(floors.values())) != 1:
         detail = "\n".join(f"  {where}: {floor[0]}.{floor[1]}" for where, floor in floors.items())

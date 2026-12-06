@@ -7,6 +7,7 @@
 
 ```
 pixi.toml            # 唯一依赖与任务声明（+ pixi.lock，入库）
+recipe/recipe.yaml   # prefix.dev 频道包（rattler-build），一条 tag 触发发布
 pytest.ini           # src 布局：pythonpath = src
 ruff.toml            # lint 规则（E/F/W/I/UP/B/RUF，行长 100）
 src/ggcore/          # 语法核心，纯 Python + numpy（X1 门禁守着这条边界）
@@ -56,7 +57,8 @@ docs/spike/          # M-1 可行性实验与结论
 ```
 
 `src/` 布局由 `pyproject.toml` 的 hatchling 构建（发布用，见
-[`release.md`](release.md)），但**开发时不装进环境**：`pytest.ini` 的
+[`release.md`](release.md)），频道包的 recipe 在 `recipe/recipe.yaml`（rattler-build，
+不是 conda）。**开发时不装进环境**：`pytest.ini` 的
 `pythonpath = src` 与任务里的 `PYTHONPATH=src` 负责把包放上路径。要跑一段临时代码时
 用 `pixi run python -c ...` 之前先拼上 `PYTHONPATH=src`
 （例如 `PYTHONPATH=src pixi run python -c ...`）。
@@ -85,7 +87,7 @@ numpy / skia 版本；只有包集合不同。
 | `lint` | `ruff check . && ruff format --check .` |
 | `test` | `pytest`（`tests/`） |
 | `bench` | pytest-benchmark 基线（`.benchmarks/`，不入库） |
-| `version:check` | 版本号三处同号（`ggcore` / `pixi.toml` / conda recipe），挂在 `check` 里 |
+| `version:check` | 版本号三处同号（`ggcore` / `pixi.toml` / `recipe/recipe.yaml`），挂在 `check` 里 |
 
 ### 3.1.1 发布（0.1.0 起）
 
@@ -95,9 +97,9 @@ numpy / skia 版本；只有包集合不同。
 | --- | --- |
 | `build:dist` | 构建 wheel + sdist 到 `dist/` |
 | `release:check` | 校验产物元数据，并把 wheel 装进空目录真画一张 PNG |
-| `package:conda` | 从 sdist 构建 `dist/conda/noarch/*.conda`，并跑 recipe 测试 |
+| `package:channel` | 用 rattler-build 从 sdist 构建 `dist/channel/noarch/*.conda`，并跑 recipe 测试 |
 | `publish:pypi` / `publish:pypi:test` | 上传到 PyPI / TestPyPI（token 或 Trusted Publishing） |
-| `publish:prefix` | 上传 `dist/conda/noarch/*.conda` 到 prefix.dev 频道（API key + `PREFIX_CHANNEL`） |
+| `publish:prefix` | 上传 `dist/channel/noarch/*.conda` 到 prefix.dev 频道（API key + `PREFIX_CHANNEL`） |
 
 ### 3.2 出图与诊断
 
