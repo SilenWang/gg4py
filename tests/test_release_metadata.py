@@ -56,12 +56,10 @@ requirements:
 def tree(tmp_path: Path) -> Path:
     (tmp_path / "src" / "ggcore").mkdir(parents=True)
     (tmp_path / "src" / "ggcore" / "__init__.py").write_text('__version__ = "0.1.0"\n')
-    (tmp_path / "packaging" / "conda").mkdir(parents=True)
+    (tmp_path / "recipe").mkdir(parents=True)
     (tmp_path / "pixi.toml").write_text(PIXI.format(pixi_version="0.1.0"))
     (tmp_path / "pyproject.toml").write_text(PYPROJECT)
-    (tmp_path / "packaging" / "conda" / "recipe.yaml").write_text(
-        RECIPE.format(recipe_version="0.1.0")
-    )
+    (tmp_path / "recipe" / "recipe.yaml").write_text(RECIPE.format(recipe_version="0.1.0"))
     return tmp_path
 
 
@@ -83,11 +81,21 @@ def test_pyproject_dependency_missing_from_pixi_is_rejected(tree: Path) -> None:
         check_version.check(tree)
 
 
-def test_conda_run_dep_missing_from_pyproject_is_rejected(tree: Path) -> None:
-    (tree / "packaging" / "conda" / "recipe.yaml").write_text(
+def test_channel_run_dep_missing_from_pyproject_is_rejected(tree: Path) -> None:
+    (tree / "recipe" / "recipe.yaml").write_text(
         RECIPE.format(recipe_version="0.1.0") + "    - skia-python >=144.1\n"
     )
-    with pytest.raises(SystemExit, match="not in pyproject"):
+    with pytest.raises(SystemExit, match="not in pyproject or CHANNEL_ONLY"):
+        check_version.check(tree)
+
+
+def test_channel_only_dependencies_are_an_explicit_allowlist(tree: Path) -> None:
+    # The managed fonts and system libs are not Python distributions; declaring a
+    # new one has to be a deliberate edit of CHANNEL_ONLY, not a silent pass.
+    (tree / "recipe" / "recipe.yaml").write_text(
+        RECIPE.format(recipe_version="0.1.0") + "    - font-ttf-noto\n    - libgl\n"
+    )
+    with pytest.raises(SystemExit, match=r"\['libgl'\]"):
         check_version.check(tree)
 
 

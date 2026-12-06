@@ -1,13 +1,24 @@
-# 发布：GitHub tag `v<version>` + release 触发，先复跑产物自检，再上传。
+# 发布：推 `v<version>` tag、或在 GitHub 上**发布**一个同名 Release，都会构建并发版。
+# 两种触发跑同一条链，版本号只有一处事实源（`src/ggcore/__init__.py`）。
 #
-# 需要先在仓库设置里配好（0.1.0 手工发时用本机凭据，这几项等切到 CI 再填）：
-#   secrets.PYPI_API_TOKEN       PyPI API token（或改用 Trusted Publishing）
-#   secrets.PREFIX_API_KEY       prefix.dev 频道写权限的 key
-#   vars.PREFIX_CHANNEL          例如 silenseek14/gg4py
-# 步骤与已知限制见 docs/dev/release.md。
+#   PyPI      → wheel + sdist（OIDC Trusted Publishing，不需要任何 token）
+#   prefix.dev → recipe/recipe.yaml 构建的频道包（不是 conda：工具链是
+#                pixi / rattler-build / prefix.dev）
+#   GitHub    → release 附件
+#
+# 需要的仓库设置：
+#   PyPI 端    pypi.org → Your projects → Publishing → 添加上 GitHub publisher：
+#              owner `SilenWang`、repo `gg4py`、workflow `release.yml`、environment `pypi`
+#              （项目还不存在时用 pending publisher，第一次上传成功后才真正建项目）。
+#   secrets.PREFIX_DEV_TOKEN  prefix.dev 频道写权限（与 SilenWang/Recipes 同名）
+#   PREFIX_CHANNEL             频道名：`sylens`（放 variable 或 secret 都行）
 name: release
 
 on:
+  push:
+    tags: ["v*"]
+  # GitHub 上点「Publish release」时触发。tag 已经推过时 Release 也走这里，
+  # 上传用 --skip-existing / --check-url，不会因为文件已存在而红。
   release:
     types: [published]
   workflow_dispatch:
@@ -17,47 +28,69 @@ on:
         type: boolean
         default: false
 
-permissions:
-  contents: read
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  # `push: tags` 的 ref 是 tag，`release: published` 的 ref 是分支，
+  # 所以统一从这两种来源里取版本号，后面的步骤只看这个。
+  RELEASE_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || github.ref_name }}
 
 jobs:
   build:
     name: build and check
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - uses: prefix-dev/setup-pixi@v0.8.0
+      - uses: prefix-dev/setup-pixi@v0.9.4
         with:
           environments: default
           cache: true
+
+      # tag 名 ↔ 代码里的版本号：三处副本（ggcore / pixi.toml / recipe）已经由
+      # version:check 对齐，这里再钉住 tag，避免 v0.1.1 的 tag 发出 0.1.0。
+      - name: tag matches the code version
+        # workflow_dispatch 的 ref 是分支，没有 tag 可比；只在 tag / Release 时校验。
+        if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/')
+        run: |
+          code=$(pixi run python -c "import sys; sys.path.insert(0, 'src'); import ggcore; print(ggcore.__version__)")
+          tag="${RELEASE_TAG#v}"
+          echo "tag: $tag, code: $code"
+          test "$tag" = "$code"
       - name: version agrees everywhere
         run: pixi run version:check
+
       - name: wheel + sdist, installed and drawn from
         run: pixi run release:check
-      - name: conda package (recipe tests included)
-        run: pixi run package:conda
+
+      # 频道包从上面那份 sdist 构建。skia-python 是本频道自维护的包
+      # （SilenWang/Recipes/skia-python），CI 从 prefix.dev/sylens 求解它。
+      - name: prefix.dev package (recipe tests included)
+        run: pixi run package:channel
+
       - uses: actions/upload-artifact@v4
         with:
           name: dist
           path: |
             dist/*.whl
             dist/*.tar.gz
-            dist/conda/noarch/*.conda
+            dist/channel/noarch/*.conda
 
   publish:
     name: publish
     needs: build
-    if: github.event_name == 'release' || inputs.publish
+    if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/') || inputs.publish
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     environment: pypi
     permissions:
-      contents: read
-      id-token: write  # Trusted Publishing（换成 API token 时不需要）
+      contents: write
+      id-token: write  # PyPI Trusted Publishing（OIDC）
     steps:
       - uses: actions/checkout@v4
-      - uses: prefix-dev/setup-pixi@v0.8.0
+      - uses: prefix-dev/setup-pixi@v0.9.4
         with:
           environments: default
           cache: true
@@ -65,13 +98,22 @@ jobs:
         with:
           name: dist
           path: dist
+
       - name: upload to PyPI
-        env:
-          TWINE_USERNAME: __token__
-          TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
         run: pixi run publish:pypi
+
       - name: upload to prefix.dev
         env:
-          PREFIX_API_KEY: ${{ secrets.PREFIX_API_KEY }}
-          PREFIX_CHANNEL: ${{ vars.PREFIX_CHANNEL }}
+          # rattler-build 直读 PREFIX_API_KEY，不需要先 pixi auth login。
+          PREFIX_API_KEY: ${{ secrets.PREFIX_DEV_TOKEN }}
+          # 频道名放在 variable 或 secret 都可以：两处都读，先 variable 后 secret。
+          PREFIX_CHANNEL: ${{ vars.PREFIX_CHANNEL || secrets.PREFIX_CHANNEL }}
         run: pixi run publish:prefix
+
+      - name: GitHub release with the artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$RELEASE_TAG" >/dev/null 2>&1 \
+            || gh release create "$RELEASE_TAG" --title "$RELEASE_TAG" --generate-notes
+          gh release upload "$RELEASE_TAG" dist/*.whl dist/*.tar.gz dist/channel/noarch/*.conda --clobber

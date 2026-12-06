@@ -1,9 +1,10 @@
-# prefix.dev channel package for gg4py.
+# prefix.dev channel package for gg4py (rattler-build).
 #
-# Built from the *sdist* rather than the checkout on purpose: the conda package
+# Built from the *sdist* rather than the checkout on purpose: the channel package
 # and the PyPI artifact then ship the same file set (`pixi run build:dist` first,
 # see docs/dev/release.md). The version here is held to src/ggcore/__init__.py by
-# `pixi run version:check`.
+# `pixi run version:check`, and a `v*` tag builds + uploads exactly this recipe
+# (.github/workflows/channel.yml).
 context:
   version: "0.1.0"
 
@@ -12,7 +13,7 @@ package:
   version: ${{ version }}
 
 source:
-  path: ../../dist/gg4py-${{ version }}.tar.gz
+  path: ../dist/gg4py-${{ version }}.tar.gz
 
 build:
   number: 0
@@ -22,19 +23,27 @@ build:
 
 requirements:
   host:
-    - python >=3.12
+    - python >=3.12,<3.15
     - pip
     - hatchling >=1.27,<2
   run:
-    # Same set as pyproject.toml `dependencies` + the `diff` extra. `skia-python`
-    # (the `render` extra) has no conda-forge build, so it stays a PyPI add-on:
-    # see docs/dev/release.md, "skia-python on prefix.dev".
-    - python >=3.12
+    # pyproject.toml `dependencies` + the `render` and `diff` extras: a channel
+    # install must render PNG/SVG/PDF without a second package manager.
+    - python >=3.12,<3.15
     - numpy >=2.5.4,<3
     - contourpy >=1.3.3,<1.4
     - cbor2 >=6.1.5,<7
     - uharfbuzz >=0.57,<0.58
     - pillow >=11,<14
+    # Not maintained here: repacked from the PyPI wheel by the Sylens channel
+    # (SilenWang/Recipes, skia-python/). conda-forge has no build of it.
+    - skia-python >=144.1,<145
+    # The managed font set ggcore/metrics/data/rules.json expects; without these
+    # `ggsave` fails with FontNotFound before it ever reaches skia.
+    - font-ttf-noto
+    - font-ttf-noto-cjk
+    - font-ttf-noto-emoji
+    - font-ttf-dejavu
 
 tests:
   - python:
@@ -43,11 +52,11 @@ tests:
         - ggcore
         - ggio
         - ggshape
+        - ggskia
         - ggdiff
       pip_check: true
   - script:
-      # No skia here: the conda package ships the grammar + IR, and the test must
-      # pass on a plain conda solve. Keep this free of `import skia`.
+      # The whole point of shipping skia-python: a plain channel install renders.
       - >-
         python -c "import pathlib, gg4py, ggcore.ir as ir;
         from ggcore.plotspec import build_scene;
@@ -56,7 +65,10 @@ tests:
         assert (data / 'metrics_table_v2.bin').is_file();
         p = gg4py.ggplot(gg4py.from_dict({'x': [1, 2, 3], 'y': [3, 2, 1]}),
         gg4py.aes(x='x', y='y')) + gg4py.geom_point();
-        assert ir.encode(build_scene({'plot': p, 'size': [4, 3]}))"
+        assert ir.encode(build_scene({'plot': p, 'size': [4, 3]}));
+        out = pathlib.Path('smoke.png');
+        gg4py.ggsave(p, out, width=4, height=3, dpi=72);
+        assert out.read_bytes()[:8] == b'\x89PNG\r\n\x1a\n'"
 
 about:
   homepage: https://github.com/SilenWang/gg4py

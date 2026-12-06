@@ -65,3 +65,4 @@ web/runtime/vendor/
 # （`pixi run editor:build` / `pixi run editor:check` 重新生成）。
 web/editor/dist/
 .editor-check/
+uv.lock
