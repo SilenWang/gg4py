@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "gg4py"
 # Single source of truth: src/ggcore/__init__.py. pixi.toml's workspace version and
-# packaging/conda/recipe.yaml are held to it by `pixi run version:check`.
+# recipe/recipe.yaml are held to it by `pixi run version:check`.
 dynamic = ["version"]
 description = "A Python port of ggplot2 4.0.3: the grammar of graphics, its own IR, skia and DOM SVG renderers"
 readme = "README.md"
@@ -77,6 +77,6 @@ packages = [
 
 [tool.hatch.build.targets.sdist]
 # Keep the sdist to what builds the wheel: the test corpus, R fixtures and web
-# assets stay in the repo (the conda recipe builds from this sdist).
+# assets stay in the repo (the channel recipe builds from this sdist).
 include = ["/src", "/README.md", "/LICENSE", "/pyproject.toml", "/pixi.toml"]
 exclude = ["**/*.orig"]

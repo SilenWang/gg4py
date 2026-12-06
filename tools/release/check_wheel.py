@@ -8,7 +8,7 @@ importing something that only exists in the checkout. Run from a temp cwd with
 PYTHONPATH pointing at the install target, so nothing from `src/` can leak in.
 
 The package list comes from `pyproject.toml` instead of a hand-written copy, and
-both artifacts must contain the same top-level packages — the conda recipe builds
+both artifacts must contain the same top-level packages — the channel recipe builds
 from the sdist, so an sdist-only gap ships to prefix.dev as well.
 """
 
@@ -91,7 +91,7 @@ def main() -> int:
         _check_packages(
             "sdist", packages, names, lambda entry, name: entry.endswith(f"/src/{name}/__init__.py")
         )
-        # Same module set, not just the package directories: the conda recipe
+        # Same module set, not just the package directories: the channel recipe
         # builds from this sdist, so a module missing here would ship to prefix.dev
         # even though the wheel has it.
         in_sdist = {n.split("/src/", 1)[1] for n in names if "/src/" in n and n.endswith(".py")}
