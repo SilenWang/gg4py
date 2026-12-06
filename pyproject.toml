@@ -1,0 +1,82 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "gg4py"
+# Single source of truth: src/ggcore/__init__.py. pixi.toml's workspace version and
+# packaging/conda/recipe.yaml are held to it by `pixi run version:check`.
+dynamic = ["version"]
+description = "A Python port of ggplot2 4.0.3: the grammar of graphics, its own IR, skia and DOM SVG renderers"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+authors = [{ name = "Sylens Wong" }]
+keywords = ["ggplot2", "grammar-of-graphics", "plotting", "visualization", "skia"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Science/Research",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Scientific/Engineering :: Visualization",
+]
+
+# What `import gg4py` needs. The grammar core is numpy + contourpy; cbor2 is the
+# canonical CBOR codec (ggcore has a pure-Python fallback, but byte-for-byte
+# parity with the reference fixtures is only guaranteed with it).
+dependencies = [
+  "numpy>=2.5.4,<3",
+  "contourpy>=1.3.3,<1.4",
+  "cbor2>=6.1.5,<7",
+]
+
+[project.optional-dependencies]
+# ggskia: PNG / SVG / PDF devices and `gg4py.ggsave`.
+render = ["skia-python>=144.1,<145", "uharfbuzz>=0.57,<0.58"]
+# ggio: pandas / Arrow adapters. dict-of-columns works without these.
+data = ["pandas>=3.1,<4", "pyarrow>=26,<27"]
+# ggdiff / `gg4py.diff`: reference-vs-output comparison (needs resvg on PATH for SVG).
+diff = ["pillow>=11,<14"]
+# Everything a desktop user may want.
+all = ["gg4py[render,data,diff]"]
+# Repo development, tests and the release tasks below.
+dev = [
+  "gg4py[all]",
+  "pytest>=9.2,<10",
+  "pytest-benchmark>=5.2,<6",
+  "ruff>=0.17.3,<0.18",
+  "playwright>=1.64.1,<2",
+  "build>=1.3,<2",
+  "twine>=7,<8",
+]
+
+[project.urls]
+Homepage = "https://github.com/SilenWang/gg4py"
+Repository = "https://github.com/SilenWang/gg4py"
+Issues = "https://github.com/SilenWang/gg4py/issues"
+Documentation = "https://github.com/SilenWang/gg4py/blob/main/docs/README.md"
+
+[tool.hatch.version]
+path = "src/ggcore/__init__.py"
+
+[tool.hatch.build]
+# `src/*.py.orig` are editor leftovers, not part of the distribution.
+exclude = ["**/*.orig"]
+
+[tool.hatch.build.targets.wheel]
+packages = [
+  "src/ggcore",
+  "src/ggio",
+  "src/ggshape",
+  "src/ggskia",
+  "src/ggdiff",
+  "src/gg4py",
+]
+
+[tool.hatch.build.targets.sdist]
+# Keep the sdist to what builds the wheel: the test corpus, R fixtures and web
+# assets stay in the repo (the conda recipe builds from this sdist).
+include = ["/src", "/README.md", "/LICENSE", "/pyproject.toml", "/pixi.toml"]
+exclude = ["**/*.orig"]

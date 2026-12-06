@@ -43,6 +43,32 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  package:
+    name: package (wheel / sdist / conda)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: prefix-dev/setup-pixi@v0.8.0
+        with:
+          environments: default
+          cache: true
+      # SIL-1115：发布面本身也要过门禁——漏包、元数据错版本、conda recipe 解不出来
+      # 都只在真正构建时暴露，源码树里的 pytest 看不到。
+      - name: wheel + sdist, installed and drawn from
+        run: pixi run release:check
+      - name: conda package (recipe tests included)
+        run: pixi run package:conda
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dist
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+            dist/conda/noarch/*.conda
+          if-no-files-found: warn
+
   check:
     name: check (dev)
     runs-on: ubuntu-latest

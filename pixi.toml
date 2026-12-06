@@ -273,6 +273,9 @@ ruff = ">=0.17.3, <0.18"
 playwright = ">=1.64.1, <2"
 pandas = ">=3.1.0, <4"
 pyarrow = ">=26.0.0, <27"
+build = ">=1.3, <2"
+twine = ">=7, <8"
+hatchling = ">=1.27, <2"
 
 # R reference values for R-parity modules (units first). `grid` ships inside
 # r-base, so no extra package is needed for `grid::unit`.
@@ -388,6 +391,28 @@ lint = "ruff check . && ruff format --check ."
 # Benchmark baseline: `pytest benchmarks` with pytest-benchmark autosave.
 bench = "pytest benchmarks -q --benchmark-autosave"
 
+# --- 发布（0.1.0 起）--------------------------------------------------------
+# 唯一事实源是 `src/ggcore/__init__.py` 的 `__version__`：pixi 工作区版本、
+# pyproject/PyPI 元数据与 conda recipe 都由 `version:check` 对齐。步骤与凭据
+# 见 docs/dev/release.md。`build:dist` 是唯一产物入口——wheel / sdist 落在
+# dist/，conda 包从同一份 sdist 构建，两条分发链的字节来源一致。
+"version:check" = "python tools/gates/check_version.py"
+# --no-isolation：hatchling 已由 pixi 装进 dev 环境，构建不再联网。
+"build:dist" = "python -m build --no-isolation --outdir dist"
+# 装进空目录再画一张图：漏包（wheel 与 sdist 各自核对）、漏 metrics 数据、
+# 依赖仓库内路径，这里都会红；最后过一遍 twine 自己的元数据校验（twine 7 起
+# `check` 与 `upload` 用同一套 2.5 支持，不再需要绕开）。
+"release:check" = { cmd = "python tools/release/check_wheel.py && twine check dist/*.whl dist/*.tar.gz", depends-on = ["version:check", "build:dist"] }
+"publish:pypi" = "twine upload dist/*.whl dist/*.tar.gz"
+# TestPyPI 预发：先验元数据与 README 渲染，再发正式。
+"publish:pypi:test" = "twine upload --repository testpypi dist/*.whl dist/*.tar.gz"
+# conda 包：从 build:dist 那份 sdist 构建，并先跑 recipe 里的 import / pip check /
+# 构图冒烟（`pixi upload` 只上传、不测试）。
+"package:conda" = { cmd = "rattler-build build --recipe packaging/conda/recipe.yaml --test native --output-dir dist/conda", depends-on = ["build:dist", "version:check"] }
+# PREFIX_CHANNEL=<user>/<channel>（pixi upload 直接读这个环境变量），
+# 认证用 `pixi auth login prefix.dev` 或 PREFIX_API_KEY。
+"publish:prefix" = { cmd = "pixi upload prefix dist/conda/noarch/*.conda", depends-on = ["package:conda"] }
+
 # --- 横切门禁 (X1) ---------------------------------------------------------
 # Every gate is a plain script with a non-zero exit code, so it runs both from
 # `pixi run check` and standalone. See docs/notes/gates.md.
@@ -480,9 +505,14 @@ check = { depends-on = [
   "docs:theme:check",
   "docs:guide:check",
   "docs:upstream-map:check",
+  # SIL-1115：发布前先把版本号钉死——ggcore / pixi 工作区 / conda recipe 三处同号。
+  "version:check",
   # SIL-1017：入库 parity 报告必须与实测一致。`:check` 是不用浏览器的静态层
   # （几毫秒：重算 docs/cases 清单 + 三处交叉）；CI 跑 `:check:measure`，它先
   # 真跑全量（本机 ≈1.5 min）再逐条比 status 与失败名单。只比 status / 名单、
   # 不比浮点，渲染抖动不会假红；静态层单独跑仍能几秒内抓到手改计数。
   "viewer:parity:report:check:measure",
 ] }
+
+[feature.dev.dependencies]
+rattler-build = ">=0.81,<0.82"
