@@ -76,11 +76,13 @@ def main() -> int:
     # would create, without needing pip inside the pixi environment.
     installed = Path(tempfile.mkdtemp(prefix="gg4py-wheel-"))
     with zipfile.ZipFile(wheels[-1]) as wheel:
-        raw = wheel.read(next(n for n in wheel.namelist() if n.endswith(".dist-info/METADATA")))
+        wheel_names = wheel.namelist()
+        raw = wheel.read(next(n for n in wheel_names if n.endswith(".dist-info/METADATA")))
         _check_metadata("wheel", raw, expected)
         _check_packages(
-            "wheel", packages, wheel.namelist(), lambda entry, name: entry.startswith(f"{name}/")
+            "wheel", packages, wheel_names, lambda entry, name: entry.startswith(f"{name}/")
         )
+        shipped = {n for n in wheel_names if n.endswith(".py")}
         wheel.extractall(installed)
     with tarfile.open(sdists[-1]) as sdist:
         names = sdist.getnames()
@@ -89,6 +91,14 @@ def main() -> int:
         _check_packages(
             "sdist", packages, names, lambda entry, name: entry.endswith(f"/src/{name}/__init__.py")
         )
+        # Same module set, not just the package directories: the conda recipe
+        # builds from this sdist, so a module missing here would ship to prefix.dev
+        # even though the wheel has it.
+        in_sdist = {n.split("/src/", 1)[1] for n in names if "/src/" in n and n.endswith(".py")}
+        not_in_sdist = sorted(shipped - in_sdist)
+        if not_in_sdist:
+            sys.exit(f"sdist is missing modules the wheel ships: {not_in_sdist}")
+        print(f"sdist ships the wheel's {len(shipped)} modules")
 
     env = {key: value for key, value in os.environ.items() if key != "PYTHONPATH"}
     env["PYTHONPATH"] = str(installed)
