@@ -32,9 +32,10 @@
 | `pixi run publish:pypi` | — | `uv publish --trusted-publishing automatic`：CI 里用 OIDC，本地有 `UV_PUBLISH_TOKEN` 时用 token |
 | `pixi run package:channel` | `dist/channel/noarch/gg4py-<v>-*.conda` | `rattler-build --test native`：import 测试 + `pip check` + 构图出图冒烟（**会真的 `ggsave` 一张 PNG**，所以 skia 与字体必须装得起来） |
 
-0.1.0 实测（2026-12-07）：wheel 909,657 B、sdist 848,479 B、频道包 129 个文件
-（119 content + 10 metadata）；`release:check` 与 `package:channel` 全绿，
-频道包测试环境里 `ggsave` 产出的 PNG 头校验通过。
+0.1.0 实测（2026-12-07，`main` @ `95e6739`）：wheel 909,657 B（sha256 `ce44c454…`）、
+sdist 848,932 B（sha256 `2e1731d9…`）、频道包 129 个文件（119 content + 10 metadata）；
+`release:check` 与 `package:channel` 全绿，频道包测试环境里 `ggsave` 产出的 PNG
+头校验通过。两个文件都稳定可复现（重跑 sha 一致）。
 
 ## 3. 频道包依赖的 skia-python
 
@@ -114,6 +115,10 @@ PREFIX_CHANNEL=sylens pixi run publish:prefix
   前先确认是不是真的改了内容。
 - **不进包**：`web/`（viewer / editor / Pyodide 资产）、`docs/cases/`、R 夹具、
   `tools/`。`diff` extra 的 SVG 光栅化要 `resvg` 可执行文件（repo 里由 pixi 提供）。
+- **纯 pip 安装需要字体目录**：频道包把受管字体声明成 run 依赖，wheel 没有。
+  `pip install "gg4py[render]"` 之后直接 `ggsave` 会抛
+  `FontNotFound: font directory does not exist`；把 16 个受管 ttf 放进一个目录并设
+  `GG_FONT_DIR` 即可（`docs/notes/metrics-ledger.md` §M0-7）。
 - **没有 console script**：0.1.0 的出图入口是 `gg4py.ggsave()` 与
   `python -m ggskia.cli.ggsave`。
 
