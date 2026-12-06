@@ -2,15 +2,14 @@
 
     pixi run release:check
 
-Catches the packaging failures a source-tree test run cannot see: a subpackage
-left out of the wheel, `ggcore/metrics/data/*` missing, or `gg4py` importing
-something that only exists in the checkout. Run from a temp cwd with PYTHONPATH
-pointing at the install target, so nothing from `src/` can leak in.
+Catches the packaging failures a source-tree test run cannot see: a package
+left out of the wheel or the sdist, `ggcore/metrics/data/*` missing, or `gg4py`
+importing something that only exists in the checkout. Run from a temp cwd with
+PYTHONPATH pointing at the install target, so nothing from `src/` can leak in.
 
-Metadata is validated with `packaging.metadata` rather than `twine check`:
-twine 6.2 monkeypatches that list down to metadata 2.4 and rejects the 2.5
-headers hatchling writes for PEP 639 license expressions (uploading is
-unaffected; only its local `check` command is stale).
+The package list comes from `pyproject.toml` instead of a hand-written copy, and
+both artifacts must contain the same top-level packages — the conda recipe builds
+from the sdist, so an sdist-only gap ships to prefix.dev as well.
 """
 
 from __future__ import annotations
@@ -20,6 +19,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import tomllib
 import zipfile
 from pathlib import Path
 
@@ -28,12 +28,21 @@ from packaging.metadata import Metadata
 ROOT = Path(__file__).resolve().parents[2]
 
 SCRIPT = """
-import pathlib, sys
+import importlib, pathlib, sys
+
+root = pathlib.Path(sys.argv[1])
+for name in sys.argv[4].split(","):
+    source = pathlib.Path(importlib.import_module(name).__file__).resolve()
+    assert source.is_relative_to(root), (name, source)
+
 import gg4py
+from gg4py.diff import compare_images
+from ggshape import harfbuzz_provider
 
 here = pathlib.Path(gg4py.__file__).resolve()
-assert here.is_relative_to(pathlib.Path(sys.argv[1])), here
+assert here.is_relative_to(root), here
 assert gg4py.__version__ == sys.argv[2], gg4py.__version__
+assert callable(compare_images) and callable(harfbuzz_provider)
 
 data = pathlib.Path(gg4py.__file__).parent.parent / "ggcore" / "metrics" / "data"
 for name in ("metrics_table_v2.bin", "metrics_table_v2.json", "rules.json", "scripts.json"):
@@ -55,6 +64,11 @@ def main() -> int:
         sys.exit("dist/*.whl missing - run `pixi run build:dist` first")
     if not sdists:
         sys.exit("dist/*.tar.gz missing - run `pixi run build:dist` first")
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    packages = [
+        Path(entry).name
+        for entry in pyproject["tool"]["hatch"]["build"]["targets"]["wheel"]["packages"]
+    ]
     expected = (ROOT / "src" / "ggcore" / "__init__.py").read_text(encoding="utf-8")
     expected = expected.split('__version__ = "', 1)[1].split('"', 1)[0]
 
@@ -64,10 +78,17 @@ def main() -> int:
     with zipfile.ZipFile(wheels[-1]) as wheel:
         raw = wheel.read(next(n for n in wheel.namelist() if n.endswith(".dist-info/METADATA")))
         _check_metadata("wheel", raw, expected)
+        _check_packages(
+            "wheel", packages, wheel.namelist(), lambda entry, name: entry.startswith(f"{name}/")
+        )
         wheel.extractall(installed)
     with tarfile.open(sdists[-1]) as sdist:
+        names = sdist.getnames()
         member = next(m for m in sdist.getmembers() if m.name.endswith("/PKG-INFO"))
         _check_metadata("sdist", sdist.extractfile(member).read(), expected)
+        _check_packages(
+            "sdist", packages, names, lambda entry, name: entry.endswith(f"/src/{name}/__init__.py")
+        )
 
     env = {key: value for key, value in os.environ.items() if key != "PYTHONPATH"}
     env["PYTHONPATH"] = str(installed)
@@ -81,7 +102,7 @@ def main() -> int:
             check=True,
         ).stdout.strip()
         subprocess.run(
-            [sys.executable, "-c", SCRIPT, str(installed), version, cwd],
+            [sys.executable, "-c", SCRIPT, str(installed), version, cwd, ",".join(packages)],
             cwd=cwd,
             env=env,
             check=True,
@@ -95,6 +116,13 @@ def _check_metadata(kind: str, raw: bytes, expected: str) -> None:
     assert str(meta.version) == expected, (kind, str(meta.version), expected)
     assert meta.requires_dist, f"{kind}: no Requires-Dist"
     print(f"{kind} metadata ok: gg4py {meta.version}, Metadata-Version {meta.metadata_version}")
+
+
+def _check_packages(kind: str, packages: list[str], entries: list[str], present) -> None:
+    missing = [name for name in packages if not any(present(entry, name) for entry in entries)]
+    if missing:
+        sys.exit(f"{kind} is missing packages declared in pyproject.toml: {missing}")
+    print(f"{kind} packages ok: {', '.join(packages)}")
 
 
 if __name__ == "__main__":

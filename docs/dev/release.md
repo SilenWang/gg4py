@@ -21,11 +21,12 @@ noarch conda 包。三件都从同一份 sdist 派生——`build:dist` 是唯�
 | 任务 | 产物 | 自检 |
 | --- | --- | --- |
 | `pixi run build:dist` | `dist/gg4py-<v>-py3-none-any.whl`、`dist/gg4py-<v>.tar.gz` | 构建（`--no-isolation`，hatchling 由 pixi 提供，不联网） |
-| `pixi run release:check` | — | 校验 wheel / sdist 的 Metadata，把 wheel 解到空目录，从那里 `import gg4py` 并真画一张 PNG |
+| `pixi run release:check` | — | 按 `pyproject.toml` 的包清单核对 wheel **与** sdist 都没漏包；校验 Metadata（`packaging` + `twine check`）；把 wheel 解到空目录，从那里 import 每个包并真画一张 PNG |
 | `pixi run package:conda` | `dist/conda/noarch/gg4py-<v>-*.conda` | `rattler-build --test native`：import 测试 + `pip check` + 构图 / IR 冒烟 |
 
-0.1.0 实测（2026-12-06）：wheel 910 KB、sdist 848 KB、conda 697 KB（126 个文件），
-三件产物 `release:check` / `package:conda` 全绿。
+0.1.0 实测（2026-12-06）：wheel 909,657 B、sdist 848,479 B、conda 713,088 B
+（129 个文件 = 119 content + 10 metadata），三件产物 `release:check` /
+`package:conda` 全绿。
 
 ## 3. 发布前必须准备（需要仓库所有者提供）
 
@@ -89,9 +90,11 @@ PREFIX_CHANNEL=<user>/<channel> pixi run publish:prefix
 - **平台**：`pixi.toml` 只声明 `linux-64`，`requires-python = ">=3.12"`。wheel 标
   `py3-none-any`（纯 Python），但运行时依赖 skia-python 的平台轮子与
   fontconfig / glib 等系统库；实测只覆盖 Linux x86-64。
-- **`twine check` 误报**：twine 6.2 把 `packaging.metadata` 的版本表猴补成只到 2.4，
-  会拒绝 hatchling 写的 `Metadata-Version: 2.5`（PEP 639 license 表达式）。上传不受
-  影响，本地校验用 `pixi run release:check`。
+- **twine 必须 ≥ 7**：twine 6.2 的 `twine/package.py` 把 `packaging.metadata` 的版本表
+  猴补成只到 2.4，而 hatchling 写的是 `Metadata-Version: 2.5`（PEP 639 license 表达式）。
+  `twine upload` 与 `twine check` 走同一个 `PackageFile.from_filename()`，所以在 6.x 上
+  **上传本身就会本地失败**；twine 7.0.0 删掉了这段猴补。`pixi.toml` 与 `pyproject.toml`
+  的 dev extra 都钉在 `>=7,<8`，`release:check` 末尾也会跑一次 `twine check`。
 - **不进包**：`web/`（viewer / editor / Pyodide 资产）、`docs/cases/`、R 夹具、
   `tools/`。`diff` extra 的 SVG 光栅化要 `resvg` 可执行文件（repo 里由 pixi 提供）。
 - **没有 console script**：0.1.0 的出图入口是 `gg4py.ggsave()` 与

@@ -16,6 +16,9 @@ PIXI = """\
 name = "gg4py"
 version = "{pixi_version}"
 
+[dependencies]
+python = "3.12.*"
+
 [pypi-dependencies]
 numpy = ">=2.5.4, <3"
 
@@ -30,6 +33,7 @@ path = "src/ggcore/__init__.py"
 [project]
 name = "gg4py"
 dynamic = ["version"]
+requires-python = ">=3.12"
 dependencies = ["numpy>=2.5.4,<3"]
 
 [project.optional-dependencies]
@@ -84,4 +88,12 @@ def test_conda_run_dep_missing_from_pyproject_is_rejected(tree: Path) -> None:
         RECIPE.format(recipe_version="0.1.0") + "    - skia-python >=144.1\n"
     )
     with pytest.raises(SystemExit, match="not in pyproject"):
+        check_version.check(tree)
+
+
+def test_python_floor_mismatch_is_rejected(tree: Path) -> None:
+    (tree / "pyproject.toml").write_text(
+        PYPROJECT.replace('requires-python = ">=3.12"', 'requires-python = ">=3.10"')
+    )
+    with pytest.raises(SystemExit, match="python floor mismatch"):
         check_version.check(tree)

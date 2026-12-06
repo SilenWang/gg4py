@@ -17,6 +17,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
 NAME_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)")
+PYTHON_FLOOR_RE = re.compile(r"(?:>=|==)?\s*(\d+)\.(\d+)")
 
 
 def _core_version(root: Path) -> str:
@@ -47,7 +48,17 @@ def _recipe(root: Path) -> dict[str, Any]:
     if run is None:
         raise SystemExit("packaging/conda/recipe.yaml: no `requirements.run`")
     names = re.findall(r"^    - ([A-Za-z0-9][A-Za-z0-9._-]*)", run.group(1), re.MULTILINE)
-    return {"version": version.group(1), "run": set(names)}
+    python = re.search(r"^    - python (.+)$", run.group(1), re.MULTILINE)
+    if python is None:
+        raise SystemExit("packaging/conda/recipe.yaml: requirements.run has no `python` pin")
+    return {"version": version.group(1), "run": set(names), "python": python.group(1).strip()}
+
+
+def _floor(spec: str, where: str) -> tuple[int, int]:
+    match = PYTHON_FLOOR_RE.search(spec)
+    if match is None:
+        raise SystemExit(f"{where}: cannot read a python floor from {spec!r}")
+    return int(match.group(1)), int(match.group(2))
 
 
 def _requirement_name(spec: str) -> str:
@@ -99,6 +110,21 @@ def check(root: Path = ROOT) -> str:
     unknown_run = recipe["run"] - pypi - {"python"}
     if unknown_run:
         raise SystemExit(f"conda run deps not in pyproject: {sorted(unknown_run)}")
+
+    # A conda package that claims to support an older Python than the wheel would
+    # install into an interpreter the code never ran on.
+    floors = {
+        "pyproject.toml requires-python": _floor(
+            project["requires-python"], "pyproject.toml requires-python"
+        ),
+        "pixi.toml python": _floor(str(pixi["dependencies"]["python"]), "pixi.toml python"),
+        "packaging/conda/recipe.yaml python": _floor(
+            recipe["python"], "packaging/conda/recipe.yaml python"
+        ),
+    }
+    if len(set(floors.values())) != 1:
+        detail = "\n".join(f"  {where}: {floor[0]}.{floor[1]}" for where, floor in floors.items())
+        raise SystemExit(f"python floor mismatch:\n{detail}")
     return next(iter(versions.values()))
 
 

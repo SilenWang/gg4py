@@ -274,7 +274,7 @@ playwright = ">=1.64.1, <2"
 pandas = ">=3.1.0, <4"
 pyarrow = ">=26.0.0, <27"
 build = ">=1.3, <2"
-twine = ">=6.1, <7"
+twine = ">=7, <8"
 hatchling = ">=1.27, <2"
 
 # R reference values for R-parity modules (units first). `grid` ships inside
@@ -399,8 +399,10 @@ bench = "pytest benchmarks -q --benchmark-autosave"
 "version:check" = "python tools/gates/check_version.py"
 # --no-isolation：hatchling 已由 pixi 装进 dev 环境，构建不再联网。
 "build:dist" = "python -m build --no-isolation --outdir dist"
-# 装进空目录再画一张图：漏包、漏 metrics 数据、依赖仓库内路径，这里都会红。
-"release:check" = { cmd = "python tools/release/check_wheel.py", depends-on = ["version:check", "build:dist"] }
+# 装进空目录再画一张图：漏包（wheel 与 sdist 各自核对）、漏 metrics 数据、
+# 依赖仓库内路径，这里都会红；最后过一遍 twine 自己的元数据校验（twine 7 起
+# `check` 与 `upload` 用同一套 2.5 支持，不再需要绕开）。
+"release:check" = { cmd = "python tools/release/check_wheel.py && twine check dist/*.whl dist/*.tar.gz", depends-on = ["version:check", "build:dist"] }
 "publish:pypi" = "twine upload dist/*.whl dist/*.tar.gz"
 # TestPyPI 预发：先验元数据与 README 渲染，再发正式。
 "publish:pypi:test" = "twine upload --repository testpypi dist/*.whl dist/*.tar.gz"
