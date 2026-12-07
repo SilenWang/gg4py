@@ -9,17 +9,24 @@ any other plotting system: the grammar core depends on `numpy` alone.
 
 ## Install and first plot
 
-Dependencies, environments and tasks are managed by [pixi](https://pixi.sh) (`pixi.toml`),
-so there is nothing to `pip install`. Linux x86-64 for now.
+gg4py is published on PyPI. The grammar core needs `numpy` only; drawing PNG / SVG / PDF
+needs the `render` extra (skia-python + uharfbuzz). Python 3.12+, Linux x86-64 for now.
+
+| Install | What you get |
+| --- | --- |
+| `pip install gg4py` | grammar + IR, `.ggir.cbor` / `.ir.json` export |
+| `pip install 'gg4py[render]'` | the above + PNG / SVG / PDF through `gg4py.ggsave` |
+| `pip install 'gg4py[data]'` | pandas / Arrow input adapters (`from_pandas`, `from_arrow`) |
+| `pip install 'gg4py[diff]'` | reference-vs-output comparison (`gg4py.diff`) |
+| `pip install 'gg4py[all]'` | `render` + `data` + `diff` |
 
 ```bash
-pixi install
-pixi run ggsave examples/heatmap/plot.py:plot my-first-plot.png
+pip install 'gg4py[render]'
 ```
 
-`ggsave` picks the device from the extension (`.png`, `.svg`, `.pdf`). The same plot from
-Python — the data is any dict of columns, a pandas DataFrame or an Arrow table. One import
-brings in the whole `library(ggplot2)` surface:
+No `import ggskia` is needed after installing the extra: `gg4py.ggsave` imports the
+rendering backend lazily and registers it. One import brings in the whole
+`library(ggplot2)` surface:
 
 ```python
 import gg4py  # ggplot, aes, every geom_*/stat_*/scale_*, from_*, ggsave
@@ -31,6 +38,27 @@ p = (
     + gg4py.labs(title="First plot")
 )
 gg4py.ggsave(p, "first-plot.png", width=6, height=4, dpi=150)
+```
+
+`ggsave` picks the device from the extension (`.png`, `.svg`, `.pdf`); the data is any dict
+of columns, a pandas DataFrame or an Arrow table.
+
+**Fonts.** Rendering reads the fonts your operating system provides — `/usr/share/fonts`,
+`/usr/local/share/fonts` and `~/.local/share/fonts` on Linux, the system font folders on
+macOS and Windows — so a plain `pip install` can draw on a normal desktop without any
+environment variable. Latin text needs any sans font (`sudo apt install fonts-dejavu-core`);
+CJK labels need a CJK font (`sudo apt install fonts-noto-cjk`) and emoji need an emoji font.
+Text metrics are measured at runtime, so layout follows the families actually installed:
+output can differ by a fraction of a point between machines. To reproduce this repository's
+snapshots byte for byte, point `GG_FONT_DIR` at the managed font directory (for example
+`$CONDA_PREFIX/fonts` inside a pixi environment).
+
+**Working on gg4py itself** stays pixi-first — dependencies, environments and tasks are
+declared in `pixi.toml`:
+
+```bash
+pixi install
+pixi run ggsave examples/heatmap/plot.py:plot my-first-plot.png
 ```
 
 Module boundaries — `gg4py.io` / `gg4py.ir` / `gg4py.diff` for IR, codecs and diffing —
