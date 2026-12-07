@@ -190,19 +190,15 @@ def reset_backend_metrics() -> None:
     _METRICS_LOCAL.value = None
 
 
-#: 渲染栈缺席时唯一的报错文案：`gg4py.ggsave` 与 `ggsave` 命令行共用它。
-NO_BACKEND_MESSAGE = (
-    "没有可用的渲染后端：PNG / SVG / PDF 需要 skia-python 与 uharfbuzz。"
-    "装渲染 extras 即可：`pip install 'gg4py[render]'`——装好后无需手动 "
-    "`import ggskia`，`gg4py.ggsave` 会惰性导入并注册后端；仓库开发者用 "
-    "`pixi run ggsave <module:plot_fn> out.png`。"
-    "`.ggir.cbor` / `.ir.json` 不需要后端。"
-)
-
-
 def _backend_or_error() -> Backend:
     if _BACKEND is None:
-        raise SaveError(NO_BACKEND_MESSAGE)
+        raise SaveError(
+            "没有可用的渲染后端：PNG / SVG / PDF 需要 skia-python 与 uharfbuzz。"
+            "装渲染 extras 即可：`pip install 'gg4py[render]'`——装好后无需手动 "
+            "`import ggskia`，`gg4py.ggsave` 会惰性导入并注册后端；仓库开发者用 "
+            "`pixi run ggsave <module:plot_fn> out.png`。"
+            "`.ggir.cbor` / `.ir.json` 不需要后端。"
+        )
     return _BACKEND
 
 

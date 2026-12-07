@@ -480,8 +480,8 @@ def test_console_script_runs_the_same_cli_as_python_m(tmp_path: Path) -> None:
     assert "<svg" in out.read_text(encoding="utf-8")
 
 
-def test_console_script_hints_when_the_render_extra_is_missing() -> None:
-    """没装 skia 时入口要给出 extras 提示，且不能把 traceback 甩给用户。"""
+def test_console_script_hints_when_the_render_extra_is_missing(tmp_path: Path) -> None:
+    """没装 skia 时入口照常解析：PNG 给 extras 提示，IR 与 `--help` 可用。"""
     script = """
 import sys
 
@@ -494,20 +494,66 @@ class BlockSkia:
 sys.meta_path.insert(0, BlockSkia())
 from gg4py.cli import main
 
-raise SystemExit(main(["demo:plot", "out.png"]))
+mode, target, out = sys.argv[1:4]
+raise SystemExit(main(["--help"] if mode == "help" else [target, out]))
 """
     environment = dict(os.environ, PYTHONPATH=str(REPO / "src"))
+
+    def run(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, "-c", script, *args],
+            capture_output=True,
+            text=True,
+            env=environment,
+            timeout=300,
+            check=False,
+        )
+
+    png = run("render", f"{DEMO}:plot", "out.png")
+    assert png.returncode == 2, png.stderr
+    assert "pip install 'gg4py[render]'" in png.stderr
+    assert "Traceback" not in png.stderr
+
+    # 没 extras 也要能看帮助、导出免后端的 IR（提示自己写着 IR 不需要后端）。
+    assert run("help", "", "").returncode == 0
+    ir = run("ir", f"{DEMO}:plot", str(tmp_path / "core.ggir.cbor"))
+    assert ir.returncode == 0, ir.stderr
+    assert (tmp_path / "core.ggir.cbor").stat().st_size > 0
+
+    out = tmp_path / "no-write.png"
+    assert run("render", f"{DEMO}:plot", str(out)).returncode == 2
+    assert not out.exists()
+
+
+def test_console_script_imports_a_module_from_the_current_directory(tmp_path: Path) -> None:
+    """console script 的 `sys.path[0]` 不是 cwd；README 的 `plot_module:plot` 要成立。"""
+    (tmp_path / "sil1128_plot.py").write_text(
+        "import gg4py\n"
+        "def plot():\n"
+        "    df = gg4py.from_dict({'x': [1.0, 2.0], 'y': [2.0, 1.0]})\n"
+        "    return gg4py.ggplot(df, gg4py.aes(x='x', y='y')) + gg4py.geom_point()\n",
+        encoding="utf-8",
+    )
+    # 真的走 console script 形态：脚本在 tmp_path/bin，sys.path[0] 不是 cwd。
+    launcher = tmp_path / "bin" / "ggsave"
+    launcher.parent.mkdir()
+    launcher.write_text(
+        "import sys\nfrom gg4py.cli import main\nraise SystemExit(main(sys.argv[1:]))\n",
+        encoding="utf-8",
+    )
+    environment = dict(os.environ, PYTHONPATH=str(REPO / "src"))
+    out = tmp_path / "cwd.svg"
     result = subprocess.run(
-        [sys.executable, "-c", script],
+        [sys.executable, str(launcher), "sil1128_plot:plot", str(out)],
+        cwd=tmp_path,
         capture_output=True,
         text=True,
         env=environment,
         timeout=300,
         check=False,
     )
-    assert result.returncode == 2, result.stderr
-    assert "pip install 'gg4py[render]'" in result.stderr
-    assert "Traceback" not in result.stderr
+    assert result.returncode == 0, result.stderr
+    assert "<svg" in out.read_text(encoding="utf-8")
 
 
 def test_backend_registration_shape() -> None:
