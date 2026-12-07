@@ -15,16 +15,19 @@ English version: [README.md](README.md)
 
 ```bash
 pip install 'gg4py[render]'
-ggsave examples/heatmap/plot.py:plot my-first-plot.png
+ggsave plot_module:plot my-first-plot.png
 ```
+
+`ggsave` 是 `render` extra 装出来的命令行，参数与 `pixi run ggsave` 相同：`plot_module:plot`
+按模块名从当前目录（或 `PYTHONPATH`）导入，也可以直接给 `path/to/plot.py:plot`。没装
+`render` extra 时 `--help` 与 `.ggir.cbor` / `.ir.json` 照样可用，出 PNG / SVG / PDF 会直接
+提示 `pip install 'gg4py[render]'`，不会抛 skia 的堆栈。仓库里的示例
+（`examples/heatmap/plot.py` 等）在开发环境里用
+`pixi run ggsave examples/heatmap/plot.py:plot my-first-plot.png`。
 
 输出格式由后缀决定（`.png` / `.svg` / `.pdf`）。同一张图在 Python 里长这样，数据可以是
 dict of columns、pandas DataFrame 或 Arrow 表——一条 import 就是整套 `library(ggplot2)`
 的公开面：
-
-`ggsave` 是 `render` extra 装出来的命令行，参数与 `pixi run ggsave` 相同
-（`<module:plot_fn>`，也可以直接给 `path/to/plot.py:plot`）。没装 `render` extra 时会
-直接提示 `pip install 'gg4py[render]'`，不会抛 skia 的堆栈。
 
 ```python
 import gg4py  # ggplot、aes、全部 geom_*/stat_*/scale_*、from_*、ggsave
