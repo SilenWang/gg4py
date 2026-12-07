@@ -226,6 +226,13 @@ factor）仍依赖 ordered 标记，`ggcore.Column` 还没有它，
 - 水平顺序：普通字符列**升序**；`categorical`（factor）按 `Column.levels`；
   逻辑值 `False` 在前；跨层合并时以第一个 categorical 列的 levels 为基底，
   其余水平升序追加（上游 `DiscreteRange$train`）。
+- **轴刻度与几何位置同源**（SIL-1100）：`DiscreteScale.levels` 是唯一水平表，
+  `codes()` 把它编成 1..n，轴的 tick / 网格（`axis._tick_positions`、
+  `geom.scene._value_code`）也用 `levels.index(value) + 1`；显式 `limits=` 时
+  `levels` 直接返回 limits 顺序（含未出现的水平），不再按训练顺序另排一次。
+  整图 `ggplot_build()` 的 R 实测三种口径：character `c("c","a","b")` →
+  `c("a","b","c")`、factor levels `c("c","a","b")` → 原序、`limits =
+  c("b","c","a")` → 原序且 bar 的 x = 2, 3, 1。
 - **NA 是一个水平**（排在最后）：`limits()` 返回 `("a", "b", None)`，映射成
   `n + 1`。`geom_bar(aes(x = c("a", NA)))` 的 NA 因此是一根独立的柱。
 - `drop = FALSE`：保留 factor 里没出现的水平（`test_discrete_drop_false`）。
