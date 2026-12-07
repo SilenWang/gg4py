@@ -2454,6 +2454,24 @@ class DiscreteScale(ScaleBase):
 
     @property
     def levels(self) -> tuple[str, ...]:
+        """离散水平（不含 NA），顺序即标度解析结果。
+
+        这是位置编码的**唯一**来源：:meth:`codes` 用它把值映射成 1..n，轴的
+        tick / 网格（`axis._tick_positions`、`geom.scene._value_code`）也用
+        `levels.index(value) + 1`，两边不会各排一次序（SIL-1100）。
+
+        顺序与上游 `scale$get_limits()` 同口径：
+
+        - 显式 `limits=`：按给定顺序，含数据里没出现的水平；
+        - factor / `reorder()`（categorical 列）：按 `Column.levels`；
+        - 普通字符列：ggplot2 4.0.3 训练 `DiscreteRange` 时**升序去重**
+          （`tools/refs/scales_ref.R` 的 `discrete_levels` case：`c("b", "a",
+          "c", "a")` → `c("a", "b", "c")`；整图 `ggplot_build()` 实测同一结果）。
+        """
+        explicit = self._limits_param()
+        if explicit is not None:
+            # 显式 limits 优先：轴刻度与几何位置都按它编号，未知水平不参与。
+            return tuple(str(item) for item in explicit if item is not None)
         if not self._seen:
             return ()
         base = [level for level in self._categorical if level in self._seen]
