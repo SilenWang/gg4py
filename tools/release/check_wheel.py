@@ -37,12 +37,16 @@ for name in sys.argv[4].split(","):
 
 import gg4py
 from gg4py.diff import compare_images
+from gg4py.cli import main as ggsave_main
 from ggshape import harfbuzz_provider
 
 here = pathlib.Path(gg4py.__file__).resolve()
 assert here.is_relative_to(root), here
 assert gg4py.__version__ == sys.argv[2], gg4py.__version__
 assert callable(compare_images) and callable(harfbuzz_provider)
+# The console script declared by pyproject's [project.scripts] must resolve to a
+# callable, otherwise `pip install` produces a `ggsave` that dies on entry.
+assert callable(ggsave_main)
 
 data = pathlib.Path(gg4py.__file__).parent.parent / "ggcore" / "metrics" / "data"
 for name in ("metrics_table_v2.bin", "metrics_table_v2.json", "rules.json", "scripts.json"):
@@ -79,6 +83,7 @@ def main() -> int:
         wheel_names = wheel.namelist()
         raw = wheel.read(next(n for n in wheel_names if n.endswith(".dist-info/METADATA")))
         _check_metadata("wheel", raw, expected)
+        _check_console_scripts("wheel", wheel, wheel_names, pyproject)
         _check_packages(
             "wheel", packages, wheel_names, lambda entry, name: entry.startswith(f"{name}/")
         )
@@ -126,6 +131,20 @@ def _check_metadata(kind: str, raw: bytes, expected: str) -> None:
     assert str(meta.version) == expected, (kind, str(meta.version), expected)
     assert meta.requires_dist, f"{kind}: no Requires-Dist"
     print(f"{kind} metadata ok: gg4py {meta.version}, Metadata-Version {meta.metadata_version}")
+
+
+def _check_console_scripts(
+    kind: str, wheel: zipfile.ZipFile, entries: list[str], pyproject: dict
+) -> None:
+    """`[project.scripts]` must reach `entry_points.txt`, or pip users get no `ggsave`."""
+    scripts = pyproject.get("project", {}).get("scripts", {})
+    if not scripts:
+        return
+    name = next(n for n in entries if n.endswith(".dist-info/entry_points.txt"))
+    text = wheel.read(name).decode("utf-8")
+    for script, target in scripts.items():
+        assert f"{script} = {target}" in text, (kind, script, target, text)
+    print(f"{kind} console scripts ok: {', '.join(scripts)}")
 
 
 def _check_packages(kind: str, packages: list[str], entries: list[str], present) -> None:

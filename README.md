@@ -43,6 +43,18 @@ gg4py.ggsave(p, "first-plot.png", width=6, height=4, dpi=150)
 `ggsave` picks the device from the extension (`.png`, `.svg`, `.pdf`); the data is any dict
 of columns, a pandas DataFrame or an Arrow table.
 
+The `render` extra also installs a `ggsave` command, so a plot module can be rendered
+without a wrapper script — same `<module:plot_fn>` argument as `pixi run ggsave`:
+
+```bash
+pip install 'gg4py[render]'
+ggsave plot_module:plot out.png        # .svg / .pdf work the same way
+```
+
+`plot_module:plot` is imported from the current directory (or `PYTHONPATH`); a file path
+(`path/to/plot.py:plot`) works too. Without the `render` extra the command prints the
+`pip install 'gg4py[render]'` hint instead of a skia traceback.
+
 **Fonts.** Rendering reads the fonts your operating system provides — `/usr/share/fonts`,
 `/usr/local/share/fonts` and `~/.local/share/fonts` on Linux, the system font folders on
 macOS and Windows — so a plain `pip install` can draw on a normal desktop without any

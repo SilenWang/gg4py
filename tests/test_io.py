@@ -19,6 +19,7 @@ import os
 import struct
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import numpy as np
@@ -463,6 +464,50 @@ def test_cli_runs_as_a_module_subprocess(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
     assert str(out) in result.stdout
     assert png_size(out.read_bytes()) == (504, 360)
+
+
+def test_console_script_points_at_the_cli_entry_point() -> None:
+    """`pip install` 装出来的 `ggsave` 必须是 `python -m` 走的那条入口。"""
+    pyproject = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))
+    assert pyproject["project"]["scripts"]["ggsave"] == "gg4py.cli:main"
+
+
+def test_console_script_runs_the_same_cli_as_python_m(tmp_path: Path) -> None:
+    from gg4py.cli import main as console_main
+
+    out = tmp_path / "console.svg"
+    assert console_main([f"{DEMO}:plot", str(out), "--width", "4", "--height", "3"]) == 0
+    assert "<svg" in out.read_text(encoding="utf-8")
+
+
+def test_console_script_hints_when_the_render_extra_is_missing() -> None:
+    """没装 skia 时入口要给出 extras 提示，且不能把 traceback 甩给用户。"""
+    script = """
+import sys
+
+class BlockSkia:
+    def find_spec(self, name, path=None, target=None):
+        if name in {"skia", "uharfbuzz"} or name.startswith(("skia.", "uharfbuzz.")):
+            raise ModuleNotFoundError(f"No module named {name!r}", name=name)
+        return None
+
+sys.meta_path.insert(0, BlockSkia())
+from gg4py.cli import main
+
+raise SystemExit(main(["demo:plot", "out.png"]))
+"""
+    environment = dict(os.environ, PYTHONPATH=str(REPO / "src"))
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        env=environment,
+        timeout=300,
+        check=False,
+    )
+    assert result.returncode == 2, result.stderr
+    assert "pip install 'gg4py[render]'" in result.stderr
+    assert "Traceback" not in result.stderr
 
 
 def test_backend_registration_shape() -> None:

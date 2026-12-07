@@ -9,17 +9,22 @@ English version: [README.md](README.md)
 
 ## 安装与第一张图
 
-依赖、环境、任务都由 [pixi](https://pixi.sh) 管（`pixi.toml`），不需要 `pip install`。
+已发布到 PyPI，`pip install 'gg4py[render]'` 即可出图；仓库自身的依赖、环境、任务由
+[pixi](https://pixi.sh) 管（`pixi.toml`），开发时用 `pixi install` + `pixi run ggsave`。
 目前只支持 Linux x86-64。
 
 ```bash
-pixi install
-pixi run ggsave examples/heatmap/plot.py:plot my-first-plot.png
+pip install 'gg4py[render]'
+ggsave examples/heatmap/plot.py:plot my-first-plot.png
 ```
 
 输出格式由后缀决定（`.png` / `.svg` / `.pdf`）。同一张图在 Python 里长这样，数据可以是
 dict of columns、pandas DataFrame 或 Arrow 表——一条 import 就是整套 `library(ggplot2)`
 的公开面：
+
+`ggsave` 是 `render` extra 装出来的命令行，参数与 `pixi run ggsave` 相同
+（`<module:plot_fn>`，也可以直接给 `path/to/plot.py:plot`）。没装 `render` extra 时会
+直接提示 `pip install 'gg4py[render]'`，不会抛 skia 的堆栈。
 
 ```python
 import gg4py  # ggplot、aes、全部 geom_*/stat_*/scale_*、from_*、ggsave
