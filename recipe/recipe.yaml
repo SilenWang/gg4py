@@ -4,7 +4,7 @@
 # and the PyPI artifact then ship the same file set (`pixi run build:dist` first,
 # see docs/dev/release.md). The version here is held to src/ggcore/__init__.py by
 # `pixi run version:check`, and a `v*` tag builds + uploads exactly this recipe
-# (.github/workflows/channel.yml).
+# (.github/workflows/release.yml).
 context:
   version: "0.1.0"
 

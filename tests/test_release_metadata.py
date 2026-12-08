@@ -99,6 +99,16 @@ def test_channel_only_dependencies_are_an_explicit_allowlist(tree: Path) -> None
         check_version.check(tree)
 
 
+def test_runtime_dependency_missing_from_channel_package_is_rejected(tree: Path) -> None:
+    # Dropping numpy from the recipe's run deps used to pass silently: the check
+    # was one-way (recipe ⊆ pyproject), so a `pixi add gg4py` install would miss it.
+    (tree / "recipe" / "recipe.yaml").write_text(
+        RECIPE.format(recipe_version="0.1.0").replace("    - numpy >=2.5.4,<3\n", "")
+    )
+    with pytest.raises(SystemExit, match="runtime deps missing from the channel package"):
+        check_version.check(tree)
+
+
 def test_python_floor_mismatch_is_rejected(tree: Path) -> None:
     (tree / "pyproject.toml").write_text(
         PYPROJECT.replace('requires-python = ">=3.12"', 'requires-python = ">=3.10"')
