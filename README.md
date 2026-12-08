@@ -60,6 +60,11 @@ ggsave plot_module:plot out.png        # .svg / .pdf work the same way
 macOS and Windows — so a plain `pip install` can draw on a normal desktop without any
 environment variable. Latin text needs any sans font (`sudo apt install fonts-dejavu-core`);
 CJK labels need a CJK font (`sudo apt install fonts-noto-cjk`) and emoji need an emoji font.
+SVG and PDF draw glyphs as outlines, so emoji there need the **monochrome** Noto Emoji
+(`fonts-noto-emoji`), not Noto Color Emoji: a host with only the color font gets a
+`RuntimeWarning` naming the fix, and those emoji are left out of the vector output — PNG
+still renders them in color. A missing CJK font only warns when the text actually contains
+CJK, so ASCII-only plots stay quiet.
 Text metrics are measured at runtime, so layout follows the families actually installed:
 output can differ by a fraction of a point between machines. To reproduce this repository's
 snapshots byte for byte, point `GG_FONT_DIR` at the managed font directory (for example

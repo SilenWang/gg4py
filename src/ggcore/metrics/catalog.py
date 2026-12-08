@@ -68,6 +68,8 @@ __all__ = [
     "ResolvedFace",
     "default_font_dir",
     "system_font_dirs",
+    "warn_missing_cjk",
+    "warn_missing_emoji_outline",
 ]
 
 
@@ -115,7 +117,17 @@ _NO_CJK_MESSAGE = (
     "  pixi 环境:        pixi add font-ttf-noto-cjk"
 )
 
+#: 矢量后端只找到彩色位图 emoji 时的提示（SIL-1133）。
+_NO_EMOJI_OUTLINE_MESSAGE = (
+    "gg4py 没找到能出矢量轮廓的 emoji 字体：SVG / PDF 需要单色 Noto Emoji，"
+    "这些 emoji 会被跳过（显示为空或方框）。修复：\n"
+    "  pixi 环境:        pixi add font-ttf-noto-emoji\n"
+    "  其它平台:         安装 Noto Emoji（单色轮廓版，不是 Noto Color Emoji）\n"
+    "只装 Noto Color Emoji 时 PNG 输出正常——彩色位图在 SVG / PDF 里没有轮廓可用。"
+)
+
 _CJK_WARNED = False
+_EMOJI_OUTLINE_WARNED = False
 
 
 class FontNotFound(LookupError):
@@ -465,6 +477,23 @@ class _SystemFace:
         return abs(self.weight - weight) < 1
 
 
+def _sfnt_has_outline(path: Path) -> bool:
+    """文件是否自带矢量轮廓（`glyf` / `CFF` / `CFF2`）。
+
+    CBDT / sbix 彩色位图 emoji（Noto Color Emoji）没有这些表，`Font.getPath()`
+    取不到字形；矢量后端据此判断 emoji 能不能画出来（SIL-1133）。
+    """
+    try:
+        with path.open("rb") as fh:
+            offsets = _sfnt_face_offsets(fh)
+            if not offsets:
+                return False
+            tables = _sfnt_tables(fh, offsets[0])
+    except OSError:  # pragma: no cover - 权限 / 坏链接
+        return False
+    return b"glyf" in tables or b"CFF " in tables or b"CFF2" in tables
+
+
 def _parse_font_file(path: Path) -> _SystemFace | None:
     with path.open("rb") as fh:
         offsets = _sfnt_face_offsets(fh)
@@ -589,6 +618,12 @@ def _build_system_index(directories: tuple[Path, ...]) -> _SystemIndex:
     def pick(predicate) -> tuple[_SystemFace, ...]:
         return tuple(face for face in faces if predicate(face))
 
+    def emoji_font(face: _SystemFace) -> bool:
+        # DejaVu 这类拉丁字族自带几个单色 emoji（U+1F600 / U+2764），但它们不是
+        # emoji 字体：把它们算进 emoji 池会掩盖「宿主只装了彩色位图 emoji」这个
+        # 事实，矢量导出就静默丢字形（SIL-1133）。emoji 池只收族名含 emoji 的。
+        return "emoji" in face.family.lower()
+
     sans = pick(lambda face: pure_latin(face) and not face.serif_like and not face.mono_like)
     if not sans:
         sans = pick(lambda face: face.covers_latin and not face.serif_like and not face.mono_like)
@@ -605,7 +640,7 @@ def _build_system_index(directories: tuple[Path, ...]) -> _SystemIndex:
     if not mono:
         mono = sans
     cjk = pick(lambda face: face.covers_cjk)
-    emoji = pick(lambda face: face.covers_emoji)
+    emoji = pick(lambda face: face.covers_emoji and emoji_font(face))
     return _SystemIndex(
         faces=tuple(faces),
         families={name: tuple(items) for name, items in families.items()},
@@ -615,8 +650,10 @@ def _build_system_index(directories: tuple[Path, ...]) -> _SystemIndex:
         mono=mono,
         cjk=cjk,
         emoji=emoji,
-        emoji_color=pick(lambda face: face.covers_emoji and face.has_bitmap),
-        emoji_outline=pick(lambda face: face.covers_emoji and face.has_outline),
+        emoji_color=pick(lambda face: face.covers_emoji and face.has_bitmap and emoji_font(face)),
+        emoji_outline=pick(
+            lambda face: face.covers_emoji and face.has_outline and emoji_font(face)
+        ),
     )
 
 
@@ -673,12 +710,32 @@ def _classify_family(family: str) -> str:
     return "sans"
 
 
-def _warn_missing_cjk() -> None:
+def warn_missing_cjk() -> None:
+    """文本含 CJK 却没有字面覆盖它时告警（每次运行只响一次）。
+
+    只在**排版实际用到的文本**上调用（`ggskia.text.TextShaper.runs`）：单纯构建
+    回退栈（其中本来就有 CJK 字族）不算「用户画了中文」，否则纯 ASCII 图在没装
+    CJK 字体的宿主上也会刷告警（SIL-1133）。
+    """
     global _CJK_WARNED
     if _CJK_WARNED:
         return
     _CJK_WARNED = True
     warnings.warn(_NO_CJK_MESSAGE, RuntimeWarning, stacklevel=4)
+
+
+def warn_missing_emoji_outline() -> None:
+    """矢量后端（SVG / PDF）只拿到彩色位图 emoji 时告警（每次运行只响一次）。
+
+    判据是「排版后的 run 落在了没有轮廓的 emoji 字面上」（`TextShaper.runs`）：
+    CBDT/sbix 位图字体没有 `glyf`/`CFF`，`Font.getPath()` 取不到字形，SVG / PDF
+    里这些 emoji 会被跳过。PNG 走同一份位图，不受影响。
+    """
+    global _EMOJI_OUTLINE_WARNED
+    if _EMOJI_OUTLINE_WARNED:
+        return
+    _EMOJI_OUTLINE_WARNED = True
+    warnings.warn(_NO_EMOJI_OUTLINE_MESSAGE, RuntimeWarning, stacklevel=4)
 
 
 def _pick_face(faces: tuple[_SystemFace, ...], weight: int, italic: bool) -> _SystemFace | None:
@@ -724,13 +781,17 @@ def _resolve_system(index: _SystemIndex, family: str, weight: int, italic: bool)
         if "color" in lowered:
             pool = index.emoji_color or index.emoji
         elif "emoji" in lowered:
-            pool = index.emoji_outline or index.emoji
+            # 请求单色轮廓（SVG / PDF）时，没有 outline 字面就退到彩色位图——
+            # **不要**退到整个 emoji 池：那个池里 DejaVu 这类自带少量单色 emoji
+            # 的拉丁字体排在前面，会把真正缺轮廓的情况掩盖掉（SIL-1133）。
+            pool = index.emoji_outline or index.emoji_color or index.emoji
         else:  # pragma: no cover - 分类不会到这里
             pool = index.emoji
     else:
         pool = getattr(index, kind, ())
-    if kind == "cjk" and not pool:
-        _warn_missing_cjk()
+    # 缺 CJK 不再在这里告警：回退栈构建时每个字族都会解析一次，纯 ASCII 图也会
+    # 走到这个分支（SIL-1133）。告警改由 `ggskia.text.TextShaper.runs` 按实际
+    # 文本触发，`warn_missing_cjk()` 只在「文本含 CJK 且无字面覆盖」时被调用。
     if not pool and kind in ("serif", "mono"):
         pool = index.sans
     if not pool:
@@ -751,6 +812,8 @@ class FontCatalog:
     def __init__(self, root: str | os.PathLike[str] | None = None) -> None:
         self._sha256: dict[str, str] = {}
         self._resolved: dict[tuple[str, int, bool], ResolvedFace] = {}
+        self._outline: dict[str, bool] = {}
+        self._has_cjk: bool | None = None
         self._system: _SystemIndex | None = None
         self._managed = True
         if root is not None:
@@ -774,6 +837,24 @@ class FontCatalog:
     def managed(self) -> bool:
         """当前是否走受管字体目录（系统字体模式为 False）。"""
         return self._managed
+
+    @property
+    def has_cjk(self) -> bool:
+        """字体来源里有没有能覆盖 CJK 的字面。
+
+        系统模式看扫描结果（`_SystemIndex.cjk`）；受管模式看 `Noto Sans CJK SC`
+        的字面文件是否在目录里（正常 pixi 环境恒为 True，`GG_FONT_DIR` 指到不完整
+        目录时也可能为 False）。告警路径用它做快路：宿主本来就有 CJK 字体时不必
+        逐字符查 cmap（SIL-1133）。
+        """
+        if self._has_cjk is None:
+            if self._system is not None:
+                self._has_cjk = bool(self._system.cjk)
+            else:
+                self._has_cjk = any(
+                    self.exists(face.filename) for face in FAMILY_FACES.get("Noto Sans CJK SC", ())
+                )
+        return self._has_cjk
 
     # --- 路径 / 字节 ------------------------------------------------------
 
@@ -800,6 +881,25 @@ class FontCatalog:
 
     def read(self, filename: str) -> bytes:
         return self.path(filename).read_bytes()
+
+    def has_outline(self, filename: str) -> bool:
+        """该字体文件是否自带矢量轮廓（`glyf` / `CFF` / `CFF2`）。
+
+        矢量后端（SVG / PDF）用 `Font.getPath()` 取字形；CBDT / sbix 彩色位图
+        emoji 没有轮廓表，取不到字形（SIL-1133）。受管模式读文件头，系统模式
+        用扫描时已经解析好的 `has_outline`。
+        """
+        cached = self._outline.get(filename)
+        if cached is None:
+            if self._system is not None and filename in self._system.by_path:
+                cached = self._system.by_path[filename].has_outline
+            else:
+                try:
+                    cached = _sfnt_has_outline(self.path(filename))
+                except (FontNotFound, OSError):  # pragma: no cover - 缺文件已在上游报错
+                    cached = False
+            self._outline[filename] = cached
+        return cached
 
     def family(self, filename: str) -> str:
         managed = MANAGED_FONTS.get(filename)
