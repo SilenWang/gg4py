@@ -92,6 +92,7 @@ from ggcore.guide import (
     legend_justification,
     legend_layout,
 )
+from ggcore.scales import discrete_position_of
 from ggcore.theme import (
     ElementBlank,
     ElementLine,
@@ -1597,17 +1598,16 @@ def _grid_positions(
         return ()
     values = scale.minor_breaks() if minor else scale.breaks()
     discrete = bool(getattr(scale, "discrete", False))
-    levels = tuple(scale.levels) if discrete else ()
     positions: list[float] = []
     for value in values:
-        if value is None:
-            continue
         if discrete:
-            try:
-                number = float(levels.index(str(value)) + 1)
-            except ValueError:
+            # 与 `axis_ticks()` 同一份号表（NA 占真实槽位，SIL-1132）。
+            number = discrete_position_of(scale, value)
+            if number is None:
                 continue
         else:
+            if value is None:
+                continue
             number = float(value)
             if not math.isfinite(number):
                 continue
@@ -1937,13 +1937,14 @@ def _grid_gpar(element: Any, colour: str) -> Any:
 
 
 def _value_code(scale: Any, value: Any) -> float | None:
-    """断点值 → 数值（离散按水平序号 1..n）；不认识 / 非有限给 None。"""
+    """断点值 → 数值（离散按水平序号 1..n）；不认识 / 非有限给 None。
+
+    号来自 `scales.discrete_position_of()`（与 `codes()` 同一份号表），所以显式
+    `limits` 里 NA 在中间或含重复水平时，极坐标网格与几何不会错格（SIL-1132）。
+    """
     discrete = bool(getattr(scale, "discrete", False))
     if discrete:
-        try:
-            return float(tuple(scale.levels).index(str(value)) + 1)
-        except ValueError:
-            return None
+        return discrete_position_of(scale, value)
     try:
         number = float(value)
     except (TypeError, ValueError):

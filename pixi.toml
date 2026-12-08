@@ -345,6 +345,10 @@ r-quantreg = ">=6.1,<7"
 # `adjust_coord()` 逐值跑一遍，产物 `tests/fixtures/align_scales_r_reference.json`
 # 入库；CI 不装 R。口径见 docs/notes/align-scales.md。
 "refs:align" = "LC_ALL=C.UTF-8 LANG=C.UTF-8 Rscript tools/refs/align_scales_ref.R"
+# SIL-1132：离散 limits 含 NA / 重复水平时的水平表与位置号。夹具
+# `tests/fixtures/discrete_levels_r_reference.json`，字段结构与
+# `scales_r_reference.json` 一致（另有整图层 bars / panel_breaks）。
+"refs:discrete-levels" = "LC_ALL=C.UTF-8 LANG=C.UTF-8 Rscript tools/refs/discrete_levels_ref.R"
 # SIL-1003：aplot 0.3.2 的 set_guide_area / set_guide_layout 结构夹具。
 "refs:aplot-guide" = "LC_ALL=C.UTF-8 LANG=C.UTF-8 Rscript tools/refs/aplot_guide_ref.R"
 # SIL-1004：aplot 0.3.2 的 panel_spacing（.compute_panel_margins）与 insert_*

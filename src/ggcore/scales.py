@@ -2444,34 +2444,83 @@ class DiscreteScale(ScaleBase):
     # -- 范围 -------------------------------------------------------------
 
     def limits(self) -> tuple[str | None, ...]:
+        """`scale$get_limits()`：按原序，**不**去重（NA 也原样保留）。
+
+        R 4.0.3 的 `get_limits()` 对显式 `limits = c("a", "b", "b", "c")` 原样
+        返回四项；去重发生在 `get_breaks()`（见 :attr:`level_slots`）。位置号是
+        `match(x, limits)`（首次出现），所以重复水平占过的槽位仍然存在。
+        """
         explicit = self._limits_param()
         if explicit is not None:
             return tuple(None if item is None else str(item) for item in explicit)
-        levels = list(self.levels)
+        levels = list(self._resolved_levels())
         if self._has_missing:
             levels.append(None)
         return tuple(levels)
 
+    def _first_slot_indexes(self) -> tuple[int, ...]:
+        """每个保留槽位在原始 `limits()` 里的下标（去重保首次）。"""
+        seen: set[str | None] = set()
+        indexes: list[int] = []
+        for index, item in enumerate(self.limits()):
+            key = None if item is None else _level_key(item)
+            if key in seen:
+                continue
+            seen.add(key)
+            indexes.append(index)
+        return tuple(indexes)
+
     @property
-    def levels(self) -> tuple[str, ...]:
-        """离散水平（不含 NA），顺序即标度解析结果。
+    def level_slots(self) -> tuple[str | None, ...]:
+        """带 NA 占位的水平表（`limits()` 原序，重复水平只保留首次出现）。
 
-        这是位置编码的**唯一**来源：:meth:`codes` 用它把值映射成 1..n，轴的
-        tick / 网格（`axis._tick_positions`、`geom.scene._value_code`）也用
-        `levels.index(value) + 1`，两边不会各排一次序（SIL-1100）。
+        SIL-1132 的**唯一**来源：`breaks()`、轴刻度（`axis._tick_positions`）、
+        网格（`geom.scene._grid_positions`）、几何编号（`geom.scene._value_code`）
+        与 `codes()` 全部从这里取值，NA 因此占一个真实位置，不会有一处滤掉它、
+        另一处又给它留号。
 
-        顺序与上游 `scale$get_limits()` 同口径：
+        口径与 R 4.0.3 `ggplot_build()` 一致（`tools/refs/discrete_levels_ref.R`）：
 
-        - 显式 `limits=`：按给定顺序，含数据里没出现的水平；
-        - factor / `reorder()`（categorical 列）：按 `Column.levels`；
-        - 普通字符列：ggplot2 4.0.3 训练 `DiscreteRange` 时**升序去重**
-          （`tools/refs/scales_ref.R` 的 `discrete_levels` case：`c("b", "a",
-          "c", "a")` → `c("a", "b", "c")`；整图 `ggplot_build()` 实测同一结果）。
+        - `limits = c("b", NA, "a")` → 槽位 `("b", None, "a")`，bar 的 x = 3, 1；
+        - 重复水平按 `get_breaks()` 的 `vec_set_intersect()` 只保留首次出现，
+          但它占过的槽位不移除：`c("a", "b", "b", "c")` 的 `c` 仍是第 4 号；
+        - 数据驱动的 NA 追加在末尾（`limits()` 已处理）。
         """
-        explicit = self._limits_param()
-        if explicit is not None:
-            # 显式 limits 优先：轴刻度与几何位置都按它编号，未知水平不参与。
-            return tuple(str(item) for item in explicit if item is not None)
+        limits = self.limits()
+        return tuple(limits[index] for index in self._first_slot_indexes())
+
+    def level_positions(self, *, na_as_level: bool = True) -> dict[str | None, int]:
+        """水平（NA 槽记 `None`）→ 1 起位置号。
+
+        号 = `limits()` 里的**原始下标 + 1**（R 的 `match(x, limits)`），所以 NA
+        与重复水平占过的槽位都留着：`c("b", NA, "a")` → b=1, NA=2, a=3；
+        `c("b", "a", "b", "c")` → b=1, a=2, c=4（重复水平保留首次出现的号）。
+
+        `na_as_level = False`（colour / shape 的 palette）时 NA 不是水平：号按去掉
+        NA 后的顺次下标算（`c("b", NA, "a")` → b=1, a=2），与 R 的
+        `palette(length(limits))` + `match()` 实测一致。
+
+        这是提号逻辑的**唯一**来源：:meth:`codes`、`breaks()`、轴刻度
+        （`axis._tick_positions`）、网格（`geom.scene._grid_positions`）与几何编号
+        （`geom.scene._value_code`）全部经 :func:`discrete_level_positions` 取值，
+        NA 因此在四处都是同一个真实位置（SIL-1132）。
+        """
+        positions: dict[str | None, int] = {}
+        counted = 0
+        for index, item in enumerate(self.limits()):
+            key = None if item is None else _level_key(item)
+            if na_as_level:
+                number = index + 1
+            else:
+                if key is None:
+                    continue
+                counted += 1
+                number = counted
+            positions.setdefault(key, number)
+        return positions
+
+    def _resolved_levels(self) -> tuple[str, ...]:
+        """训练得到的水平（不含 NA、无重复），与显式 `limits` 无关。"""
         if not self._seen:
             return ()
         base = [level for level in self._categorical if level in self._seen]
@@ -2483,22 +2532,54 @@ class DiscreteScale(ScaleBase):
             ordered = list(self._categorical)
         return tuple(ordered)
 
+    @property
+    def levels(self) -> tuple[str, ...]:
+        """离散水平（不含 NA；从 :attr:`level_slots` 派生，已去重）。
+
+        顺序即标度解析结果，与上游 `scale$get_limits()` 同口径：
+
+        - 显式 `limits=`：按给定顺序，含数据里没出现的水平；重复只保留首次；
+        - factor / `reorder()`（categorical 列）：按 `Column.levels`；
+        - 普通字符列：ggplot2 4.0.3 训练 `DiscreteRange` 时**升序去重**
+          （`tools/refs/scales_ref.R` 的 `discrete_levels` case：`c("b", "a",
+          "c", "a")` → `c("a", "b", "c")`；整图 `ggplot_build()` 实测同一结果）。
+
+        轴刻度 / 几何编号不直接用这份列表的 `index`，而是用 :meth:`level_positions`
+        ——`limits()` 含 NA 或重复时槽位号会跳号（SIL-1132）。
+        """
+        return tuple(item for item in self.level_slots if item is not None)
+
     def expanded_limits(self) -> tuple[float, float] | None:
         if not self.is_position:
             return None
         limits = self.limits()
         if not limits:
             return expand_range(1.0, 1.0, 0.0, 0.6)
+        # 面板范围 1..n 的 n 是 `get_limits()` 的长度（含 NA 与重复占位）。
         return expand_range(1.0, float(len(limits)), 0.0, 0.6)
 
     def breaks(self) -> tuple[str | None, ...]:
-        return self.limits()
+        """`get_breaks(limits)`：去重后的水平（首次出现），NA 保留在原位。"""
+        return self.level_slots
 
     def labels(self) -> tuple[str | None, ...]:
+        """`get_labels(breaks)`。
+
+        `labels=` 给序列时按**原始 `limits`** 的位置取（R 的
+        `labels[attr(breaks, "pos")]`）：`limits = c("a", "b", "b", "c")` 的 breaks
+        只有 3 项，但用户写的 4 个标签里第 4 个属于 `c`，不会因为去重错位。
+        """
         breaks = self.breaks()
         requested = self._param("labels")
         if requested is None:
             return breaks
+        if (
+            isinstance(requested, Sequence)
+            and not isinstance(requested, (str, bytes))
+            and len(requested) == len(self.limits())
+            and len(requested) != len(breaks)
+        ):
+            requested = [requested[index] for index in self._first_slot_indexes()]
         return _apply_labels(requested, breaks)
 
     # -- 映射 -------------------------------------------------------------
@@ -2507,26 +2588,55 @@ class DiscreteScale(ScaleBase):
         """离散值 → 1 起的水平号。
 
         na_as_level：位置标度里 NA 本身是一个水平（上游把 NA 放进 limits，映射成
-        「最后一个水平」）；colour / shape 的 NA 走 na.value，不是水平。
+        它所在槽位的号）；colour / shape 的 NA 走 na.value，不是水平。
+
+        号来自 :meth:`level_positions`——与 :attr:`level_slots` 同源，所以
+        `limits` 里 NA 在中间、或含重复水平时，码不会与轴刻度错一格（SIL-1132）。
         """
-        limits = self.limits()
-        position = {level: index + 1 for index, level in enumerate(limits) if level is not None}
-        na_position = None
-        for index, level in enumerate(limits):
-            if level is None:
-                na_position = index + 1
-                break
+        positions = self.level_positions(na_as_level=na_as_level)
+        na_position = positions.get(None) if na_as_level else None
         values = _string_values(column)
         out = np.full(column.size, np.nan)
         for index, item in enumerate(values.tolist()):
             if item is None:
-                out[index] = na_position if (na_as_level and na_position is not None) else np.nan
+                out[index] = na_position if na_position is not None else np.nan
             else:
-                out[index] = position.get(_level_key(item), np.nan)
+                out[index] = positions.get(_level_key(item), np.nan)
         return out
 
     def map(self, column: Column) -> Column:
         raise NotImplementedError
+
+
+def discrete_level_positions(scale: Any) -> dict[str | None, int]:
+    """离散标度的「水平（NA 记 `None`）→ 1 起位置号」表（SIL-1132 的统一入口）。
+
+    `axis._tick_positions`、`geom.scene._grid_positions` 与
+    `geom.scene._value_code` 都走这里，不再各自 `levels.index(...) + 1`——那样
+    显式 `limits` 含 NA 或重复水平时会与 `codes()` 错格。
+
+    标度自己给出 :meth:`DiscreteScale.level_positions` 时直接用（含 NA 槽）；只
+    有 `levels` 属性的自定义标度退回顺序号。
+    """
+    getter = getattr(scale, "level_positions", None)
+    if callable(getter):
+        return getter()
+    levels = getattr(scale, "levels", ())
+    return {
+        None if level is None else _level_key(level): index + 1
+        for index, level in enumerate(levels)
+    }
+
+
+def discrete_position_of(scale: Any, value: Any) -> float | None:
+    """值 → 离散水平号（1 起，float）；不在水平表里给 `None`。
+
+    与 :meth:`DiscreteScale.codes` 同一份号表，轴的 tick / 网格 / 几何编号因此
+    不会各自 `levels.index(...) + 1` 而错格（SIL-1132）。
+    """
+    key = None if value is None else _level_key(value)
+    number = discrete_level_positions(scale).get(key)
+    return None if number is None else float(number)
 
 
 class PositionDiscreteScale(DiscreteScale):
