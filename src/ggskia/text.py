@@ -73,9 +73,6 @@ EMOJI_OUTLINE_FAMILY = "Noto Emoji"
 LINE_HEIGHT = 1.2
 #: R 4.5.3 实测的绘制行距系数（`lineheight = 1.2` 时 1.44 × fontsize）。
 LINE_PITCH = 1.2 * LINE_HEIGHT
-#: CJK 脚本（`scripts.json` 的 Hani/Hira/Kana/Hang）最早从 U+2E80 起；
-#: 更低的码点一定不是 CJK，用来给逐字符告警扫描做便宜预筛。
-_CJK_START = 0x2E80
 
 
 @dataclass(frozen=True, slots=True)
@@ -366,8 +363,6 @@ class TextShaper:
             return
         for ch in text:
             codepoint = ord(ch)
-            if codepoint < _CJK_START:  # 便宜预筛：CJK 区块都在 U+2E80 之上
-                continue
             if is_glue(codepoint) or not is_cjk(codepoint):
                 continue
             if not any(self.covers(face, codepoint) for face in stack):

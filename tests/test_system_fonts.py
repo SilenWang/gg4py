@@ -177,6 +177,39 @@ def test_cjk_text_without_cjk_font_warns(
         shaper.runs("sans", "中文标签", 12.0)
 
 
+@pytest.mark.parametrize(
+    ("label", "expected_glyphs"),
+    [
+        ("한글", 6),  # NFD：U+1112 U+1161 U+11AB U+1100 U+1173 U+11AF
+        ("각", 3),  # 纯 jamo 音节：U+1100 U+1161 U+11A8
+    ],
+)
+def test_nfd_hangul_without_cjk_font_warns_and_is_all_notdef(
+    managed: FontCatalog,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    reset_warnings: None,
+    label: str,
+    expected_glyphs: int,
+) -> None:
+    """Hangul jamo（U+1100 起）同样算 CJK：NFD 韩文必须告警且字形全 gid 0。
+
+    回归点（SIL-1133 审计）：告警扫描曾用 `_CJK_START = 0x2E80` 做预筛，把
+    `scripts.json` 里从 U+1100 起的 `Hang` 区间漏掉，NFD `한글` 于是变成静默
+    方框——main 基线会告警，改坏的版本反而不告警。
+    """
+    import unicodedata
+
+    text = unicodedata.normalize("NFD", label)
+    assert all(ord(ch) >= 0x1100 for ch in text)  # 前提：NFD 后全是 jamo
+    shaper = _shaper_ascii_without_cjk(managed, tmp_path, monkeypatch)
+    with pytest.warns(RuntimeWarning, match="没找到中文字体"):
+        runs = shaper.runs("sans", text, 20.0)
+    gids = [gid for run in runs for gid in run.gids]
+    assert len(gids) == expected_glyphs
+    assert all(gid == 0 for gid in gids)
+
+
 def test_color_emoji_only_warns_for_vector_outline(
     managed: FontCatalog,
     tmp_path: Path,
