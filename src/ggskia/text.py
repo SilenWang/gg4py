@@ -31,17 +31,23 @@ IR 的 `text` 只带一个已解析的字体 key、字号、锚点和一个**最
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import skia
 import uharfbuzz as hb
 
-from ggcore.metrics.catalog import DEFAULT_FONT_STACK, FontCatalog
+from ggcore.metrics.catalog import (
+    DEFAULT_FONT_STACK,
+    FontCatalog,
+    warn_missing_cjk,
+    warn_missing_emoji_outline,
+)
 from ggcore.metrics.faces import (
     FACE_SUFFIXES,
     canonical_family,
 )
-from ggcore.metrics.runs import split_runs
+from ggcore.metrics.runs import is_cjk, is_emoji, is_glue, split_runs
 
 __all__ = [
     "EMOJI_COLOR_FAMILY",
@@ -67,6 +73,9 @@ EMOJI_OUTLINE_FAMILY = "Noto Emoji"
 LINE_HEIGHT = 1.2
 #: R 4.5.3 实测的绘制行距系数（`lineheight = 1.2` 时 1.44 × fontsize）。
 LINE_PITCH = 1.2 * LINE_HEIGHT
+#: CJK 脚本（`scripts.json` 的 Hani/Hira/Kana/Hang）最早从 U+2E80 起；
+#: 更低的码点一定不是 CJK，用来给逐字符告警扫描做便宜预筛。
+_CJK_START = 0x2E80
 
 
 @dataclass(frozen=True, slots=True)
@@ -330,6 +339,7 @@ class TextShaper:
     def runs(self, key: str, text: str, size_pt: float) -> tuple[GlyphRun, ...]:
         """把一段文字按字面切成 run，并逐个排版。"""
         stack = self.stack(key)
+        self._note_missing_cjk(stack, text)
         pieces = split_runs(
             text, lambda index, codepoint: self.covers(stack[index], codepoint), len(stack)
         )
@@ -340,7 +350,46 @@ class TextShaper:
             if not gids:
                 continue
             out.append(GlyphRun(face, piece.text, gids, offsets, advance))
+        self._note_bitmap_emoji(out)
         return tuple(out)
+
+    # --- 按文本告警（SIL-1133） -------------------------------------------
+
+    def _note_missing_cjk(self, stack: tuple[Face, ...], text: str) -> None:
+        """文本含 CJK 而字体栈里没有字面覆盖它 → 提示装 CJK 字体。
+
+        只看**实际排版的文本**：回退栈里本来就有 CJK 字族，构建栈时告警会让
+        纯 ASCII 图在没装 CJK 字体的宿主上也刷告警。快路：字体来源本来就带
+        CJK 字面时直接返回，不逐字符查 cmap。
+        """
+        if self.catalog.has_cjk:
+            return
+        for ch in text:
+            codepoint = ord(ch)
+            if codepoint < _CJK_START:  # 便宜预筛：CJK 区块都在 U+2E80 之上
+                continue
+            if is_glue(codepoint) or not is_cjk(codepoint):
+                continue
+            if not any(self.covers(face, codepoint) for face in stack):
+                warn_missing_cjk()
+                return
+
+    def _note_bitmap_emoji(self, runs: Sequence[GlyphRun]) -> None:
+        """矢量模式（outline）下，emoji 落在没有轮廓的位图字面上 → 提示换字体。
+
+        系统宿主常只装 `Noto Color Emoji`（CBDT 位图，无 `glyf`/`CFF`）：
+        `Font.getPath()` 取不到字形，SVG / PDF 里这些 emoji 会被跳过。PNG 用
+        同一份位图，不受影响，所以只在 `emoji="outline"` 时判，而且只看 run 里
+        真的含 emoji 码点的那几段。
+        """
+        if self.emoji != "outline":
+            return
+        for run in runs:
+            if not any(is_emoji(ord(ch)) for ch in run.text):
+                continue
+            if not self.catalog.has_outline(run.face.filename):
+                warn_missing_emoji_outline()
+                return
 
 
 class ShaperMetrics:

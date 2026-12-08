@@ -35,6 +35,7 @@ from ggcore.metrics.rules import (
 )
 
 __all__ = [
+    "CJK_SCRIPTS",
     "COMPLEX_SCRIPT_RANGES",
     "DEFAULT_FONT_STACK",
     "GLUE_RANGES",
@@ -42,6 +43,9 @@ __all__ = [
     "SCRIPT_RANGES",
     "Run",
     "clusters",
+    "has_cjk",
+    "is_cjk",
+    "is_emoji",
     "is_glue",
     "is_supported",
     "script_of",
@@ -104,6 +108,35 @@ def is_supported(text: str) -> bool:
     都在支持范围内。
     """
     return not any(_in(ord(ch), COMPLEX_SCRIPT_RANGES) for ch in text)
+
+
+#: CJK 书写系统的 script 标签（`scripts.json` 的 Hani / Hang / Hira / Kana）。
+#: 缺字体时这些码点会画成 `.notdef`；告警只看文本里实际出现的 CJK（SIL-1133）。
+CJK_SCRIPTS: frozenset[str] = frozenset({"Hani", "Hang", "Hira", "Kana"})
+
+#: emoji 主要码点区块（BMP 符号区与 U+1F000 起的表情/交通/补充符号区）。
+#: 只用来判「这段文字里有 emoji、宿主却没有能画它的字体」，不参与 run 切分。
+#: 区域指示符（国旗，U+1F1E6–1F1FF）在 `0x1F000` 那块里，不用单列。
+EMOJI_RANGES: tuple[tuple[int, int], ...] = (
+    (0x2600, 0x27BF),  # 杂项符号 / dingbats（☀ ❤ ✅）
+    (0x2B00, 0x2BFF),  # 杂项符号与箭头（⭐ ⬛）
+    (0x1F000, 0x1FAFF),  # 麻将 / 扑克 / 表情 / 交通 / 补充符号
+)
+
+
+def is_cjk(codepoint: int) -> bool:
+    """码点是否属于 CJK 书写系统（汉字 / 假名 / 谚文）。"""
+    return script_of(codepoint) in CJK_SCRIPTS
+
+
+def has_cjk(text: str) -> bool:
+    """文本里是否出现 CJK 码点（粘着码点不算）。"""
+    return any(not is_glue(ord(ch)) and is_cjk(ord(ch)) for ch in text)
+
+
+def is_emoji(codepoint: int) -> bool:
+    """码点是否落在 emoji 主要区块（变体选择符 / ZWJ 等粘着码点不算）。"""
+    return not is_glue(codepoint) and _in(codepoint, EMOJI_RANGES)
 
 
 def script_segments(text: str) -> tuple[str, ...]:

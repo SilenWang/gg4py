@@ -149,6 +149,12 @@ IR 的 `text` 只有 `font`（单个已解析 key）、`size`、锚点、`angle`
      `Noto Emoji` 轮廓，栅格后端保留彩色位图；同一条文里按 run 切分选字面。
      宽度接近 1.25 em（24.95 vs 25.39 @20px，+1.8%），对拍理由见
      `metrics-ledger.md` · M1-c。
+   - 系统字体模式下宿主只装了彩色位图 emoji（没有单色 Noto Emoji）时，矢量
+     后端取不到轮廓：`TextShaper.runs()` 发现 emoji run 落在 `has_outline()`
+     为假的字面上就发一次 `RuntimeWarning`（提示装 `font-ttf-noto-emoji` /
+     Noto Emoji），字形被跳过而不是画成方框；PNG 用同一份位图，行为不变
+     （SIL-1133）。emoji 回退池只收族名含 `emoji` 的字面——DejaVu 这类拉丁
+     字体自带的几个单色 emoji 不算，否则会掩盖「宿主只有彩色 emoji」。
 
 **为什么简单文字不绕 HarfBuzz**：Noto Sans CJK 是可变字体，HarfBuzz 在
 `"r0"` 这种串里会把 '0' 换成另一个字形实例（63153），而 skia 的 `drawString()`

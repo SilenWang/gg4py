@@ -123,3 +123,161 @@ def test_no_fonts_anywhere_gives_actionable_error(
     assert "apt install fonts-dejavu-core" in message
     assert "pixi add font-ttf-dejavu" in message
     assert "pip install 'gg4py[render]'" in message
+
+
+# ---------------------------------------------------------------------------
+# SIL-1133：告警只按实际文本触发（CJK / emoji 矢量轮廓）
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture()
+def reset_warnings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """告警哨兵是模块级全局：每个用例都要从「没警告过」开始。"""
+    import ggcore.metrics.catalog as catalog_module
+
+    monkeypatch.setattr(catalog_module, "_CJK_WARNED", False)
+    monkeypatch.setattr(catalog_module, "_EMOJI_OUTLINE_WARNED", False)
+
+
+def _shaper_ascii_without_cjk(
+    managed: FontCatalog, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from ggskia.text import TextShaper
+
+    fonts = _stage(managed, tmp_path / "system-fonts", "DejaVuSans.ttf")
+    _use_system(monkeypatch, fonts)
+    return TextShaper()
+
+
+def test_ascii_text_without_cjk_font_does_not_warn(
+    managed: FontCatalog,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    reset_warnings: None,
+) -> None:
+    """纯 ASCII 图在宿主没有 CJK 字体时不告警（告警只看文本是否含 CJK）。"""
+    import warnings
+
+    shaper = _shaper_ascii_without_cjk(managed, tmp_path, monkeypatch)
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        runs = shaper.runs("sans", "ASCII only: 12 pt", 12.0)
+    assert runs
+    assert [item for item in record if issubclass(item.category, RuntimeWarning)] == []
+
+
+def test_cjk_text_without_cjk_font_warns(
+    managed: FontCatalog,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    reset_warnings: None,
+) -> None:
+    shaper = _shaper_ascii_without_cjk(managed, tmp_path, monkeypatch)
+    with pytest.warns(RuntimeWarning, match="没找到中文字体"):
+        shaper.runs("sans", "中文标签", 12.0)
+
+
+def test_color_emoji_only_warns_for_vector_outline(
+    managed: FontCatalog,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    reset_warnings: None,
+) -> None:
+    """只装 Noto Color Emoji：PNG（color）不告警，SVG / PDF（outline）提示换字体。"""
+    import warnings
+
+    from ggskia.text import TextShaper
+
+    fonts = _stage(managed, tmp_path / "system-fonts", "DejaVuSans.ttf", "NotoColorEmoji.ttf")
+    _use_system(monkeypatch, fonts)
+
+    color = TextShaper()
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        runs = color.runs("sans", "\U0001f680", 20.0)
+    assert runs and runs[0].filename.endswith("NotoColorEmoji.ttf")
+    assert [item for item in record if issubclass(item.category, RuntimeWarning)] == []
+
+    outline = TextShaper(emoji="outline")
+    with pytest.warns(RuntimeWarning, match="Noto Emoji"):
+        outline_runs = outline.runs("sans", "\U0001f680", 20.0)
+    # 降级行为：仍然落到彩色位图字面（矢量后端取不到轮廓，会跳过这些字形）。
+    assert outline_runs and outline_runs[0].filename.endswith("NotoColorEmoji.ttf")
+
+
+def test_outline_emoji_font_available_does_not_warn(
+    managed: FontCatalog,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    reset_warnings: None,
+) -> None:
+    """装的是单色 Noto Emoji 时，outline 模式正常出轮廓、不告警。"""
+    import warnings
+
+    from ggskia.text import TextShaper
+
+    fonts = _stage(managed, tmp_path / "system-fonts", "DejaVuSans.ttf", "NotoEmoji-Regular.ttf")
+    _use_system(monkeypatch, fonts)
+
+    shaper = TextShaper(emoji="outline")
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        runs = shaper.runs("sans", "\U0001f680", 20.0)
+    assert runs and runs[0].filename.endswith("NotoEmoji-Regular.ttf")
+    assert [item for item in record if issubclass(item.category, RuntimeWarning)] == []
+
+
+def test_has_outline_sees_bitmap_emoji(managed: FontCatalog) -> None:
+    assert managed.has_outline("DejaVuSans.ttf") is True
+    assert managed.has_outline("NotoEmoji-Regular.ttf") is True
+    assert managed.has_outline("NotoColorEmoji.ttf") is False
+
+
+def _emoji_scene(text: str):
+    """最小场景：一张 100pt 见方的图上放一个 40pt 的 emoji。"""
+    from ggcore.grobs import scene, text_grob
+    from ggcore.units import unit
+    from ggcore.viewport import Device, ViewportTree, gpar, viewport
+    from ggskia.text import ShaperMetrics
+
+    tree = ViewportTree(Device(100.0 / 72, 100.0 / 72), metrics=ShaperMetrics())
+    tree.push(viewport("page", x=0.5, y=0.5, width=1.0, height=1.0, gp=gpar(fontsize=40.0)))
+    return scene(
+        [
+            text_grob(
+                text,
+                x=unit(20, "bigpts"),
+                y=unit(50, "bigpts"),
+                hjust=0,
+                default_units="bigpts",
+            )
+        ],
+        tree,
+    ).to_ir_scene()
+
+
+def test_only_color_emoji_host_svg_png_behaviour(
+    managed: FontCatalog,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    reset_warnings: None,
+) -> None:
+    """仅 Color Emoji 宿主：PNG 正常画出彩色 emoji，SVG 跳过 emoji 并给出告警。"""
+    import numpy as np
+    import skia
+
+    from ggskia import SkiaRasterDevice, SkiaSvgDevice
+
+    fonts = _stage(managed, tmp_path / "system-fonts", "DejaVuSans.ttf", "NotoColorEmoji.ttf")
+    _use_system(monkeypatch, fonts)
+    ir_scene = _emoji_scene("\U0001f680")
+
+    png = SkiaRasterDevice(*ir_scene.size, dpi=72).render(ir_scene)
+    image = skia.Image.MakeFromEncoded(png)
+    assert image is not None
+    assert (np.array(image.toarray(), dtype=np.int16)[:, :, :3] < 250).any()
+
+    with pytest.warns(RuntimeWarning, match="Noto Emoji"):
+        svg = SkiaSvgDevice(*ir_scene.size).render(ir_scene)
+    assert b"<text" not in svg
+    assert b"<path" not in svg  # 位图字面取不到轮廓：字形被跳过，而不是画成方框
