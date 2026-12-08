@@ -32,6 +32,7 @@ import numpy as np
 
 from ggcore.grobs import segments_grob, text_grob
 from ggcore.gtable import CellBox
+from ggcore.scales import discrete_level_positions
 from ggcore.theme import (
     ElementBlank,
     ElementLine,
@@ -399,28 +400,36 @@ def _tick_positions(
     *,
     filter_outside: bool,
 ) -> AxisTicks:
-    """断点 / 标签 → npc；两条路径（离散 1..n、连续数值）最后都走 `position_of()`。"""
+    """断点 / 标签 → npc；两条路径（离散 1..n、连续数值）最后都走 `position_of()`。
+
+    离散标度的号来自 `scale.level_positions()`（NA 占真实槽位，SIL-1132）；NA 断点
+    在轴上是 R 的 `"NA"` 标签，不是被跳过的一格。
+    """
     axis = params.screen_axis(side)
     positions: list[float] = []
     texts: list[str] = []
     discrete = bool(getattr(scale, "discrete", False))
-    levels = tuple(scale.levels) if discrete else ()
+    numbers = discrete_level_positions(scale) if discrete else {}
     for value, label in zip(values, labels, strict=True):
-        if value is None or label is None:
-            continue
-        # `plotmath.MathText` 是 str 子类：保留标记（标签要拆成多段 run 落字）。
-        text = label if isinstance(label, str) else str(label)
-        if not text:
-            continue
         if discrete:
-            try:
-                number = float(levels.index(str(value)) + 1)
-            except ValueError:
+            number = numbers.get(None if value is None else str(value))
+            if number is None:
                 continue
+            # 离散的 NA 槽在 R 里是一条 `NA` 文本（`tools/refs/discrete_levels_ref.R`）。
+            if label is None:
+                text = "NA"
+            else:
+                # `plotmath.MathText` 是 str 子类：保留标记（多段 run 落字）。
+                text = label if isinstance(label, str) else str(label)
         else:
+            if value is None or label is None:
+                continue
+            text = label if isinstance(label, str) else str(label)
             number = float(value)
             if not math.isfinite(number):
                 continue
+        if not text:
+            continue
         position = params.position_of(axis, number)
         if not math.isfinite(position):
             continue
@@ -698,24 +707,27 @@ def polar_r_ticks(scale: Any, params: Any, side: str = "left") -> AxisTicks:
     texts: list[str] = []
     breaks, labels = polar_axis_breaks(scale, polar, "r")
     discrete = bool(getattr(scale, "discrete", False))
-    levels = tuple(scale.levels) if discrete else ()
+    numbers = discrete_level_positions(scale) if discrete else {}
     for value, label in zip(breaks, labels, strict=True):
-        if value is None or label is None or not str(label):
-            continue
         if discrete:
-            try:
-                number = float(levels.index(str(value)) + 1)
-            except ValueError:
+            number = numbers.get(None if value is None else str(value))
+            if number is None:
                 continue
+            text = "NA" if label is None else str(label)
         else:
+            if value is None or label is None:
+                continue
             try:
                 number = float(value)
             except (TypeError, ValueError):
                 continue
+            text = str(label)
+        if not text:
+            continue
         if not math.isfinite(number):
             continue
         values.append(float(polar.radius(np.array([number]))[0]) + 0.5)
-        texts.append(str(label))
+        texts.append(text)
     del axis
     return AxisTicks(side, tuple(values), tuple(texts))
 

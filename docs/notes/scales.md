@@ -226,19 +226,33 @@ factor）仍依赖 ordered 标记，`ggcore.Column` 还没有它，
 - 水平顺序：普通字符列**升序**；`categorical`（factor）按 `Column.levels`；
   逻辑值 `False` 在前；跨层合并时以第一个 categorical 列的 levels 为基底，
   其余水平升序追加（上游 `DiscreteRange$train`）。
-- **轴刻度与几何位置同源**（SIL-1100）：`DiscreteScale.levels` 是唯一水平表，
-  `codes()` 把它编成 1..n，轴的 tick / 网格（`axis._tick_positions`、
-  `geom.scene._value_code`）也用 `levels.index(value) + 1`；显式 `limits=` 时
-  `levels` 直接返回 limits 顺序（含未出现的水平），不再按训练顺序另排一次。
-  整图 `ggplot_build()` 的 R 实测三种口径：character `c("c","a","b")` →
-  `c("a","b","c")`、factor levels `c("c","a","b")` → 原序、`limits =
-  c("b","c","a")` → 原序且 bar 的 x = 2, 3, 1。
-- **NA 是一个水平**（排在最后）：`limits()` 返回 `("a", "b", None)`，映射成
-  `n + 1`。`geom_bar(aes(x = c("a", NA)))` 的 NA 因此是一根独立的柱。
+- **水平表只有一个来源**（SIL-1100 → SIL-1132）：`DiscreteScale.level_slots` 是
+  `limits()` 原序、**带 NA 占位**、重复水平只留首次出现的水平表；`breaks()` /
+  `labels()` / `codes()` / 轴的 tick / 网格（`axis._tick_positions`、
+  `geom.scene._grid_positions`）与几何编号（`geom.scene._value_code`）全部经
+  `scales.discrete_position_of()` 从 `level_positions()` 取号，不再各自
+  `levels.index(value) + 1`。
+- **位置号 = `match(x, limits)`**：号是水平在**原始 `limits`**（未去重、含 NA）
+  里的下标 + 1。所以
+  - `limits = c("b", NA, "a")` → breaks `b, NA, a`，bar 的 x = 3, 1（a, b），
+    数据里的 NA 落在 2 号；轴上是 `b | NA | a` 三个刻度（R 把 NA 槽画成 `NA`
+    文本）；
+  - `limits = c("a", "b", "b", "c")` → breaks 去重成 `a, b, c`，但 `c` 是
+    **4 号**（重复项占过的槽位不消失）；
+  - `limits = c(NA, "a", NA, "b")` → breaks `NA, a, b`，`b` 是 4 号；
+  - 面板范围仍是 `1 .. length(limits)`（重复 / NA 都算槽位），expand 后
+    `0.4 .. n + 0.6`。
+  R 4.0.3 `ggplot_build()` 的对照值见
+  `tests/fixtures/discrete_levels_r_reference.json`
+  （`pixi run -e refs refs:discrete-levels` 生成）。
+- **NA 是一个水平**：训练数据里出现 NA 时追加在末尾（`limits()` 返回
+  `("a", "b", None)`，映射成 `n + 1`）；写在显式 `limits` 里则保留在原位。
+  `geom_bar(aes(x = c("a", NA)))` 的 NA 因此是一根独立的柱。
 - `drop = FALSE`：保留 factor 里没出现的水平（`test_discrete_drop_false`）。
 - 显式 `limits` 完全接管：`scale_x_discrete(limits = c("b", "a", "z"))` 的编码是
   `2, 1, NA`（不在 limits 里的值 → NA；`z` 即使没出现过也占位置）。
-- colour / fill 的离散标度里 NA **不是**水平：走 `na.value`（默认 `"grey50"`）。
+- colour / fill 的离散标度里 NA **不是**水平：走 `na.value`（默认 `"grey50"`）；
+  palette 按去掉 NA 后的顺次号取色（`level_positions(na_as_level=False)`）。
 
 ## 6. 色板
 
