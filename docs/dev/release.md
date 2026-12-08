@@ -50,7 +50,7 @@
 channels = ["https://prefix.dev/sylens", "conda-forge"]
 
 [dependencies]
-gg4py = "0.1.0.*"
+gg4py = "0.1.1.*"
 ```
 
 （反过来，`skia-python` 有问题就去 Recipes 仓库改，不要在本仓库里绕。）
@@ -114,7 +114,7 @@ PREFIX_CHANNEL=sylens pixi run publish:prefix
   前先确认是不是真的改了内容。
 - **不进包**：`web/`（viewer / editor / Pyodide 资产）、`docs/cases/`、R 夹具、
   `tools/`。`diff` extra 的 SVG 光栅化要 `resvg` 可执行文件（repo 里由 pixi 提供）。
-- **没有 console script**：0.1.0 的出图入口是 `gg4py.ggsave()` 与
+- **出图入口**：`gg4py.ggsave()`、`render` extra 装出的 `ggsave` 命令，以及
   `python -m ggskia.cli.ggsave`。
 
 ## 7. 每次发布的顺序
