@@ -64,7 +64,7 @@ def tree(tmp_path: Path) -> Path:
 
 
 def test_repo_metadata_is_consistent() -> None:
-    assert check_version.check() == "0.1.0"
+    assert check_version.check() == "0.1.1"
 
 
 def test_version_mismatch_is_rejected(tree: Path) -> None:

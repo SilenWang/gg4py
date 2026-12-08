@@ -6,7 +6,7 @@
 # `pixi run version:check`, and a `v*` tag builds + uploads exactly this recipe
 # (.github/workflows/channel.yml).
 context:
-  version: "0.1.0"
+  version: "0.1.1"
 
 package:
   name: gg4py
