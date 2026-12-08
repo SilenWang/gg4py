@@ -33,6 +33,7 @@ from ggcore.plot import (
     geom_errorbar,
     geom_map,
     geom_path,
+    geom_point,
     geom_raster,
     geom_ribbon,
     geom_rug,
@@ -95,6 +96,32 @@ def test_arrow_node_params_are_written_only_when_used() -> None:
         + geom_segment()
     )
     assert plain[0].params == {}
+
+
+def test_segment_endpoint_mixing_literal_and_inherited_mapping_is_mapped_once() -> None:
+    """SIL-1099：`geom_segment(aes(xend="x"), yend=0.0)` 的杆要连到点上。
+
+    `y` 继承底图映射、`yend` 是常量参数。两端都要按 y 标度映射到数据坐标；
+    旧实现先把端点映射成面板 npc、`_segments_grob()` 里又当数据坐标映射一次，
+    常量 `yend = 0` 被压到面板下沿之外，杆缩成 ~10px 贴着基线。
+    """
+    data = _table(x=[1.0, 2.0, 3.0], y=[30.0, 12.0, 41.0])
+    plot = ggplot(data, aes(x="x", y="y")) + geom_segment(aes(xend="x"), yend=0.0)
+
+    points = _draw(plot + geom_point())
+    segs = [node for node in points if node.kind.value == "segments"]
+    pts = [node for node in points if node.kind.value == "points"]
+    assert len(segs) == 1 and len(pts) == 1
+    segment = np.asarray(segs[0].bufs["segments"])
+    point = np.asarray(pts[0].bufs["points"])
+
+    # 起点就是继承来的 (x, y)：与 geom_point 的落点重合（IR y 轴向下）。
+    np.testing.assert_allclose(segment[:, 0], point[:, 0], atol=1e-6)
+    np.testing.assert_allclose(segment[:, 1], point[:, 1], atol=1e-6)
+    # 终点是常量 yend = 0：每行的 y 都落在同一个基线，且低于所有点。
+    np.testing.assert_allclose(segment[:, 3], segment[0, 3], atol=1e-9)
+    assert (segment[:, 3] > point[:, 1]).all()
+    np.testing.assert_allclose(segment[:, 2], point[:, 0], atol=1e-6)
 
 
 def test_segment_arrow_lands_on_the_segments_node() -> None:
