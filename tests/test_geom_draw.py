@@ -735,6 +735,12 @@ def _digest_plots() -> dict[str, object]:
         n=[1.0, 2.0, 3.0, 3.0, 2.0, 1.0],
         resp=["x", "y", "z", "x", "y", "z"],
     )
+    # SIL-1231：居中堆叠 + 平滑基线的河流图。
+    stream = _table(
+        x=[0.1, 0.3, 0.5, 0.7, 0.9] * 2,
+        y=[0.2, 0.5, 0.4, 0.3, 0.1, 0.1, 0.2, 0.4, 0.5, 0.3],
+        g=["a"] * 5 + ["b"] * 5,
+    )
     return {
         # --- M3-2：空间几何 ---------------------------------------------------
         "sf": ggplot(sf_data) + registry.geom_sf(),
@@ -829,6 +835,8 @@ def _digest_plots() -> dict[str, object]:
         "likert": ggplot(likert, aes(x="n", y="item", fill="resp")) + registry.geom_likert(),
         "pie": ggplot(pie, aes(x="x", y="y", value="value", fill="g"))
         + registry.geom_pie(radius=0.2),
+        # SIL-1231：stream（居中堆叠 + 平滑基线）。
+        "stream": ggplot(stream, aes(x="x", y="y", fill="g")) + registry.geom_stream(n_grid=32),
     }
 
 

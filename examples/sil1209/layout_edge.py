@@ -11,7 +11,7 @@
 布局全部走 :mod:`ggcore.layout.edge`（纯 numpy，输出 pt 坐标的长表折线），
 绘制只用现有 `geom_path` / `geom_segment` / `geom_point` / `geom_text`；
 **没有新增 IR 图元，也没有改任何渲染器**。捆绑强度用默认 0.85（D3
-`curveBundle` 的 `beta` 默认，依据见 `docs/notes/layout.md` §12）。
+`curveBundle` 的 `beta` 默认，依据见 `docs/notes/layout.md` §13）。
 
 数据：24 个叶分 4 簇，每簇 6 个；树是固定高度的手工 balanced linkage，边权
 由叶号确定性地生成（没有随机数），因此同输入跨进程输出逐字节一致。

@@ -13,7 +13,7 @@ hierarchical edge bundling（2006）：
 3. **捆绑强度**：把控制点 ``P_i`` 与端点直弦上的同位点 ``L_i`` 混合，
    ``B_i = strength·P_i + (1 − strength)·L_i``。``strength = 0`` 是直线弦，
    ``strength = 1`` 完全沿层级路径走；默认 ``0.85`` 与 D3 ``curveBundle`` 的
-   ``beta`` 默认一致（见 ``docs/notes/layout.md`` §12）；
+   ``beta`` 默认一致（见 ``docs/notes/layout.md`` §13）；
 4. **离散**：``B_i`` 之间用向心 Catmull-Rom 转三次 Bézier，再交给
    :func:`ggcore.layout.tessellate` 按弦高误差 ``≤ 0.15 pt`` 采样成折线。
 

@@ -678,13 +678,100 @@ pixi run examples:sil1209:signif            # 逐例写 out/<行号>-<slug>.{svg
 pixi run examples:sil1209:signif:check      # 端点 ≤0.1 pt / 文案 / IR 预算 / 确定性
 pixi run test tests/test_geom_signif.py
 pixi run gate:imports                      # 内核仍只依赖 numpy
+## B3-STREAM · 河流图 geom_stream（2 例，SIL-1231）
+
+代码 `src/ggcore/geom/stream.py`（居中堆叠 + 归一化高斯核回归的平滑基线，离散成
+每条带一个 `polygon`）；示例 `examples/sil1209/geom_stream.py`。语义、参数口径与
+和 `geom_area` + `position_stack` 的差别见 `docs/notes/stream.md`。
+
+| 行 | 原例 | 函数 | 验收 |
+| ---: | --- | --- | --- |
+| 22 | Chris Claremont's X-Men comics exploration with streamcharts | `plot_22` | T3（几何 + 双渲染器；`r-ggstream` 解不出，理由见 stream.md §4.1） |
+| 25 | Stacked line chart with inline labels | `plot_25` | T3（同上；带内标签用 `geom_text` 摆在带中心） |
+
+### 实测（`pixi run examples:sil1231 -- --check`）
+
+| 行 | 组数 | 网格点 | 顶点/带 | 基线采样偏差 | 单图 IR |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 22 | 8 | 256 | 512 | 0.0129 pt | 53 774 B |
+| 25 | 5 | 256 | 512 | 0.0016 pt | 35 798 B |
+
+门槛：基线采样偏差 ≤ 0.15 pt（计划 §6.10）、单图 IR ≤ 512 KiB、同进程两次构建
+sha256 一致；另断言 `mirror` 对称（`top + bottom == 0`）、相邻带严格相接、无负带宽、
+折线盖住整个数据范围。
+
+### 两例的降级说明
+
+- 行 22 的原图用 ggstream 的 `geom_stream_label` 摆角色名；本组件没有这个 API，
+  示例里不放标签（图例关掉），属**有意不同**。
+- 行 25 的「inline labels」在 R 里是 `geom_text` 叠在堆叠面积上；这里同样用
+  `geom_text`，位置由 `stream_bands()` 的带中心算出并夹在版心内。
+
+```bash
+pixi run examples:sil1231                  # 逐例写 .pixi/sil1231/<行号>-<slug>.svg|.png
+pixi run examples:sil1231 -- --check       # 几何断言 + IR 预算 + 确定性
+```
+
+## B3-VORONOI · Voronoi 树图（1 例，SIL-1226）
+
+代码 `examples/sil1209/layout_voronoi.py`；布局在 `src/ggcore/layout/voronoi.py`
+（Bowyer–Watson Delaunay + 半平面裁剪 + 固定轮数 Lloyd），坐标契约、退化处理与
+加权版差异写在 `docs/notes/layout.md` §12。行号即 SIL-1196 158 行清单的 `seq`。
+
+| 行 | 原例 | 函数 | 数据 | 档 | 产物 |
+| ---: | --- | --- | --- | --- | --- |
+| 136 | Voronoi treemaps | `plot_136` | 4 类 / 20 条目，两级嵌套 | T3 | `out/136-voronoi-treemap.*` |
+
+### 做法
+
+- 布局返回 `LayoutResult`：叶子多边形进主表，类别多边形进
+  `layers["parents"]`，标签锚点进 `layers["labels"]` / `layers["groups"]`。
+  示例只接现有 `geom_polygon`（叶子填充）+ `geom_path`（类别边界）+
+  `geom_text`（类别 / 条目标签），**不改 IR、不改渲染器、不新增注册名**。
+- 类别标签放在父区域左上角的内缩位置，避免压在内部单元边界上；条目名用短名
+  （`Ala` / `C16:0` / `ATP` …），小单元里也不会溢出。
+- 行 136 的源站是 `SysbioTreemaps::voronoiTreemap` 的**加性加权** Voronoi；
+  本轮按计划 §6.5 只做无权版本：单元面积近似相等，`value` 只进标签与
+  `target_area` / `area_error` 对照。示例数据取在相近量级（7–15），实测最大
+  面积份额差 **77.0%**，这个数字打印在 `--check` 里、**不作为验收门槛**；
+  加权版留给独立任务。
+
+### 实测（`pixi run examples:sil1209:voronoi:check`）
+
+| 项 | 实测 | 门槛 |
+| --- | ---: | ---: |
+| 根面积和误差 | 2.220e−16 | ≤ 5e−3 |
+| 父区域面积和误差（逐层最大） | 1.331e−15 | ≤ 5e−3 |
+| 凸性最小叉积 | 0.0 | ≥ −1e−9 |
+| 种子包含 | 20 / 20 | 全部 |
+| 多边形面积 vs 区域表 | 0.0 | ≤ 1e−12 |
+| 单图 IR | 6,101 B | ≤ 512 KiB |
+| 两次构建 sha256 | 一致 | 一致 |
+
+`tests/test_layout_voronoi.py` 共 31 条，其中退化用例 15 条（重合 6、共线 6、
+单父区域 / 单种子 2、Delaunay 非法输入 1）。
+
+### 为什么是 T3
+
+源站是加权 Voronoi，仓库没有同口径的 R 参考包（`refs-ext-layout` 里也没有
+`WeightedTreemaps`）；按计划 §2.1 退 **T3**：几何不变量 + 逐例 SVG/PNG 人工
+视觉签收 + 仓库级双渲染器回归。`viewer:parity` 只枚举 `docs/cases/*` 的三文件
+case，本组 1 例不是 case，不在这道门槛的逐例清单里。
+
+### 复现
+
+```bash
+pixi run examples:sil1209:voronoi
+pixi run examples:sil1209:voronoi:check
+pixi run pytest -q tests/test_layout_voronoi.py
+pixi run gate:imports
 ```
 
 
 ## B3-EDGE · 层次边捆绑（3 例，SIL-1223）
 
 代码 `examples/sil1209/layout_edge.py`；布局在 `src/ggcore/layout/edge.py`，
-坐标契约、默认强度依据与算法写在 `docs/notes/layout.md` §12。3 例共用同一棵树
+坐标契约、默认强度依据与算法写在 `docs/notes/layout.md` §13。3 例共用同一棵树
 （24 个叶 / 4 簇 / 每簇 6 个，固定 balanced linkage）与 66 条边（簇内全连接 +
 簇间首叶两两相连），只改画法：
 
