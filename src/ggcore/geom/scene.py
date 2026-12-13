@@ -416,9 +416,16 @@ def _theme_of(build: PlotBuild) -> ResolvedTheme:
     return resolve_theme(build.theme if isinstance(build.theme, Theme) else Theme(), build.metrics)
 
 
-def _plot_margin(theme: ResolvedTheme) -> tuple[float, float, float, float]:
+def _plot_margin(
+    theme: ResolvedTheme,
+    width_cm: float,
+    height_cm: float,
+) -> tuple[float, float, float, float]:
     element = theme.get("plot.margin")
-    values = margin_sides_cm(element)
+    # `npc` 边距（ggthemes 的 `theme_stata()` 写 `unit(0.035, "npc")`）必须相对
+    # 整页尺寸换算；不给 ctx 时 `UnitContext` 的默认 1cm 会把 3.5% 变成 0.35mm。
+    context = UnitContext(width_cm=width_cm, height_cm=height_cm)
+    values = margin_sides_cm(element, context)
     return (values[0], values[2], values[1], values[3])  # (top, bottom, right, left)
 
 
@@ -681,7 +688,7 @@ def plot_layout(
             "plot.tag.position 的数值形式不能与 plot.tag.location = 'margin' 同用"
             "（R 也报错：margin 里的 tag 只能按边定位）"
         )
-    top, bottom, right, left = _plot_margin(theme)
+    top, bottom, right, left = _plot_margin(theme, width_cm, height_cm)
     if tag_has_label and tag_location == "margin":
         tag_top, tag_left, tag_right, tag_bottom = tag_position  # type: ignore[misc]
         if tag_top:

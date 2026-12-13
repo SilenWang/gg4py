@@ -39,8 +39,9 @@ from ggcore.theme import (
     ElementText,
     Margin,
     ResolvedTheme,
+    ThemeError,
 )
-from ggcore.units import UnitContext, convert_height, convert_width
+from ggcore.units import Unit, UnitContext, convert_height, convert_width
 from ggcore.viewport import NA, gpar
 
 __all__ = [
@@ -314,14 +315,28 @@ def _line_width_inch(metrics: Any, line: str, size_pt: float, family: str) -> fl
 
 
 def margin_sides_cm(
-    margin: Margin | None, ctx: UnitContext | None = None
+    margin: Margin | Unit | None, ctx: UnitContext | None = None
 ) -> tuple[float, float, float, float]:
-    """`Margin` → `(上, 右, 下, 左)`（cm；未设置的边是 0）。"""
+    """`Margin` / 四元 `Unit` → `(上, 右, 下, 左)`（cm；未设置的边是 0）。
+
+    R 允许把 `plot.margin` 写成 `unit(c(6, 5, 6, 5), "pt")`——长度 4 的 unit
+    向量在 `calc_element()` 里同样是四边边距（ggthemes 的 `theme_economist()`
+    就用了这种写法）。这里把它按 `[上, 右, 下, 左]` 摊开，与 `Margin` 走同一条
+    换算路径。
+    """
     context = ctx or UnitContext()
     if margin is None:
         return (0.0, 0.0, 0.0, 0.0)
+    if isinstance(margin, Unit):
+        if len(margin.elements) != 4:
+            raise ThemeError(
+                f"四边边距的 unit 向量必须有 4 个元素，得到 {len(margin.elements)} 个：{margin}"
+            )
+        sides: tuple[Any, ...] = tuple(Unit((element,)) for element in margin.elements)
+    else:
+        sides = margin.as_tuple()
     out: list[float] = []
-    for value, axis in zip(margin.as_tuple(), ("height", "width", "height", "width"), strict=True):
+    for value, axis in zip(sides, ("height", "width", "height", "width"), strict=True):
         if value is None:
             out.append(0.0)
             continue

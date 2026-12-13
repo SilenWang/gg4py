@@ -35,6 +35,14 @@ r-sf = ">=1.1_3,<2"
 # ggfun / ggplotify；r45 build 才能配 `r-base = 4.5.*`（r44 的 build 解不出来）。
 r-aplot = ">=0.3.2,<0.4"
 
+# SIL-1233（计划 §6.12）：第三批 B3-THEME 的第三方参考值。ggthemes 只服务
+# theme 夹具（8 个主题的 calc_element 解析值），所以单独一个 feature + 独立
+# solve-group：既不进 dev/prod，也不和 `refs` 的 ggplot2/aplot 版本绑死。
+# `refs-ext-layout` 归 SIL-1236，与本 feature 互不影响。
+[environments.refs-ext-theme]
+features = ["refs", "refs-ext-theme"]
+solve-group = "refs-ext-theme"
+
 # ---------------------------------------------------------------------------
 # SIL-1236 · B2 收口：`refs-ext-layout` —— 第二批布局组件的 R 参考实现。
 #
@@ -399,6 +407,11 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 # 用核心 `geom_segment` + `annotate()` 手写、逐字节比（`tests/test_geom_signif.py`）。
 # `--check` 按真实面板几何复跑「括号端点 ≤0.1 pt / 3 段顺序 / 文案就是调用方给的
 # 字串 / 单图 IR ≤512 KiB / 同进程两次构建 sha256 一致」。
+# --- SIL-1233 · B3-THEME：8 个 ggthemes 主题（行 54）---------------------------
+# 逐例写 out/<name>.{svg,png}；`-- --parity` 打印 8 个主题的 T2 图级/均值差，
+# `-- --check` 跑 IR 预算与两次构建 sha256 一致的断言（不写文件、可进 CI）。
+"examples:sil1209:theme" = "PYTHONPATH=src python examples/sil1209/theme_ggthemes.py"
+"examples:sil1209:theme:check" = "PYTHONPATH=src python examples/sil1209/theme_ggthemes.py --check"
 "examples:sil1209:signif" = "PYTHONPATH=src python examples/sil1209/signif.py"
 "examples:sil1209:signif:check" = "PYTHONPATH=src python examples/sil1209/signif.py --check"
 # SIL-1232：行 20 多色阶（new_scale_colour）。两套标度各自训练、两张图例不合并、
@@ -617,6 +630,19 @@ r-quantreg = ">=6.1,<7"
 # density / function / connect / manual / ydensity 的逐列夹具 + 14 张端到端参考图。
 # 依赖 r-mass（ellipse 的 type = "t"）与 r-quantreg（quantile 的 rq）。
 "refs:stat-longtail" = "LC_ALL=C.UTF-8 LANG=C.UTF-8 Rscript tools/refs/stat_longtail_ref.R"
+
+[feature.refs-ext-theme.dependencies]
+# 版本钉死：夹具是逐字节提交的参考值，换版本必须是一条独立、可复跑的变更。
+r-ggthemes = "==7.0.0"
+
+[feature.refs-ext-theme.tasks]
+# 与 `refs:theme` 跑同一个脚本、写同一份夹具：ggthemes 在环境里时脚本会顺带
+# 生成 8 个主题块，不在时（`-e refs`）保留夹具里已有的块不动。这样两条命令
+# 都能跑，夹具只有一份。
+"refs:theme:ext" = "Rscript tools/refs/theme_ref.R"
+# T2 参考图：8 个主题各一张 6×4 in 的 SVG（R svglite），再用 resvg 落 PNG。
+# 与 `examples/sil1209/theme_ggthemes.py` 的 `preview_plot()` 同数据、同 geom。
+"refs:theme:png" = "Rscript tools/refs/theme_cases_ref.R && PYTHONPATH=src python tools/refs/theme_png_rasterize.py"
 
 [feature.refs-ext-layout.tasks]
 # SIL-1236：B2 收口的扩展包参考值。每个任务只在自己的 env 里跑

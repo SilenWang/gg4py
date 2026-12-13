@@ -6,6 +6,11 @@
 `calc_element()`，Python 侧用同一份规范形式比对（每套 146 个元素，前端只拦
 `>= 100` 这条验收线）。
 
+SIL-1233 起同一份夹具还带 ggthemes 的 8 个主题块（`tufte` / `economist` /
+`fivethirtyeight` / `wsj` / `solarized` / `excel` / `stata` / `hc`）。它们由
+`pixi run -e refs-ext-theme refs:theme:ext` 生成，仍走同一个脚本、同一个夹具、
+同一套规范形式——不是第二套对拍链。
+
 根元素上的 `rel()` 是唯一的刻意差异：R 的 `calc_element()` 保持 `rel` 原样
 （渲染时才消费），ggcore 按 `base_size` 折成 pt（见 docs/notes/theme.md）。
 夹具里的主题根元素没有 rel，所以不影响这份对拍。
@@ -20,6 +25,7 @@ from pathlib import Path
 import pytest
 
 from ggcore import registry
+from ggcore.components import Theme
 from ggcore.theme import (
     ElementBlank,
     ElementGeom,
@@ -42,11 +48,17 @@ from ggcore.theme import (
     theme_bw,
     theme_classic,
     theme_dark,
+    theme_economist,
+    theme_excel,
+    theme_fivethirtyeight,
     theme_gray,
     theme_grey,
+    theme_hc,
     theme_light,
     theme_linedraw,
     theme_minimal,
+    theme_solarized,
+    theme_stata,
     theme_sub_axis,
     theme_sub_axis_bottom,
     theme_sub_axis_left,
@@ -59,7 +71,9 @@ from ggcore.theme import (
     theme_sub_plot,
     theme_sub_strip,
     theme_test,
+    theme_tufte,
     theme_void,
+    theme_wsj,
 )
 from ggcore.units import Unit, unit
 
@@ -351,6 +365,15 @@ BUILDERS = {
     "minimal": theme_minimal,
     "test": theme_test,
     "void": theme_void,
+    # SIL-1233：ggthemes 7.0.0（`refs-ext-theme` 环境生成的同一份夹具）。
+    "tufte": theme_tufte,
+    "economist": theme_economist,
+    "fivethirtyeight": theme_fivethirtyeight,
+    "wsj": theme_wsj,
+    "solarized": theme_solarized,
+    "excel": theme_excel,
+    "stata": theme_stata,
+    "hc": theme_hc,
     "sub_axis": _sub_axis,
     "sub_axis_x": _sub_axis_x,
     "sub_axis_y": _sub_axis_y,
@@ -380,6 +403,8 @@ def _same(got, want) -> bool:
     """数值（含 unit / margin 里的 `amount` 数组）按近似比，其余按相等比。"""
     if isinstance(got, list) and isinstance(want, list):
         return len(got) == len(want) and all(_same(a, b) for a, b in zip(got, want, strict=True))
+    if isinstance(got, dict) and isinstance(want, dict):
+        return set(got) == set(want) and all(_same(got[key], want[key]) for key in got)
     numeric = (int, float)
     if (
         isinstance(got, numeric)
@@ -394,7 +419,19 @@ def _same(got, want) -> bool:
 @pytest.mark.parametrize("name", sorted(BUILDERS))
 def test_every_element_matches_ggplot2_4_0_3(reference: dict, name: str) -> None:
     assert reference["ggplot2_version"] == "4.0.3"
-    resolved: ResolvedTheme = resolve_theme(BUILDERS[name]())
+    theme = BUILDERS[name]()
+    if theme.complete:
+        resolved: ResolvedTheme = resolve_theme(theme)
+    else:
+        # 局部主题（`theme_hc()`）在 R 侧是直接 `calc_element(name, theme)`：
+        # 没定义的根元素就是 NULL，**不**补 `theme_get()`。等价的 Python 口径是
+        # 用一个空完整主题做基座；真正画图时 `p + theme_hc()` 仍会与 plot 的
+        # 默认主题合并，那是另一层组合（`merge_theme`），不改变这里的测量口径。
+        resolved = resolve_theme(
+            merge_theme(
+                Theme(name="__standalone__", complete=True, base_size=theme.base_size), theme
+            )
+        )
     expected_theme = reference["themes"][name]
     assert set(expected_theme) == set(resolved.elements)
     assert len(expected_theme) >= MIN_ELEMENTS_PER_THEME, name

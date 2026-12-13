@@ -49,13 +49,21 @@ from ggcore.theme import (
     theme_bw,
     theme_classic,
     theme_dark,
+    theme_economist,
+    theme_excel,
+    theme_fivethirtyeight,
     theme_gray,
     theme_grey,
+    theme_hc,
     theme_light,
     theme_linedraw,
     theme_minimal,
+    theme_solarized,
+    theme_stata,
     theme_test,
+    theme_tufte,
     theme_void,
+    theme_wsj,
 )
 
 #: 组件种类，顺序即遍历顺序（不要改成 set）。`position` 紧跟 `stat`：
@@ -1993,6 +2001,16 @@ def _register_defaults() -> None:
     register_theme("minimal", theme_minimal)
     register_theme("test", theme_test)
     register_theme("void", theme_void)
+    # SIL-1233（计划 §6.12）：ggthemes 的 8 个主题。只追加，既有 10 个入口的
+    # 登记顺序不动（`THEME_NAMES` 是快照，顺序本身就是契约）。
+    register_theme("tufte", theme_tufte)
+    register_theme("economist", theme_economist)
+    register_theme("fivethirtyeight", theme_fivethirtyeight)
+    register_theme("wsj", theme_wsj)
+    register_theme("solarized", theme_solarized)
+    register_theme("excel", theme_excel)
+    register_theme("stata", theme_stata)
+    register_theme("hc", theme_hc)
     register_label("labs", _labels_factory)
 
 
