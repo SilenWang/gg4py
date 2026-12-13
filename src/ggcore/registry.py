@@ -576,6 +576,21 @@ _RECT_DEFAULTS = {
     "linetype": FromTheme("bordertype"),
     "alpha": None,
 }
+#: `ggpattern` 1.3.x 的图案美学（`GeomBarPattern$default_aes` 的静态值）。
+#: 放在注册表里而不是 import `geom/pattern.py`：后者依赖 `geom.base` → `build`，
+#: 而 `build` 又 import 本模块，模块级反向 import 会成环。
+_PATTERN_DEFAULTS = {
+    "pattern": "stripe",
+    "pattern_fill": "grey80",
+    "pattern_fill2": "#4169E1",
+    "pattern_colour": "grey20",
+    "pattern_angle": 30.0,
+    "pattern_density": 0.2,
+    "pattern_spacing": 0.05,
+    "pattern_linewidth": 0.5,
+    "pattern_linetype": 1,
+    "pattern_alpha": None,
+}
 
 GEOM_SPECS: Mapping[str, GeomSpec] = MappingProxyType(
     {
@@ -1104,6 +1119,68 @@ GEOM_SPECS: Mapping[str, GeomSpec] = MappingProxyType(
             },
             non_missing_aes=("value",),
             optional_aes=("radius", "inner_radius", "sweep"),
+        ),
+        # SIL-1234（B3-GEOM）：图案填充 3 个 + 雷达 1 个（字母序插在末尾，
+        # 既有名字的顺序不动）。pattern_* 是 ggpattern 1.3.x 的 default_aes；
+        # 图案本体走 `ggcore.fills` 的 TilePattern（见 geom/pattern.py）。
+        "area_pattern": GeomSpec(
+            ("x", "y"),
+            {
+                "colour": None,
+                "fill": "grey20",
+                "linewidth": 0.5,
+                "linetype": 1,
+                "alpha": None,
+                **_PATTERN_DEFAULTS,
+            },
+            "align",
+            "stack",
+        ),
+        "bar_pattern": GeomSpec(
+            ("x", "y"),
+            {**_BAR_DEFAULTS, **_PATTERN_DEFAULTS},
+            "count",
+            "stack",
+            non_missing_aes=("xmin", "xmax", "ymin", "ymax"),
+        ),
+        "tile_pattern": GeomSpec(
+            ("x", "y"),
+            {
+                "fill": "grey20",
+                "colour": None,
+                "linewidth": 0.2,
+                "linetype": 1,
+                "alpha": None,
+                "width": 1.0,
+                "height": 1.0,
+                **_PATTERN_DEFAULTS,
+            },
+            non_missing_aes=("xmin", "xmax", "ymin", "ymax"),
+        ),
+        "radar": GeomSpec(
+            ("x", "y"),
+            {
+                "colour": "black",
+                "fill": None,
+                "linewidth": 0.5,
+                "linetype": 1,
+                "alpha": None,
+            },
+            non_missing_aes=("x", "y"),
+        ),
+        # SIL-1231（B3-STREAM）：河流图。堆叠与平滑都在 geom 的绘制期做，图层默认
+        # `position = "identity"`——stream 是 geom，不是 position（见
+        # `docs/notes/stream.md`）；因此这里既没有 `stat` 也没有 `position`。
+        "stream": GeomSpec(
+            ("x", "y"),
+            {
+                "colour": None,
+                "fill": "grey20",
+                "linewidth": 0.5,
+                "linetype": 1,
+                "alpha": None,
+            },
+            non_missing_aes=("x", "y"),
         ),
     }
 )
