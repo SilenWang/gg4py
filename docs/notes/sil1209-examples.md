@@ -461,3 +461,51 @@ pixi run bench:layout-pack                # 1k ≤ 1.2 s、5k 只要求不崩
 
 性能实测（本机）：1k 圆 0.72 s（空载 0.56 s）、5k 圆 ≈ 10.7 s；口径与门槛写在
 `docs/notes/layout.md` §7.4。**性能门槛不挂进 `check`**：数字随 runner 抖动。
+
+
+## B3-EDGE · 层次边捆绑（3 例，SIL-1223）
+
+代码 `examples/sil1209/layout_edge.py`；布局在 `src/ggcore/layout/edge.py`，
+坐标契约、默认强度依据与算法写在 `docs/notes/layout.md` §9。3 例共用同一棵树
+（24 个叶 / 4 簇 / 每簇 6 个，固定 balanced linkage）与 66 条边（簇内全连接 +
+簇间首叶两两相连），只改画法：
+
+| 行 | 原例（R Graph Gallery） | 函数 | 画法 |
+| ---: | --- | --- | --- |
+| 37 | Introduction to Hierarchical Edge Bundling with R | `plot_37` | 树 + 单色半透明捆绑边（默认强度 0.85） |
+| 38 | Customize Hierarchical Edge Bundling | `plot_38` | 按来源簇着色、按权重加粗、叶端节点圆 |
+| 39 | Add labels to Hierarchical Edge Bundling | `plot_39` | 跨簇边标签：弧长锚点 + 切线角；**沿曲线排版待 `textpath`** |
+
+### 画法与降级
+
+- 树用 `tree_layout(..., "circular")` 的段表 + `geom_segment`；叶标签在
+  `radius + 6 pt` 处按切线角旋转；边用 `geom_path(group=)`，**没有新增 geom**。
+- 行 39 的标签只标 6 条跨簇边，并在弧长 20%–32% 处错开（它们都在圆心附近
+  交汇，全放中点会叠成一团）。`geom_text(angle=)` 旋转的是**整段**标签，
+  不是逐 glyph 沿曲线；真正的 `textpath` 是 B3-LABEL-AVOID（SIL-1228）的
+  交付，本模块留 `edge_label_anchors()` 与 `layers["controls"]` 两个接口。
+- 档位 **T3**：计划 §6.2 的 T2（r-ggraph）需要 `refs-ext-layout`，当前没有；
+  证据是数值不变量 + 3 张示例图人工签收，不降阈值。
+
+### 实测数字
+
+`pixi run examples:sil1209:edge:check`（4.6 × 4.2 in，66 条边 / 3082 个折线点）：
+
+| 行 | 端点误差 | 控制点误差 | 弦高 | 最小节点圆穿透 | 单图 IR |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 37 | 9.33e-15 pt | 0 | 0.122 pt | −5.8e-15 pt | 53,298 B |
+| 38 | 9.33e-15 pt | 0 | 0.122 pt | −5.8e-15 pt | 53,303 B |
+| 39 | 9.33e-15 pt | 0 | 0.122 pt | −5.8e-15 pt | 54,463 B |
+
+端点在叶端圆的半径 `120 − 3 = 117 pt` 上；门槛都是 ≤ 0.15 pt / ≤ 1e-6 pt，
+单图 IR 门槛 512 KiB。`tests/test_layout_edge.py` 的 37 条单测独立复算端点、
+控制点、弦高与节点圆穿透，并起两个子进程比 sha256。
+
+### 复现
+
+```bash
+pixi run examples:sil1209:edge         # 写 out/037..039-<slug>.{svg,png}
+pixi run examples:sil1209:edge:check   # 几何 + IR 预算（打印实测数字）
+pixi run test -- tests/test_layout_edge.py
+pixi run gate:imports
+```
