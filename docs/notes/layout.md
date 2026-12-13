@@ -1113,3 +1113,112 @@ SVG/PNG 人工签收与本文件的坐标契约承担。
 最小中心距/半径和 12.5–30.3（门槛 ≥ 1 − 1e-6），最大穿透 0，边穿点
 0 / 0 / 0 / 2（行 46 四个布局）其余 0；同进程两次构建 IR 字节相同。
 跨进程 sha256 由 `tests/test_layout_network.py` 真起两个子进程覆盖四种布局。
+
+## 12. `B3-VORONOI`：Voronoi 树图（SIL-1226，1 例；SIL-1196 行 136）
+
+代码：`src/ggcore/layout/voronoi.py`；示例：`examples/sil1209/layout_voronoi.py`
+（行 136，SRplot `Voronoi treemaps` 的两级结构）。输出沿用 §1 的
+`LayoutResult`；示例只接 `geom_polygon` / `geom_path` / `geom_text`，**不改 IR、
+不改渲染器、不新增 geom / 注册名**。`layout/__init__.py` 只在文件末尾追加导出。
+
+### 12.1 坐标契约与输出
+
+- **坐标空间**：根区域是 `xlim × ylim` 的矩形（默认 `(0, 1)²`，npc 口径）；
+  每层子单元都是父凸多边形内的凸多边形。布局层不输出 pt / cm / 页面坐标。
+- `voronoi_treemap(data, value, levels=(), labels=None, xlim=…, ylim=…, rounds=12, seed=0)`
+  的 `levels` 从粗到细给层级列；空表示每行一个叶子。`value` 必须是正有限数，
+  NA / 非正值按 `treemapify()` 同口径丢掉并计入 `meta.dropped_rows`。
+- **主表**：每行一个叶子多边形的顶点，列 `x` / `y` / `group` / `label` /
+  `value` / `parent` / `path` / `level`。`group` 唯一标识一个叶子；`path` 是
+  层级键用 `/` 连接，`parent` 是去掉最后一层的前缀（根层为空串）。
+- **区域表** `regions`：每行一个叶子，列 `group` / `label` / `value` / `area`
+  / `target_area` / `area_error` / `x` / `y` / `parent` / `path` / `seed_x` /
+  `seed_y` / `level`。`target_area` 是按 `value` 比例算出的「加权版应有面积」，
+  `area_error = |area / target_area − 1|`，只用于量化无权版与源站的差异。
+- **附加图层**：
+  - `layers["labels"]`：叶子标签锚点（`x` / `y` / `label` / `value` / `area`
+    / `level` / `group` / `path`）；
+  - `layers["groups"]`：内部节点标签锚点；
+  - `layers["parents"]`：内部节点多边形（`x` / `y` / `group` / `label` / `path`
+    / `area` / `level`），给类别边界 / 面积核对用。
+- `order` 是每个叶子的首个输入行下标（0-based），聚合到同一叶子键的多行取第一行；
+  表内行序是**放置顺序**，不是输入行序。
+
+### 12.2 算法
+
+1. **Bowyer–Watson Delaunay**（`delaunay()`）：逆时针超级三角形、逐点找外接圆包含
+   它的坏三角形、取坏三角形集合的边界边（内部边出现两次就删掉），把新点与边界边
+   连成新三角形，最后丢掉含超级三角形顶点的三角形。输入要求 n ≥ 3 且不共线；
+   退化输入由 `voronoi_cells()` 先处理。
+2. **单元裁剪**（`voronoi_cells()`）：从父凸多边形出发，对每个 Delaunay 邻接点用
+   垂直平分线做 Sutherland–Hodgman 半平面裁剪；每个单元是半平面交，所以恒为凸，
+   且单元并集恰好覆盖父区域。n < 4 或 Delaunay 失败时改为对**全部其它点**两两
+   裁剪——不依赖三角剖分，n = 2 / 3 的共线种子也能得到平行条带。
+3. **Lloyd 松弛**（`lloyd_relax()`）：固定 `rounds`（默认 12），每轮把种子移到
+   自己单元的质心；没有随机初值，轮数固定，所以跨进程逐字节一致。
+4. **层级**：根矩形按 `levels` 逐层递归。每个父区域用确定性的 Vogel 螺旋放初始
+   种子（按面积均匀），Lloyd 后把每个子单元继续递归。内部节点的面积就是它作为
+   上一级子单元分到的凸多边形面积；叶子的面积和因此逐级满足「= 父区域」。
+
+### 12.3 退化输入与确定性
+
+| 输入 | 处理 | 测试 |
+| --- | --- | --- |
+| 重合种子 | 同一位置的第 k 个点按 `np.random.default_rng(seed)` 的固定偏移错开，幅度 `1e-3 × 父区域尺度`；出界的点沿「形心 → 点」拉回 | `test_coincident_seeds_are_perturbed_deterministically`（5 组 n）、`test_coincident_on_parent_boundary_pulled_inside` |
+| 共线种子（n ≥ 4） | 用中心化点云的 SVD 主轴取法向，按固定 seed 做 `1e-3 × 尺度` 的法向扰动；`VoronoiCells.collinear` 记录 | `test_collinear_seeds_are_perturbed_with_fixed_seed`（3 组 n） |
+| n < 4 | 不跑 Delaunay，直接两两裁剪；n = 1 的单元就是父多边形本身 | `test_n_less_than_four_handles_collinear_without_delaunay`（1/2/3）、`test_single_seed_returns_parent` |
+| 单父区域 | 树图只有一个叶子 / 父区域只有一个子节点时，单元 = 父多边形，面积 1 | `test_treemap_single_row_is_single_parent_region` |
+| Delaunay 浮点退化 | 邻接缺失或面积和超 `1e-9` 时回退到两两裁剪；`meta.fallback_parents` 记录次数，不抛异常 | 随机 / 共线 / 重合输入的不变量测试 |
+
+确定性：退化扰动只用 `default_rng(seed)`，Lloyd 轮数固定，节点种子由层级键的
+稳定字符哈希算出（不依赖 `PYTHONHASHSEED`）；`tests/test_layout_voronoi.py`
+真起一个子进程比 `sha256`。
+
+### 12.4 与加权 Voronoi 的差异（本轮不实现）
+
+源站 SRplot 行 136 用 `SysbioTreemaps::voronoiTreemap`（`WeightedTreemaps`）的
+**加性加权质心 Voronoi**：单元面积严格正比于节点权重。本组件是**无权版本**：
+
+- 单元面积只由种子位置决定，同一个父区域内的单元趋于近似相等；
+- `value` 不驱动单元大小，只进标签与 `target_area` / `area_error` 对照；
+- 行 136 的示例数据刻意取在相近量级（7–15），实测最大面积份额差 **77.0%**
+  （`examples:sil1209:voronoi:check` 打印），**不参与验收**；
+- 要严格成正比需要 power diagram（乘性 / 加性加权 Voronoi）并调权重，属于
+  独立任务；此外源站的随机种子 / 动画首帧、非凸父区域、洞也不在本轮。
+
+这三条差异写进 PR 描述，不在代码里假装「加权」。
+
+### 12.5 验收与实测
+
+验收口径（计划 §6.5）：单元多边形凸、单元面积和 = 父区域（≤ 0.5%）、种子点
+包含；T3 视觉签收（源站是加权版，无同口径 R 参考图）。
+
+`pixi run examples:sil1209:voronoi:check`（本机实测）：
+
+| 项 | 实测 | 门槛 |
+| --- | ---: | ---: |
+| 根面积和误差 | 2.220e−16 | ≤ 5e−3 |
+| 父区域面积和误差（逐层最大） | 1.331e−15 | ≤ 5e−3 |
+| 凸性最小叉积 | 0.0 | ≥ −1e−9 |
+| 种子包含 | 20 / 20 | 全部 |
+| 多边形面积 vs 区域表 | 0.0 | ≤ 1e−12 |
+| 单图 IR | 6,101 B | ≤ 512 KiB |
+| 两次构建 sha256 | 一致 | 一致 |
+
+`tests/test_layout_voronoi.py` 共 **31 条**，其中退化用例 **15 条**（重合 6、
+共线 6、单父区域 / 单种子 2、Delaunay 非法输入 1）。视觉签收见
+`examples/sil1209/out/136-voronoi-treemap.png`（不入库，`pixi run
+examples:sil1209:voronoi` 重新生成）。
+
+### 12.6 复现
+
+```bash
+pixi run examples:sil1209:voronoi          # 写 out/136-voronoi-treemap.{svg,png}
+pixi run examples:sil1209:voronoi:check    # 面积和 / 凸性 / 种子包含 / IR / 确定性
+pixi run pytest -q tests/test_layout_voronoi.py
+pixi run gate:imports                      # 布局包仍是 numpy-only
+```
+
+本组没有新增 R feature：`refs-ext-layout` 由 SIL-1236 建，Voronoi 是 T3，
+不依赖它。`viewer:parity` 只枚举 `docs/cases/*` 的三文件 case，本组 1 例不是
+case，双渲染器回归由仓库级 `viewer:parity:report:check:measure` 覆盖。

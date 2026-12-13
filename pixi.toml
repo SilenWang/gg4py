@@ -270,6 +270,13 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 "examples:sil1209:label" = "PYTHONPATH=src python examples/sil1209/layout_label.py"
 "examples:sil1209:label:check" = "PYTHONPATH=src python examples/sil1209/layout_label.py --check"
 
+# --- SIL-1226 · B3-VORONOI：1 例 Voronoi 树图（行 136） -------------------------
+# 布局在 `ggcore.layout.voronoi`（Bowyer–Watson + 半平面裁剪 + 固定轮数 Lloyd）；
+# 示例只接 geom_polygon / geom_path / geom_text。`--check` 断言面积和 / 凸性 /
+# 种子包含 / 单图 IR ≤ 512 KiB / 两次构建 sha256 一致。
+"examples:sil1209:voronoi" = "PYTHONPATH=src python examples/sil1209/layout_voronoi.py"
+"examples:sil1209:voronoi:check" = "PYTHONPATH=src python examples/sil1209/layout_voronoi.py --check"
+
 # --- SIL-1221 · B2-GEOM：8 例独立 geom（likert / bump / 圆 / 弧 / 饼图） --------------
 # 逐例写 out/<行号>-<slug>.svg|.png；`-- --check` 追加几何断言、IR 预算与构建确定性。
 "examples:sil1221" = "PYTHONPATH=src python examples/sil1209/geom_1221.py"
@@ -603,6 +610,9 @@ check = { depends-on = [
   # SIL-1228：7 例标签避让 / 沿路径文字——bbox 不重叠（1 pt 余量）与 glyph
   # 锚点 ≤0.5 pt 两条验收，逐例单图 IR < 100 KiB。
   "examples:sil1209:label:check",
+  # SIL-1226：Voronoi 树图 1 例——单元面积和 = 父区域（≤0.5%）、凸性、种子包含、
+  # 单图 IR ≤ 512 KiB、两次构建 sha256 一致。
+  "examples:sil1209:voronoi:check",
   "gate:imports",
   "gate:contourpy-lazy",
   "gate:ir-json",
