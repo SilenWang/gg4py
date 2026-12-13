@@ -1,0 +1,7 @@
+family = "geom-tile"
+features = ["aes-mapping", "fill-aes", "theme-void", "scale-limits"]
+ci = true
+title = "华夫图入门：10×10、3 类（行 80）"
+source = "svglite:ggplot2 4.0.3 (R 4.5.3, svglite 2.2.2)"
+tolerance = { png = 0.02 }
+notes = "最大余数法取整（不能整除时按余数从大到小补），meta 记录口径。"

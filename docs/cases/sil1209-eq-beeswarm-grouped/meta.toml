@@ -1,0 +1,7 @@
+family = "geom-point"
+features = ["aes-mapping", "aes-grouping", "scale-limits", "theme-void"]
+ci = true
+title = "分组蜂群图：3 组 × 2 子组（行 16）"
+source = "svglite:ggplot2 4.0.3 (R 4.5.3, svglite 2.2.2)"
+tolerance = { png = 0.02 }
+notes = "同上：T3 口径（几何夹具 + 不重叠断言）；子组各占一列，颜色映射到 subgroup。"
