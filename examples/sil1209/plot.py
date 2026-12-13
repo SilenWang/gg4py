@@ -22,9 +22,9 @@ for _path in (str(_SRC), str(_HERE)):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from gg4py import ggsave, plot_layout, wrap_plots  # noqa: E402
+import eq_anno
 
-import eq_anno  # noqa: E402
+from gg4py import ggsave, plot_layout, wrap_plots
 
 SIZE_IN = (8.0, 6.0)
 
