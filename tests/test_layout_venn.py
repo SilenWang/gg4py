@@ -640,32 +640,42 @@ def test_layout_result_layer_lookup() -> None:
         result.layer("matrix")
 
 
-def test_tessellate_circle_area() -> None:
-    radius = 2.5
-    points = tessellate(
-        lambda t: np.column_stack([radius * np.cos(t), radius * np.sin(t)]),
-        t0=0.0,
-        t1=2.0 * math.pi,
-        steps=360,
+def test_tessellate_polyline_and_closed() -> None:
+    points = tessellate(np.array([[0.0, 0.0], [1.0, 2.0], [2.0, 0.0]]))
+    np.testing.assert_array_equal(points, np.array([[0.0, 0.0], [1.0, 2.0], [2.0, 0.0]]))
+    closed = tessellate(np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]]), closed=True)
+    assert closed.shape == (4, 2)
+    np.testing.assert_allclose(closed[-1], closed[0])
+
+
+def test_tessellate_bezier_chain() -> None:
+    control = np.array([[[0.0, 0.0], [0.0, 2.0], [2.0, 2.0], [2.0, 0.0]]])
+    points = tessellate(control)
+    assert points.ndim == 2 and points.shape[1] == 2
+    assert points.shape[0] >= 17
+    np.testing.assert_allclose(points[0], control[0, 0])
+    np.testing.assert_allclose(points[-1], control[0, 3])
+    chain = np.array(
+        [
+            [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]],
+            [[1.0, 0.0], [2.0, -1.0], [3.0, -1.0], [3.0, 0.0]],
+        ]
     )
-    assert points.shape == (361, 2)
-    x, y = points[:, 0], points[:, 1]
-    area = 0.5 * abs(float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))))
-    assert abs(area - math.pi * radius**2) / (math.pi * radius**2) <= 0.002
+    polyline = tessellate(chain, max_chord_error=0.05)
+    np.testing.assert_allclose(polyline[0], [0.0, 0.0])
+    np.testing.assert_allclose(polyline[-1], [3.0, 0.0])
 
 
-def test_tessellate_bezier_and_errors() -> None:
-    control = np.array([[0.0, 0.0], [0.0, 2.0], [2.0, 2.0], [2.0, 0.0]])
-    points = tessellate(control, steps=8)
-    assert points.shape == (9, 2)
-    np.testing.assert_allclose(points[0], control[0])
-    np.testing.assert_allclose(points[-1], control[-1])
-    with pytest.raises(ValueError, match="steps"):
-        tessellate(control, steps=0)
-    with pytest.raises(ValueError, match=r"\(4, 2\)"):
-        tessellate(np.zeros((3, 2)))
-    with pytest.raises(ValueError, match="返回"):
-        tessellate(lambda t: np.zeros((t.size, 3)))
+def test_tessellate_errors() -> None:
+    control = np.array([[[0.0, 0.0], [0.0, 2.0], [2.0, 2.0], [2.0, 0.0]]])
+    with pytest.raises(ValueError, match="控制点"):
+        tessellate(np.zeros((2, 3)))
+    with pytest.raises(ValueError, match="max_chord_error"):
+        tessellate(control, max_chord_error=0.0)
+    with pytest.raises(ValueError, match="min_segments"):
+        tessellate(control, min_segments=0)
+    with pytest.raises(ValueError, match="max_segments"):
+        tessellate(control, min_segments=8, max_segments=4)
 
 
 # ---------------------------------------------------------------------------

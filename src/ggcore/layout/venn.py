@@ -29,7 +29,7 @@ from typing import Any
 import numpy as np
 
 from ggcore.data import ColumnTable
-from ggcore.layout import LayoutResult, column_table, tessellate
+from ggcore.layout import LayoutResult, column_table
 
 __all__ = [
     "VENN_MAX_SETS",
@@ -409,16 +409,12 @@ def _shape_polygons(
     for index, (cx, cy, a, b, theta) in enumerate(shapes):
         cos = math.cos(theta)
         sin = math.sin(theta)
-
-        def curve(t: np.ndarray, cx=cx, cy=cy, a=a, b=b, cos=cos, sin=sin) -> np.ndarray:
-            u = a * np.cos(t)
-            v = b * np.sin(t)
-            return np.column_stack([cx + u * cos - v * sin, cy + u * sin + v * cos])
-
-        points = tessellate(curve, t0=0.0, t1=2.0 * math.pi, steps=_OUTLINE_STEPS)
-        xs.append(points[:, 0])
-        ys.append(points[:, 1])
-        groups.append(np.full(points.shape[0], index, dtype=np.int64))
+        t = np.linspace(0.0, 2.0 * math.pi, _OUTLINE_STEPS + 1, dtype=np.float64)
+        u = a * np.cos(t)
+        v = b * np.sin(t)
+        xs.append(cx + u * cos - v * sin)
+        ys.append(cy + u * sin + v * cos)
+        groups.append(np.full(t.size, index, dtype=np.int64))
     return np.concatenate(xs), np.concatenate(ys), np.concatenate(groups)
 
 
