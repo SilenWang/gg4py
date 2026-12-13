@@ -1,0 +1,7 @@
+family = "geom-tile"
+features = ["aes-mapping", "fill-aes", "theme-void", "scale-limits"]
+ci = true
+title = "华夫图（ggplot2 版）：15×15、6 类（行 82）"
+source = "svglite:ggplot2 4.0.3 (R 4.5.3, svglite 2.2.2)"
+tolerance = { png = 0.02 }
+notes = "225 格，最大余数法取整。"

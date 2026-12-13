@@ -1,0 +1,7 @@
+family = "geom-polygon"
+features = ["aes-mapping", "aes-grouping", "fill-aes", "stat-density", "theme-void", "scale-limits"]
+ci = true
+title = "双峰山脊图：每组两条密度错位叠加（行 12）"
+source = "svglite:ggplot2 4.0.3 (R 4.5.3, svglite 2.2.2)"
+tolerance = { png = 0.02 }
+notes = "2023 / 2024 两条密度按组错开 0.2 个基线间距，fill 映射到年份。"

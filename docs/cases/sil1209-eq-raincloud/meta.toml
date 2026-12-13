@@ -1,0 +1,7 @@
+family = "geom-polygon"
+features = ["aes-mapping", "aes-grouping", "fill-aes", "theme-void", "scale-limits"]
+ci = true
+title = "云雨图：半小提琴 + 箱线 + 抖动点（行 141）"
+source = "svglite:ggplot2 4.0.3 (R 4.5.3, svglite 2.2.2)"
+tolerance = { png = 0.02 }
+notes = "半小提琴是左半密度多边形；抖动偏移用黄金比低差异序列，无随机数。"
