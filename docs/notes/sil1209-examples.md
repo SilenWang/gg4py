@@ -603,7 +603,6 @@ pixi run gate:imports                      # 布局包仍是 numpy-only
 - 边穿点是**软断言**（行 46 的 layered 有 2 条跨层长边压过同列节点），
   只打印不判红；`refs-ext-layout` 解出后补 T2 的 PNG 2% / 1%。
 
-
 ### 复现
 
 ```bash
@@ -616,6 +615,69 @@ pixi run bench:layout-network              # 10k/50k FR ≤ 1.5 s（3 次取最�
 性能实测（本机）：FR 10k 节点 / 50k 边 1.10 s；circle 10k 81 ms；layered
 10k/50k 349 ms。门槛与实测同 `docs/notes/layout.md` §11.5。
 
+## B3-SIGNIF · 显著性标注（2 例，SIL-1230）
+
+代码 `examples/sil1209/signif.py`；`plot_10()` / `plot_84()` 只画标注，p 值与检验
+由调用方给。括号走 `ggcore.geom.signif.annotate_signif()`：一对比 = 3 段现有
+`segment`（左竖 / 横 / 右竖）+ 1 个现有 `text`，返回 `LayerGroup`，`p + 组` 按顺序
+追加两层。**不新增 IR 图元、不改 ggskia 与 viewer**。
+
+| 行 | 原例 | 函数 | 档 | 产物 | 文案（调用方映射） |
+| ---: | --- | --- | :---: | --- | --- |
+| 10 | Violin plot with ggstatsplot | `plot_10` | T1 | `out/010-signif-violin.*` | `***` / `*` / `ns` |
+| 84 | Add statistical details to charts with ggstatsplot | `plot_84` | T1 | `out/084-signif-bar.*` | `***` / `**` / `p = 0.041` |
+
+行 10 是三组小提琴 + 箱线 + 固定偏移的散点（不用随机抖动，两次构建逐字节相同），
+三对比较分别架在 9.9 / 9.9 / 10.8；行 84 是三根柱 + 误差棒，两对同级比较 + 一对
+跨级比较，最后一对故意用 `p = 0.041` 而不是星号，证明**符号映射在内核之外**。
+
+### T1 口径：参考是核心 `geom_segment` + `annotate()`
+
+规模更大的 ggstatsplot 参考不在本轮范围（计划 §6.9），所以 T1 的「上游」写成同一
+张图用核心图元手搓：`annotate("segment", x=[x1, x1, x2], y=[y, top, top], …)`
++ `annotate("text", x=(x1+x2)/2, y=top, label=…)`。`tests/test_geom_signif.py`
+用同一份 `signif_segments()` 生成参考，断言两路 **SVG 逐字节相等**、**IR 逐字节
+相等**（含 3 个括号的图层顺序）。
+
+`annotate_signif()` 的三处刻意收窄：
+
+1. `p` 只校验 0..1 并记进 `LayerGroup.meta`；换 `p` 不换 `label` 时图逐字节不变
+   （测试 `test_p_is_recorded_but_does_not_change_the_drawing`）；
+2. 符号映射由调用方给：`*` / `**` / `***` / `ns` / `p = …` 都在示例里，
+   内核没有阈值表、没有统计检验依赖（`gate:imports` 仍是 numpy-only）；
+3. 坐标全在数据空间（`y` = 括号下端、`height` = 竖直段高、`text_offset` = 文字
+   额外偏移）；不提供 npc，避免跨图复用时和数据的 expand 脱钩。
+
+### 实测（`pixi run examples:sil1209:signif:check`）
+
+端点偏差的算法：`build_plot()` 拿 `panel_params.x_range` / `y_range`，
+`plot_layout()` 拿面板盒（cm），把数据坐标按**面板局部** pt 投出来（IR 原语挂在
+`panel-1` 视口里，坐标不含页边距），再与 IR `segments` 缓冲逐分量比。
+
+| 行 | 括号对数 | 最大端点偏差 | IR | sha256 前 12 位 |
+| ---: | ---: | ---: | ---: | --- |
+| 10 | 3 | 1.0e−5 pt | 30,587 B | `bb1078c9a327` |
+| 84 | 3 | 4.0e−6 pt | 5,110 B | `afe25525a9d8` |
+
+门槛 0.1 pt（计划 §6.9），实测最大 1.0e−5 pt（float32 量化），差 4 个数量级。
+两例同进程两次构建 `sha256` 一致，单图 IR 均远低于 512 KiB。
+
+### 与 ggsignif / ggstatsplot 的已知差异
+
+- 不做检验、不做多重比较、不自动算 `y_position`（括号高度/位置由调用方在数据
+  空间给）；也没有 `step_increase` 的自动叠放——多对比较的纵向排布写在示例里。
+- 文本不做碰撞避让；标签重叠时应叠用 B3-LABEL-AVOID 的 `repel_labels()`，
+  本组两例的括号间距已够。
+- 括号只有「左竖 + 横 + 右竖」三段形态，没有 ggsignif 的 `tip_length = 0`
+  单横线形态；需要单横线时直接用 `annotate("segment")`。
+
+### 复现
+
+```bash
+pixi run examples:sil1209:signif            # 逐例写 out/<行号>-<slug>.{svg,png}
+pixi run examples:sil1209:signif:check      # 端点 ≤0.1 pt / 文案 / IR 预算 / 确定性
+pixi run test tests/test_geom_signif.py
+pixi run gate:imports                      # 内核仍只依赖 numpy
 ## B3-STREAM · 河流图 geom_stream（2 例，SIL-1231）
 
 代码 `src/ggcore/geom/stream.py`（居中堆叠 + 归一化高斯核回归的平滑基线，离散成

@@ -288,6 +288,13 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 # 复跑几何断言（不重叠 / 端点 / 两种输入一致）、IR ≤ 512 KiB 与构建确定性并打印数字。
 "examples:sil1209:network:check" = "PYTHONPATH=src python examples/sil1209/layout_network.py --check"
 
+# --- SIL-1230 · B3-SIGNIF：2 例显著性标注（行 10 小提琴 / 行 84 柱 + 误差棒） ----
+# 括号 = 3 段现有 `segment` + 1 个现有 `text`（`ggcore/geom/signif.py`），T1 的参考
+# 用核心 `geom_segment` + `annotate()` 手写、逐字节比（`tests/test_geom_signif.py`）。
+# `--check` 按真实面板几何复跑「括号端点 ≤0.1 pt / 3 段顺序 / 文案就是调用方给的
+# 字串 / 单图 IR ≤512 KiB / 同进程两次构建 sha256 一致」。
+"examples:sil1209:signif" = "PYTHONPATH=src python examples/sil1209/signif.py"
+"examples:sil1209:signif:check" = "PYTHONPATH=src python examples/sil1209/signif.py --check"
 # --- SIL-1231 · B3-STREAM：2 例河流图（行 22 / 25，居中堆叠 + 平滑基线）-------------
 # geom 在 `ggcore/geom/stream.py`；逐例写 out/<行号>-<slug>.svg|png。
 # `-- --check` 追加几何断言（对称 / 相接 / 覆盖数据范围 / 基线采样偏差 ≤ 0.15 pt）、
@@ -613,6 +620,10 @@ check = { depends-on = [
   # SIL-1228：7 例标签避让 / 沿路径文字——bbox 不重叠（1 pt 余量）与 glyph
   # 锚点 ≤0.5 pt 两条验收，逐例单图 IR < 100 KiB。
   "examples:sil1209:label:check",
+  # SIL-1230：2 例显著性标注——括号端点 ≤0.1 pt（按真实面板几何量）、文案由调用方
+  # 给定、单图 IR ≤512 KiB；T1 的「与核心 geom_segment + annotate 逐字节相等」在
+  # tests/test_geom_signif.py 里。
+  "examples:sil1209:signif:check",
   # SIL-1231：2 例河流图的对称性 / 相接 / 覆盖数据范围 / 基线采样偏差 ≤ 0.15 pt，
   # 加单图 IR ≤ 512 KiB 与构建确定性。
   "examples:sil1231:check",
