@@ -146,6 +146,7 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 | Python 模块 | 上游文件:行 | 上游符号 | 状态 | 依据 / 缺口 |
 | --- | --- | --- | --- | --- |
 | `ggcore.layout` | — | 布局层骨架：`LayoutResult`、`assemble_table()`（别名 `column_table()`）、`tessellate()` | 已实现 | SIL-1215；只放公共类型 / 装表 / 曲线离散，算法在各子模块（避免并行任务共改一个文件） |
+| `ggcore.layout.heatmap` | — | `heatmap_layout()` / `cutree()` / `find_gaps()` / `HeatmapLayout` | 已实现 | SIL-1220：pheatmap 兼容的行列顺序、切分与注释轨道，T3 口径见 `docs/notes/layout.md` §5 |
 | `ggcore.layout.tree` | — | `tree_layout()` / `tree_nodes()` / `hclust` 兼容叶序 | 已实现 | SIL-1216：矩形 / 圆形 / 斜向三种投影，T3 口径见 `docs/notes/layout.md` §4 |
 | `ggcore.layout.venn` | — | `venn_layout()` / `chow_ruskey_layout()` / `flower_layout()` / `upset_layout()` | 部分实现 | SIL-1215：2–3 集合解析解、4 集合椭圆迭代、>4 集合转 UpSet、Chow-Ruskey 矩形划分、花瓣图；缺口：T2（r-VennDiagram / r-UpSetR）参考图未接入（`refs` 环境没有这两个包），当前 T3 口径见 `docs/notes/layout.md` |
 
