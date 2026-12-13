@@ -168,6 +168,8 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 | `ggcore.layout.venn` | — | `venn_layout()` / `chow_ruskey_layout()` / `flower_layout()` / `upset_layout()` | 部分实现 | SIL-1215：2–3 集合解析解、4 集合椭圆迭代、>4 集合转 UpSet、Chow-Ruskey 矩形划分、花瓣图；缺口：T2（r-VennDiagram / r-UpSetR）参考图未接入（`refs` 环境没有这两个包），当前 T3 口径见 `docs/notes/layout.md` |
 | `ggcore.layout.pack` | packcircles 的 front-chain（Wang et al. 2006）、`d3.pack` 的层级半径口径 | `pack_circles()` / `pack_hierarchy()` / `relax_overlaps()` / `PackNode` / `PackResult` | 已实现 | SIL-1218：几何（包含 / 非祖先不重叠 / 半径比）/ 跨进程确定性 / 性能在 `tests/test_layout_pack.py`（25 条）与 `pixi run bench:layout-pack`；8 例见 `examples/sil1209/layout_pack.py`，口径 `docs/notes/layout.md` §7。缺口：T2（r-packcircles）参考图未接入，当前 T3 |
 | `ggcore.layout.treemap` | —（扩展包 `treemapify` 的 squarified 布局） | `treemapify()` / `squarify()` / `TreemapError` | 已实现 | SIL-1217：矩形树图划分（降序稳定 + `worst_ar` + 三级嵌套 + padding / 四种 start）；示例 `examples/sil1209/layout_treemap.py`（行 101/102/103/134），口径 `docs/notes/layout.md` §2。缺口：T2 参考图未接入，当前 T3 |
+| `ggcore.layout.label` | —（扩展包 `ggrepel` 0.9.x 的避让语义，非 ggplot2 核心） | `label_sizes()` / `repel_labels()` / `LabelError` | 已实现 | SIL-1228：确定性贪心 + Jacobi 成对排斥（≤200 轮），1 pt 余量下 bbox 两两不重叠；5 例见 `examples/sil1209/layout_label.py`（行 2/3/7/17/110），口径 `docs/notes/layout.md` §9。缺口：只避标签不避数据点、无全局力模型 / `max.overlaps`，当前 T3 |
+| `ggcore.layout.textpath` | —（扩展包 `geomtextpath` 0.1.x 的沿路径文字语义，非 ggplot2 核心） | `textpath_layout()` / `TextPathError` | 已实现 | SIL-1228：0.25 pt 弧长加密 + 逐 glyph 锚点 / 切线角 + `upright` 翻正；2 例（行 1/9），glyph 锚点偏差 ≤2.8e−14 pt、单图 IR < 100 KiB，口径 `docs/notes/layout.md` §10。缺口：逐字 advance 无 shaping / kerning、无富文本，当前 T3 |
 
 ## 文本度量与排版
 
