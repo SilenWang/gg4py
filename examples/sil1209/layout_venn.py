@@ -14,9 +14,11 @@
 
 数据都是**确定性的**合成元素集合：`_sets_from_regions()` 按「每个交集组合有多少
 元素」铺出元素 id，这样布局算出来的计数与输入逐位可核对（`--check` 就是干这个）。
-参考图是 T2 口径（r-VennDiagram / r-UpSetR），仓库的 `refs` 环境还没有这两个包，
-所以本轮按计划 §4.3 的兜底条款走 T3：几何 / 面积 / 计数夹具 + 双渲染器门槛 +
-人工视觉签收（见 `docs/notes/layout.md`）。
+参考图口径：`r-VennDiagram` 1.8.2 / `r-UpSetR` 1.4.1 已解进
+`refs-ext-layout-venn` / `refs-ext-layout-upset`，但两套包的几何不是面积比例
+（UpSetR 自己的柱位、VennDiagram 的 Euler 近似），像素参考不可比，5 例保持
+T3：几何 / 面积 / 计数夹具 + 双渲染器门槛 + 人工视觉签收（
+`docs/notes/layout.md` §5.8 / §8.3）。
 
 命令：
 

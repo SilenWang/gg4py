@@ -76,6 +76,7 @@ __all__ = [
     "DISCRETE_AESTHETICS",
     "POSITION_AESTHETICS",
     "Expansion",
+    "NewScale",
     "ScaleError",
     "ScaleSet",
     "brewer_pal",
@@ -87,6 +88,9 @@ __all__ = [
     "hue_pal",
     "lab_to_hex",
     "label_math",
+    "new_scale",
+    "new_scale_colour",
+    "new_scale_fill",
     "new_transform",
     "pretty_breaks",
     "scale_from_component",
@@ -3425,6 +3429,56 @@ def _default_scale(aesthetic: str, column: Column | None) -> ScaleBase | None:
     return None
 
 
+#: `new_scale()` 能开新色阶 / 新标度的美学：非位置、有默认解析的那几族。
+#: 位置（x / y）不能重复开标度——上游 ggplot2 一张图也只有一对位置标度。
+NEW_SCALE_AESTHETICS = frozenset(
+    {"colour", "fill", "size", "alpha", "shape", "linetype", "linewidth"}
+)
+
+
+@dataclass(frozen=True, slots=True)
+class NewScale:
+    """`+ new_scale_colour()`：在这一层之后「另起一套」该美学的标度。
+
+    语义对齐 ggnewscale：
+
+    - `+ new_scale_colour()` 之后新增的图层，`colour` 映射走新的标度；之前的
+      图层保持原来的标度；
+    - 两套（或更多）标度各自训练、各自出图例，互不合并；
+    - 它是 **opt-in** 的：不调用 `new_scale_*()` 时图层的 `scale_key` 是空串，
+      仍然走 M1-4 以来「一个美学一个标度」的原路径（既有 case 逐字节不变）。
+
+    组件本身只记录美学名；哪一层属于哪一代标度由 `ggplot + layer` 的时间顺序
+    决定（见 `ggcore.plot._add_layer` / `ggcore.build.layer_scale_keys`）。
+    """
+
+    aesthetic: str = "colour"
+
+    def __post_init__(self) -> None:
+        name = "colour" if self.aesthetic == "color" else str(self.aesthetic)
+        if name not in NEW_SCALE_AESTHETICS:
+            allowed = ", ".join(sorted(NEW_SCALE_AESTHETICS))
+            raise ScaleError(
+                f"new_scale({self.aesthetic!r})：只能给非位置美学开新标度（可用：{allowed}）"
+            )
+        object.__setattr__(self, "aesthetic", name)
+
+
+def new_scale(aesthetic: str = "colour") -> NewScale:
+    """`ggnewscale::new_scale(aes)` 的对等物：给后续图层另起一套该美学的标度。"""
+    return NewScale(aesthetic)
+
+
+def new_scale_colour() -> NewScale:
+    """`new_scale_colour()`：下一个 `colour` 映射从新标度开始。"""
+    return NewScale("colour")
+
+
+def new_scale_fill() -> NewScale:
+    """`new_scale_fill()`：下一个 `fill` 映射从新标度开始。"""
+    return NewScale("fill")
+
+
 class ScaleSet:
     """一组按美学索引的标度（`plot.scales` + 默认标度的解析结果）。
 
@@ -3436,14 +3490,18 @@ class ScaleSet:
     解析顺序：`plot.scales` 里的显式标度（按注册名建实现）优先；没有就按列类型
     建默认标度（位置 / colour / fill 看列是离散还是数值，size / alpha 连续，
     shape 离散）。`xmin/xmax/xend` 共用 x 标度，`ymin/ymax/yend` 共用 y 标度。
+
+    **多色阶（SIL-1232）**：`train()` / `map()` / `transform()` 都可以带一个
+    `key`，`""` 是原路径（`colour`），非空表示 `+ new_scale_colour()` 之后的
+    另一代标度（内部名 `colour@<代>`）。不传 `key` 时行为与 M1-4 完全一致。
     """
 
     def __init__(self, specs: Mapping[str, Scale] | None = None) -> None:
         self._specs: dict[str, Scale] = dict(specs or {})
         self._scales: dict[str, ScaleBase] = {}
-        self._explicit: dict[str, ScaleBase] = {
-            self._canonical(name): scale_from_component(spec) for name, spec in self._specs.items()
-        }
+        self._explicit: dict[str, ScaleBase] = {}
+        for name, spec in self._specs.items():
+            self._explicit[self._name(name)] = scale_from_component(spec)
         #: 离散位置标度训练到的**连续**范围（上游 `scale$range_c$range`）：
         #: `geom_bar()` 的 `xmin` / `xmax` 是 0.55 / 1.45 这样的数值列，离散标度
         #: 不吃它们训练水平，但面板范围要把这段并进去（见 `docs/notes/coord.md`
@@ -3460,33 +3518,64 @@ class ScaleSet:
             return "y"
         return aesthetic
 
-    def _ensure(self, aesthetic: str, column: Column | None = None) -> ScaleBase | None:
-        name = self._canonical(aesthetic)
+    @staticmethod
+    def _split(aesthetic: str) -> tuple[str, str]:
+        """`"colour@1"` → `("colour", "1")`；不带后缀时 key 是空串。"""
+        base, _, key = str(aesthetic).partition("@")
+        return base, (key if _ else "")
+
+    @classmethod
+    def _name(cls, aesthetic: str, key: str = "") -> str:
+        """内部键：`key` 为空就是美学名本身（原路径的字节不变），否则加 `@代`。"""
+        base, inline = cls._split(aesthetic)
+        suffix = key or inline
+        canonical = cls._canonical(base)
+        return f"{canonical}@{suffix}" if suffix else canonical
+
+    def _ensure(
+        self, aesthetic: str, column: Column | None = None, key: str = ""
+    ) -> ScaleBase | None:
+        base, inline = self._split(aesthetic)
+        key = key or inline
+        name = self._name(base, key)
         if name in self._explicit:
             return self._explicit[name]
         if name in self._scales:
             return self._scales[name]
-        if column is None and name not in POSITION_AESTHETICS | frozenset(
+        if column is None and base not in POSITION_AESTHETICS | frozenset(
             {"colour", "fill", "size", "alpha", "shape"}
         ):
             return None
-        scale = _default_scale(name, column)
+        scale = _default_scale(base, column)
         if scale is not None:
             self._scales[name] = scale
         return scale
 
-    def scale(self, aesthetic: str) -> ScaleBase | None:
+    def scale(self, aesthetic: str, key: str = "") -> ScaleBase | None:
         """某个美学的标度（没有就返回 None，不建默认标度）。"""
-        name = self._canonical(aesthetic)
+        name = self._name(aesthetic, key)
         if name in self._explicit:
             return self._explicit[name]
         return self._scales.get(name)
 
+    def scale_entries(self) -> tuple[tuple[str, str], ...]:
+        """已解析的全部 `(美学, key)`，按创建顺序（key 为空的是原路径）。
+
+        图例 / 轴的「有多少套标度」以它为准：`new_scale_*()` 之后同一个美学会
+        出现多条，key 非空的是后开的那几代。
+        """
+        entries: list[tuple[str, str]] = []
+        for name in self._all_scales():
+            entries.append(self._split(name))
+        return tuple(entries)
+
     # -- 流水线入口 -------------------------------------------------------
 
-    def train(self, values: Any, aesthetic: str) -> None:
+    def train(self, values: Any, aesthetic: str, key: str = "") -> None:
+        base, inline = self._split(aesthetic)
+        key = key or inline
         column = values if isinstance(values, Column) else _column_from_array(values)
-        scale = self._ensure(aesthetic, column)
+        scale = self._ensure(base, column, key)
         if scale is None:
             return
         if getattr(scale, "discrete", False) and not column.is_discrete and column.kind != "bool":
@@ -3495,7 +3584,7 @@ class ScaleSet:
             numeric = _numeric_values(column)
             finite = numeric[np.isfinite(numeric)]
             if finite.size:
-                name = self._canonical(aesthetic)
+                name = self._canonical(base)
                 low = float(finite.min())
                 high = float(finite.max())
                 current = self._continuous.get(name)
@@ -3509,29 +3598,32 @@ class ScaleSet:
         """离散位置标度的连续范围（`scale$range_c$range`）；没有就是 None。"""
         return self._continuous.get(self._canonical(aesthetic))
 
-    def transform(self, values: Any, aesthetic: str) -> Any:
+    def transform(self, values: Any, aesthetic: str, key: str = "") -> Any:
         """先做变换（上游 `scales$transform_df()`）；非连续标度原样返回。"""
         column = values if isinstance(values, Column) else _column_from_array(values)
-        scale = self._ensure(aesthetic, column)
+        scale = self._ensure(aesthetic, column, key)
         if scale is None:
             return values
         out = scale.transform(column)
         return out if isinstance(values, Column) else out.values
 
-    def transform_table(self, table: ColumnTable) -> ColumnTable:
+    def transform_table(
+        self, table: ColumnTable, keys: Mapping[str, str] | None = None
+    ) -> ColumnTable:
         if table.nrows == 0:
             return table
+        keys = keys or {}
         return ColumnTable(
             [
-                (name, _as_column(self.transform(column, name)))
+                (name, _as_column(self.transform(column, name, keys.get(name, ""))))
                 for name, column in zip(table.names, table.columns(), strict=True)
             ],
             nrows=table.nrows,
         )
 
-    def map(self, values: Any, aesthetic: str) -> Any:
+    def map(self, values: Any, aesthetic: str, key: str = "") -> Any:
         column = values if isinstance(values, Column) else _column_from_array(values)
-        scale = self._ensure(aesthetic, column)
+        scale = self._ensure(aesthetic, column, key)
         if scale is None:
             return values
         mapped = scale.map(column)
@@ -3550,28 +3642,28 @@ class ScaleSet:
                     out[name] = levels
         return MappingProxyType(out)
 
-    def levels(self, aesthetic: str) -> tuple[str, ...]:
-        scale = self.scale(aesthetic)
+    def levels(self, aesthetic: str, key: str = "") -> tuple[str, ...]:
+        scale = self.scale(aesthetic, key)
         return () if scale is None else scale.levels
 
-    def limits(self, aesthetic: str) -> Any:
-        scale = self._ensure(aesthetic)
+    def limits(self, aesthetic: str, key: str = "") -> Any:
+        scale = self._ensure(aesthetic, None, key)
         return None if scale is None else scale.limits()
 
-    def expanded_limits(self, aesthetic: str) -> Any:
-        scale = self._ensure(aesthetic)
+    def expanded_limits(self, aesthetic: str, key: str = "") -> Any:
+        scale = self._ensure(aesthetic, None, key)
         return None if scale is None else scale.expanded_limits()
 
-    def breaks(self, aesthetic: str) -> tuple[Any, ...]:
-        scale = self._ensure(aesthetic)
+    def breaks(self, aesthetic: str, key: str = "") -> tuple[Any, ...]:
+        scale = self._ensure(aesthetic, None, key)
         return () if scale is None else scale.breaks()
 
-    def labels(self, aesthetic: str) -> tuple[Any, ...]:
-        scale = self._ensure(aesthetic)
+    def labels(self, aesthetic: str, key: str = "") -> tuple[Any, ...]:
+        scale = self._ensure(aesthetic, None, key)
         return () if scale is None else scale.labels()
 
     def aesthetics(self) -> tuple[str, ...]:
-        """当前有标度的美学（解析顺序 = 创建顺序）。"""
+        """当前有标度的美学（解析顺序 = 创建顺序；多色阶的 key 带 `@代`）。"""
         return tuple(self._all_scales())
 
     @property

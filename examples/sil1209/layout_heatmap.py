@@ -22,12 +22,12 @@ pixi run examples:sil1209:heatmap         # 写 out/124-sil1209-heatmap-cluster.
 pixi run examples:sil1209:heatmap:check   # IR ≤ 512 KiB + 轨道/tile 对齐 ≤ 0.1 pt
 ```
 
-T2 兜底：仓库 `pixi.toml` 没有 `refs-ext` 环境，`r-pheatmap` 装不出来，所以
-没有 pheatmap 自己的 PNG 参考（2% / 1%）。**权威夹具 + 几何断言 = 已交付**：
-切分与缝隙用 R 4.5.3 的 base R 夹具守（`tests/fixtures/heatmap_cutree.json`），
-几何用数值断言守（`tests/test_layout_heatmap.py`）。**双渲染器 + 源站截图 =
-待 B2 收口**：行 124 还没有 `docs/cases` 条目，parity 复跑与源站截图签收要等
-`refs-ext-layout`。
+T2：`r-pheatmap` 1.0.13 已解进 `refs-ext-layout-pheatmap`，行/列顺序与示例
+逐位一致（36/36、10/10），见 `docs/notes/layout.md` §8.3。**缝隙不比**：
+pheatmap 1.0.13 不把 `cutree` 算出的 gaps 回传，缝隙仍由 base R 夹具
+（`tests/fixtures/heatmap_cutree.json`）守。像素腿不适用（pheatmap 的 grid
+版面与示例的手工 `theme_void` 版面不同源）；双渲染器在
+`pixi run examples:parity -- --row 124`。
 """
 
 from __future__ import annotations

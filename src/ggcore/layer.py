@@ -242,10 +242,16 @@ class Layer:
     #: `annotate()` 用它：位置美学进 mapping，但 `ggplot() + annotate(...)` 不该
     #: 凭空长出 "x" / "y" 轴标题（SIL-825）。
     unlabelled: bool = False
+    #: 这一层属于第几代多色阶（SIL-1232）：`""` 是原路径（一个美学一个标度），
+    #: 数字字符串是 `+ new_scale_*()` 之后加入的层记下的代次。它是内部的
+    #: opt-in 标记，不参与 `aes()`；具体「美学 → 标度 key」的解析在
+    #: `ggcore.build.layer_scale_keys()`。
+    scale_key: str = ""
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "mapping", as_aes(self.mapping))
         object.__setattr__(self, "params", frozen_mapping(self.params))
+        object.__setattr__(self, "scale_key", "" if self.scale_key is None else str(self.scale_key))
 
 
 @dataclass(frozen=True, slots=True)
