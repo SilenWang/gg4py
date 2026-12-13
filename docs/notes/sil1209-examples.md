@@ -212,11 +212,11 @@ squarified 算法；排序 / 并列 / 嵌套口径见 `docs/notes/layout.md` §2
 
 | 行 | 原例（R Graph Gallery / SRplot） | 函数 | 布局 | 验收 |
 | ---: | --- | --- | --- | --- |
-| 101 | Most basic treemap with R | `plot_101` | squarified，单层 8 tile | T3（几何 + 渲染断言；parity 待 B2 收口） |
-| 102 | Treemap with subgroups | `plot_102` | squarified + `subgroup="continent"` | T3 |
-| 103 | Customize your R treemap | `plot_103` | `start="topright"`，`layout="scol"` | T3 |
+| 101 | Most basic treemap with R | `plot_101` | squarified，单层 8 tile | T3（补证：与 treemapify 对拍 tile 坐标 8.88e-16；PNG 腿 6.99%） |
+| 102 | Treemap with subgroups | `plot_102` | squarified + `subgroup="continent"` | T3（补证：坐标 5.00e-16） |
+| 103 | Customize your R treemap | `plot_103` | `start="topright"`，`layout="scol"` | T3（补证：坐标 7.22e-16；PNG 腿被 R 裁切） |
 | 104 | Interactive Treemap in R（**静态首帧**） | `plot_104` | squarified + `subgroup="group"` | T3（交互不在本轮范围） |
-| 134 | treemap（SRplot） | `plot_134` | squarified + `subgroup="region"` | T3 |
+| 134 | treemap（SRplot） | `plot_134` | squarified + `subgroup="region"` | T3（补证：坐标 3.33e-16） |
 
 ### 实测（`pixi run examples:sil1209:treemap:check`）
 
@@ -254,12 +254,18 @@ squarified 算法；排序 / 并列 / 嵌套口径见 `docs/notes/layout.md` §2
 证据图在 `examples/sil1209/evidence/`；几何断言数字只认
 `examples:sil1209:treemap:check`。
 
-### 为什么是 T3（参考未入库）
+### T3 的补证：与 R 实现做过数值对拍（不构成 T2）
 
-计划 §5.3 写 T2（`r-treemapify`），但 `pixi.toml` 还没有 `refs-ext-layout`
-feature/environment；按计划 §2.1 的兜底条款退 T3，不降阈值。**参考未入库的
-理由只有这一条**，不是算法不确定：布局已按 treemapify 的源码逐条移植，金标准
-坐标在 `tests/test_layout_treemap.py`。复审补了两处：`start` 镜像的 1 ULP
+`refs-ext-layout-treemapify` 已解出（treemapify 2.5.6）。**4 例（101 / 102 /
+103 / 134）的 R 对拍是 T3 的补证，不构成 T2**：逐 tile 四边坐标
+`max|Δ| = 8.88e-16 / 5.00e-16 / 7.22e-16 / 3.33e-16`，但参考 PNG 图级 / 均值 =
+6.993% / 1.646%、7.293% / 2.012%、48.281% / 25.815%、6.439% / 1.168%，
+**没有一例 ≤2%，也不放宽**（差异在 R 的字体 / 描边，103 还有 R 侧
+`coord_fixed()` + 标题的裁切）。行 104 是 SIL-1227 的交互首帧，没有 R 参考。
+机读结论 `examples/sil1209/refs/manifest.json`（`tier = T3`），复跑
+`pixi run examples:sil1209:t2-refs`。
+布局本身仍按 treemapify 源码逐条移植，金标准坐标在
+`tests/test_layout_treemap.py`。复审补了两处：`start` 镜像的 1 ULP
 越界在出表前裁回 `xlim/ylim`（行 103 的 "Other" 因此不再被 scale censor 丢掉），
 `layout=` 已从 `treemapify()` 下传到 `squarify()`（srow/scol 与 `squarify()` 逐
 坐标一致，9 组随机夹具 `max|Δ| ≤ 2.44e-15`）。
@@ -267,9 +273,9 @@ feature/environment；按计划 §2.1 的兜底条款退 T3，不降阈值。**�
 参考实现的基准要写清：**行 101–103 的原始出处是 R Graph Gallery 用
 `treemap::treemap()`（mosaic）画的，不是 treemapify**；拿 treemapify 当 T2
 参考是「有意不同」，只比布局契约（面积 / 包含 / 不重叠 / 降序稳定排序），
-不复刻原站截图。行 134 的计划口径本来就是推断的 treemapify。等
-`refs-ext-layout` 落地后按 `docs/notes/layout.md` §2.3 的 R 片段出 4 张
-`expected.png`，`--emit-data` 已能导出同源 CSV，布局代码不用改。
+不复刻原站截图。行 134 的计划口径本来就是推断的 treemapify。4 张参考 PNG 与
+同源 CSV 由 `pixi run -e refs-ext-layout-treemapify refs:ext-layout:treemap`
+产出（入库 `examples/sil1209/refs/`），布局代码不用改。
 
 ### 复现
 
@@ -300,10 +306,9 @@ linkage——**内核只接收现成的树，不做距离计算**。
 角度 ≤0.05°、圆弧弦高 ≤0.15 pt、跨进程 sha256 相同）写在
 `docs/notes/layout.md` §2 与 `tests/test_layout_tree.py`。
 
-**档位**：计划 §5.2 的 T2 参考（`r-dendextend` / `r-ggraph`）需要
-`refs-ext-layout`，本仓库 `pixi.toml` 尚未解出该环境；按计划 §2.1 兜底条款，
-6 例按 **T3** 交付（几何夹具 + 双渲染器 + 源站截图人工签收），
-`refs-ext-layout` 落地后再补 PNG 2% / 1%。
+**档位**：**T3**。`r-dendextend` 1.19.1 已解出，R 对拍（叶序 24/24、23 个合并
+高度 ≤3.75e-15）是 T3 的补证，不构成 T2——三种投影的版式与 `r-ggraph` 默认
+输出不同源，PNG 2% / 1% 没有共同基准。双渲染器见 `docs/notes/layout.md` §8.2。
 
 画廊入口会把 6 张树图拼进 `sil1209.{svg,png}`（总览改为 5 列）：
 
@@ -329,17 +334,16 @@ pheatmap）。示例数据是固定的 4 个基因块 × 2 个样本组（`defau
 轨道配色是固定表（pheatmap 用 `hue_pal()` + `set.seed(3453)` 随机取色，
 色值不参与验收）。
 
-几何与切分口径写在 `docs/notes/layout.md` §5；数值断言在
+几何与切分口径写在 `docs/notes/layout.md` §4；数值断言在
 `tests/test_layout_heatmap.py`：`cutree(k/h)` 与 `find_gaps` 由 R 4.5.3 夹具
 逐位守（5 个 case），tile 矩形 ≤0.1 pt，注释轨道边界与对应 tile 列/行宽
 **实测 0 pt**（门槛 0.1 pt），树端与 tile 中心实测 0 pt。
 
-**档位**：计划 §5.6 的 T2 参考是 `r-pheatmap`，需要 `refs-ext` 环境；本仓
-`pixi.toml` 只有 `refs`，没有 `refs-ext`、也没有 `r-pheatmap`，按计划 §2.1
-的兜底条款走 **T3**：**权威夹具 + 几何断言 = 已交付**（R 4.5.3 夹具 +
-`tests/test_layout_heatmap.py`）；**双渲染器 + 源站截图 = 待 B2 收口**（行 124
-还没有 `docs/cases` 条目，parity 复跑与截图签收要等 `refs-ext-layout`）。
-不改 2% / 1% 的阈值；`refs-ext` 落地后补 PNG 对拍并补齐这两条腿。
+**档位**：**T3**。`r-pheatmap` 1.0.13 已解进 `refs-ext-layout-pheatmap`，行序
+36/36、列序 10/10 是 T3 的补证，不构成 T2（pheatmap 的 grid 版面与示例手工
+版面没有共同像素基准）。缝隙不比——pheatmap 1.0.13 不回传 `cutree` 的 gaps，
+仍由 R 4.5.3 的 base R 夹具 + `tests/test_layout_heatmap.py` 守。双渲染器：
+`pixi run examples:parity -- --row 124`。
 
 画廊入口会把这张热图拼进 `sil1209.{svg,png}`（总览 23 张）：
 
@@ -381,14 +385,14 @@ circle / likert / pie 配 `polygon`。既有 52 个 geom 的登记顺序与输�
 | 128 | pie matrix | `plot_128` | T2 `scatterpie` | **T3** | 6 饼 × 4 扇区 = 24 个 polygon；图例合并为 4 个键 |
 | 156 | multi types of 2D pie | `plot_156` | T2 `tastypie` | **T3** | 3 种饼（全 / 甜甜圈 / 半圆）共 12 个 polygon；图例仍只有 4 个键 |
 
-**为什么是 T3**：本仓库的 `pixi.toml` 没有 `refs-ext` feature / environment（`refs`
-只有 ggplot2 4.0.3 + svglite），`likert` / `ggbump` / `ggforce` / `scatterpie` /
-`tastypie` 都解不出来。按计划 §2.1 的兜底条款退 T3，并照 SIL-1220 的口径把证据
-分成两条腿：
+**为什么是 T3**：`likert` / `ggbump` / `ggforce` / `scatterpie` / `tastypie` 不在
+SIL-1236 的 `refs-ext-layout` 清单里（清单是布局组件的 8 个包），没有 R 参考图。
+按计划 §2.1 的兜底条款保持 T3，两条证据腿的现状：
 
 - **权威夹具 + 几何断言 = 已交付**（本文与 `tests/test_geom_*.py`）；
-- **双渲染器 + 源站截图 = 待 B2 收口**：8 例还没有 `docs/cases` 条目，
-  `viewer:parity` 只覆盖 `docs/cases/*`，截图签收也还没做。
+- **双渲染器 = 已补齐**：`pixi run examples:parity -- --component geom` 8/8 pass；
+- **源站截图人工签收 = 待人工确认**：入口命令、产物尺寸（288×216 px）与逐例
+  签收要点在 `docs/notes/layout.md` §8.5。
 
 这两条腿挂到父任务的 B2 收口项；`refs-ext` 落地后按 2% / 1% 补 PNG 对拍，
 不是把几何阈值放宽。
@@ -445,7 +449,7 @@ pixi run snapshots:check               # 311/311，既有 549 例零位移
 ## B2-PACK · 圆装箱布局（8 例，SIL-1218）
 
 代码 `examples/sil1209/layout_pack.py`；布局在 `src/ggcore/layout/pack.py`，
-坐标契约与算法写在 `docs/notes/layout.md` §7。逐例一个 `plot_<行号>()`，
+坐标契约与算法写在 `docs/notes/layout.md` §6。逐例一个 `plot_<行号>()`，
 行号即 SIL-1196 158 行清单的 `seq`。
 
 | 行 | 原例（R Graph Gallery / SRplot） | 函数 | 档 | 产物 | 说明 |
@@ -461,20 +465,17 @@ pixi run snapshots:check               # 311/311，既有 549 例零位移
 
 ### 为什么整组走 T3
 
-计划 §5.4 把圆装箱归到 **T2**（`r-packcircles`），只比「包含 / 半径」，位置走
-**T3** 视觉签收——迭代解不唯一。仓库目前没有 `refs-ext`（r-packcircles）环境，
-与上面蜂群两例同一兜底口径：
+**T3**：计划 §5.4 的 T2 要求 PNG 2% / 1%，而迭代解不唯一（位置不能逐点对齐），
+像素腿没有共同基准。`r-packcircles` 0.3.7 已解进
+`refs-ext-layout-packcircles`；T3 的数值补证由下面的断言承担：
 
 - 几何不变量是**数值断言**，不是肉眼签收：包含于根圆、非祖先不重叠（交叠面积
   ≤ 1e-6）、叶子半径比 ∝ √value（相对误差 ≤ 1e-6）；`--check` 逐例断言，
   `tests/test_layout_pack.py` 另有 25 条单测（含**真起两个子进程**比跨进程 sha256）；
-- 这 8 例**不是** `docs/cases/` 下的 case，`pixi run gate:pyodide` 只枚举
-  `docs/cases/*/plot.py`（549 条），**不覆盖**它们；本组没有双渲染器对拍，
-  证据是 `--check` 的几何断言 + IR 编码预算 + 人工视觉签收（`out/*.svg|png`）。
-  要补双渲染器证据，得先把 8 例建成 case（需要参考图，属于 `refs-ext` 的前置）；
-- 参考图仍是「同一份坐标用核心 geom 画出来」的视觉基线。
-
-`refs-ext` 落地后应补 8 条的 T2 参考（PNG 2% / 1%），位置差异仍按 T3 签收。
+- 这 8 例**不是** `docs/cases/` 下的 case；双渲染器证据由
+  `pixi run examples:parity -- --component pack` 补齐（8/8 pass，判据与
+  `viewer:parity` 同源），不再要求先建成 case；
+- 位置差异仍按 T3 视觉签收，参考图是「同一份坐标用核心 geom 画出来」的视觉基线。
 
 ### 复现
 
@@ -486,7 +487,7 @@ pixi run bench:layout-pack                # 1k ≤ 1.2 s、5k 只要求不崩
 ```
 
 性能实测（本机）：1k 圆 0.72 s（空载 0.56 s）、5k 圆 ≈ 10.7 s；口径与门槛写在
-`docs/notes/layout.md` §7.4。**性能门槛不挂进 `check`**：数字随 runner 抖动。
+`docs/notes/layout.md` §6.4。**性能门槛不挂进 `check`**：数字随 runner 抖动。
 
 ## B3-LABEL-AVOID · 标签避让与沿路径文字（7 例，SIL-1228）
 

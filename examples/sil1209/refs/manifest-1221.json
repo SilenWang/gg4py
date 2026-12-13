@@ -1,0 +1,122 @@
+{
+  "signature": "sil1221-signoff/1",
+  "generated_at": "2026-12-13T21:02:30Z",
+  "component": "B2-GEOM (SIL-1221)",
+  "tier": "T3",
+  "dual_renderer": "pixi run examples:parity -- --component geom（8/8 pass）",
+  "source_screenshots": "unavailable（仓库无源站 URL；第三方资产不入库）",
+  "entries": [
+    {
+      "row": 95,
+      "slug": "sil1221-likert",
+      "self_png": ".pixi/sil1221/95-sil1221-likert.png",
+      "self_png_sha256": "d47c5bb702a425dddfb908503ddf34d0c97fb04068eed740cb0b19134e8e98cc",
+      "size_px": [
+        288,
+        216
+      ],
+      "source_url": null,
+      "source_sha256": null,
+      "signoff": "pending_manual",
+      "note": "自渲染基线，不是源站截图；源站图未取得，签收待人工"
+    },
+    {
+      "row": 107,
+      "slug": "sil1221-bump-basic",
+      "self_png": ".pixi/sil1221/107-sil1221-bump-basic.png",
+      "self_png_sha256": "a9bf1924e82df876b4976ca5e05fc0b8ca8c8988a808ece3ec3d4cbb172718f5",
+      "size_px": [
+        288,
+        216
+      ],
+      "source_url": null,
+      "source_sha256": null,
+      "signoff": "pending_manual",
+      "note": "自渲染基线，不是源站截图；源站图未取得，签收待人工"
+    },
+    {
+      "row": 108,
+      "slug": "sil1221-bump-custom",
+      "self_png": ".pixi/sil1221/108-sil1221-bump-custom.png",
+      "self_png_sha256": "767d1e335b13a12582743b5be6493ad8de8696be4d58f1514f60054590b552d2",
+      "size_px": [
+        288,
+        216
+      ],
+      "source_url": null,
+      "source_sha256": null,
+      "signoff": "pending_manual",
+      "note": "自渲染基线，不是源站截图；源站图未取得，签收待人工"
+    },
+    {
+      "row": 109,
+      "slug": "sil1221-bump-highlight",
+      "self_png": ".pixi/sil1221/109-sil1221-bump-highlight.png",
+      "self_png_sha256": "0ae466881c490d816729a6ab788a15b5f3e285b493903003179ee5f00f95df70",
+      "size_px": [
+        288,
+        216
+      ],
+      "source_url": null,
+      "source_sha256": null,
+      "signoff": "pending_manual",
+      "note": "自渲染基线，不是源站截图；源站图未取得，签收待人工"
+    },
+    {
+      "row": 122,
+      "slug": "sil1221-circle-area",
+      "self_png": ".pixi/sil1221/122-sil1221-circle-area.png",
+      "self_png_sha256": "5b4fac8dbda6a2282ce7c170c5bfef4295769ab180b0d7f3c59f39d2e272bb1f",
+      "size_px": [
+        288,
+        216
+      ],
+      "source_url": null,
+      "source_sha256": null,
+      "signoff": "pending_manual",
+      "note": "自渲染基线，不是源站截图；源站图未取得，签收待人工"
+    },
+    {
+      "row": 123,
+      "slug": "sil1221-half-circle-area",
+      "self_png": ".pixi/sil1221/123-sil1221-half-circle-area.png",
+      "self_png_sha256": "db7dfd810e84d9ceb82b21d17928289631a352da888cb990f8f2d256f24b38ed",
+      "size_px": [
+        288,
+        216
+      ],
+      "source_url": null,
+      "source_sha256": null,
+      "signoff": "pending_manual",
+      "note": "自渲染基线，不是源站截图；源站图未取得，签收待人工"
+    },
+    {
+      "row": 128,
+      "slug": "sil1221-pie-matrix",
+      "self_png": ".pixi/sil1221/128-sil1221-pie-matrix.png",
+      "self_png_sha256": "96f116d49410cee1d7303af3bec9cbd82733542b2322445a13574e11fe8568a7",
+      "size_px": [
+        288,
+        216
+      ],
+      "source_url": null,
+      "source_sha256": null,
+      "signoff": "pending_manual",
+      "note": "自渲染基线，不是源站截图；源站图未取得，签收待人工"
+    },
+    {
+      "row": 156,
+      "slug": "sil1221-pie-types",
+      "self_png": ".pixi/sil1221/156-sil1221-pie-types.png",
+      "self_png_sha256": "8a23ee2b70a7e6c3864ba2b49f8c9d2d3b1f72dad922e8bda57601c1ea4290fb",
+      "size_px": [
+        288,
+        216
+      ],
+      "source_url": null,
+      "source_sha256": null,
+      "signoff": "pending_manual",
+      "note": "自渲染基线，不是源站截图；源站图未取得，签收待人工"
+    }
+  ]
+}

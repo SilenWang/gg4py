@@ -7,7 +7,8 @@
 `wrap_plots` / `plot_layout` / `align_scales`（#163 已合入的辅助函数），不新增
 内核 API、不改 `registry.py`。
 
-**T3 口径**（环境里没有 `refs-ext` 的 GGally / car，按计划 §2.1 退 T3）：
+**T3 口径**（`r-GGally` 2.5.0 已解出，但 `ggpairs()` 的对角密度 / 平滑语义与
+示例的 car 口径不是同一张图，像素参考不可比；见 `docs/notes/layout.md` §7.4）：
 
 - 有意的降级：对角线用变量名（等价 `scatterplotMatrix(diagonal = FALSE)`），
   不画 car 默认的 `diagonal = "density"` 单变量密度——密度需要每条对角线自己

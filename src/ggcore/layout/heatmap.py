@@ -3,7 +3,7 @@
 本模块只做**摆位**，不做聚类、不做颜色映射：
 
 - 行/列顺序的**唯一来源**是 :mod:`ggcore.layout.tree` 的
-  :meth:`Tree.leaf_order`（R `hclust$order` 口径，见 `docs/notes/layout.md` §4.3）。
+  :meth:`Tree.leaf_order`（R `hclust$order` 口径，见 `docs/notes/layout.md` §3.3）。
   这里不重新实现聚类，也不写第二套叶序；调用方把已经聚好的 :class:`Tree`
   （或 scipy 风格 linkage）传进来。
 - 切分语义照 R `stats::cutree`（`k` 与 `h` 两种），**缝隙**照 `pheatmap`
@@ -23,7 +23,7 @@
 自上而下、列按 `col_order` 自左向右。所有表共用一个坐标系，调用方把它映射到
 版面上（`coord_equal()` + 相同的 scale limits）即可保持 1:1。
 
-与 `pheatmap` 对齐的几条硬规则（详见 `docs/notes/layout.md` §5）：
+与 `pheatmap` 对齐的几条硬规则（详见 `docs/notes/layout.md` §4）：
 
 1. **顺序**：`cluster_rows/cols = TRUE` 时用 `hclust$order`；不聚类时用自然
    顺序 `0..n−1`（`pheatmap` 的 `row_order = 1:nrow`）。

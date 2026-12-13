@@ -1,6 +1,6 @@
 """B2-PAIRS（SIL-1219）：n×n 散点矩阵布局的几何与共享范围契约。
 
-口径见 ``docs/notes/layout.md`` §8 与计划 §5.5：
+口径见 ``docs/notes/layout.md`` §7 与计划 §5.5：
 
 - 格子严格等分（验收「格子边界 ≤ 0.1 pt」：本文件在表级量 panel 矩形，
   实测偏差为 0）；
@@ -8,8 +8,9 @@
   ``(j, i)`` 的 y 范围（同一个变量的范围只算一次）；
 - 对角线变量标注正确（``label`` 只在 ``row == col`` 上出现，顺序 = 输入顺序）。
 
-T2（``r-GGally``）不在本环境（没有 ``refs-ext-layout``），按计划 §2.1 退 **T3**：
-本文件 + ``examples:sil1209:pairs:check`` 提供几何夹具与双渲染器门槛，口径不降。
+T2（``r-GGally`` 2.5.0）已解出，但 ``ggpairs()`` 的对角密度 / 平滑语义与示例的
+car 口径不是同一张图，像素参考不可比（见 `docs/notes/layout.md` §7.4）；保持
+**T3**：本文件 + ``examples:sil1209:pairs:check`` 提供几何夹具与双渲染器门槛。
 """
 
 from __future__ import annotations
