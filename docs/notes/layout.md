@@ -522,7 +522,7 @@ r-VennDiagram / r-UpSetR**；把它们加进 `refs` 会改共享的 `pixi.lock`�
 六路并行改同一份 lock。因此本轮按计划 §4.3 的兜底条款走 **T3**：
 
 ```
-pixi run test -- tests/test_layout_venn.py     # 24 个用例：计数 / 面积 / 确定性 / 退化输入
+pixi run test -- tests/test_layout_venn.py     # 25 个用例：计数 / 面积 / 确定性 / 退化输入
 pixi run examples:sil1209:venn:check           # 5 例的 T3 断言
 pixi run gate:imports                          # numpy-only
 pixi run docs:upstream-map:check               # 新增模块已登记
