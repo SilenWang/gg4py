@@ -230,12 +230,16 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 "examples:sil1209:check" = "PYTHONPATH=src python examples/sil1209/eq_geoms.py --check"
 # 参考图产线的第一步：把 12 例的几何列导出成 CSV（默认环境，不用装 R）。
 "examples:sil1209:data" = "PYTHONPATH=src python examples/sil1209/eq_geoms.py --emit-data .pixi/sil1209-data"
-# --- SIL-1217 · B2-TREEMAP：4 例矩形树图（行 101 / 102 / 103 / 134） --------------
+# --- SIL-1217 · B2-TREEMAP：5 例矩形树图（行 101 / 102 / 103 / 104 / 134） ---------
 # 布局在 `ggcore/layout/treemap.py`（纯 numpy，口径对齐 R treemapify），本任务只
 # 驱动示例；`-- --check` 跑面积误差 / 不重叠 / 分组包含 / 单图 IR 预算四条断言，
 # `-- --emit-data DIR` 导出与 R 参考图同源的输入 CSV（refs-ext-layout 解出后直接用）。
 "examples:sil1209:treemap" = "PYTHONPATH=src python examples/sil1209/layout_treemap.py"
 "examples:sil1209:treemap:check" = "PYTHONPATH=src python examples/sil1209/layout_treemap.py --check"
+# SIL-1227：行 104 静态首帧的 T3 双渲染器证据（同一份 IR → resvg / Chromium 各一张
+# PNG + 并排图 + 墨迹数字），产物写 examples/sil1209/out/dual/（不入库）。
+# 不在 `check` 里：要 Chromium 与实际出图，属于视觉签收的一次性证据。
+"examples:sil1209:treemap:dual" = { cmd = "PYTHONPATH=src python examples/sil1209/treemap_dual_render.py", depends-on = ["viewer:build", "viewer:browsers"] }
 # --- SIL-1215 · B2-VENN：5 例集合交集布局（行 106/119/126/129/147）-------------
 # 逐例出 SVG / PNG 到 examples/sil1209/out/（不入库）；`--check` 跑 T3 断言
 # （区域计数一致 / 面积误差 ≤1% / UpSet 柱高严格相等 / 单图 IR ≤ 512 KiB）。
