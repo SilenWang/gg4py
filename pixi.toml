@@ -230,6 +230,11 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 "examples:sil1209:check" = "PYTHONPATH=src python examples/sil1209/eq_geoms.py --check"
 # 参考图产线的第一步：把 12 例的几何列导出成 CSV（默认环境，不用装 R）。
 "examples:sil1209:data" = "PYTHONPATH=src python examples/sil1209/eq_geoms.py --emit-data .pixi/sil1209-data"
+# --- SIL-1215 · B2-VENN：5 例集合交集布局（行 106/119/126/129/147）-------------
+# 逐例出 SVG / PNG 到 examples/sil1209/out/（不入库）；`--check` 跑 T3 断言
+# （区域计数一致 / 面积误差 ≤1% / UpSet 柱高严格相等 / 单图 IR ≤ 512 KiB）。
+"examples:sil1209:venn" = "PYTHONPATH=src python examples/sil1209/layout_venn.py"
+"examples:sil1209:venn:check" = "PYTHONPATH=src python examples/sil1209/layout_venn.py --check"
 
 # X2: weekly diff of upstream R/ against the pinned ggplot2 commit.
 "upstream:diff" = "python tools/upstream_diff.py"
@@ -515,6 +520,8 @@ check = { depends-on = [
   # SIL-1211：蜂群两例的「任两点中心距 ≥ 2×半径 − 0.05 pt」断言与 12 例 IR
   # ≤ 512 KiB 预算跟普通 CI 一起跑（审计建议；不另建 pytest 文件）。
   "examples:sil1209:check",
+  # SIL-1215：B2-VENN 的 5 例（计数 / 面积 / UpSet 柱高 / IR 预算）。
+  "examples:sil1209:venn:check",
   "gate:imports",
   "gate:contourpy-lazy",
   "gate:ir-json",
