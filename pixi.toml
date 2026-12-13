@@ -222,7 +222,7 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 # SIL-1212 / 计划 §4.2：11 例等价标注写法与降级（边际图、条件高亮、富文本/描边）。
 # `examples/sil1209/` 与 SIL-1211 共用：任务只定义一次，文件名按组件前缀分开
 # （`eq_anno.py` / `eq_geoms.py`）。产物写入 examples/sil1209/out/（不入库）。
-"examples:sil1209" = "PYTHONPATH=src python examples/sil1209/eq_anno.py"
+"examples:sil1209" = "PYTHONPATH=src python examples/sil1209/plot.py"
 
 # X2: weekly diff of upstream R/ against the pinned ggplot2 commit.
 "upstream:diff" = "python tools/upstream_diff.py"

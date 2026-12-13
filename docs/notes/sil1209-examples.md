@@ -7,7 +7,10 @@
     pixi run examples:sil1209                  # 重画本组件 11 例
     pixi run examples:sil1209 -- --only 8      # 只画第 8 行
 
-产物落在 `examples/sil1209/out/`（`.gitignore` 忽略，不入库）。
+产物：逐例写 `examples/sil1209/out/<行号>-<slug>.{svg,png}`（`.gitignore` 忽略，
+不入库）；`examples/sil1209/plot.py` 再把 4 张代表图（行 4 / 8 / 18 / 113）拼成
+画廊资产 `examples/sil1209/sil1209.{svg,png}`（入库，`docs:links` 的
+`examples/<name>/plot.py + <name>.png + <name>.svg` 契约）。
 
 ## B1-EQ-ANNO · 等价标注写法与降级（11 例，SIL-1212）
 
