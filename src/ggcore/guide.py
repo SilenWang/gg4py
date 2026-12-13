@@ -1675,6 +1675,17 @@ _GEOM_KEYS: Mapping[str, Mapping[str, tuple[float, ...]]] = MappingProxyType(
             for name in ("rect", "tile", "raster")
         },
         "polygon": MappingProxyType({"x": (0.0, 0.0, 1.0, 1.0), "y": (0.0, 1.0, 1.0, 0.0)}),
+        # SIL-1234：图案三兄弟沿用各自的纯色模板；雷达用多边形的四点模板
+        # （key 格子里画一个小菱形，足够表达「哪一组」）。
+        "bar_pattern": MappingProxyType(
+            {"xmin": (0.0,), "xmax": (1.0,), "ymin": (0.0,), "ymax": (1.0,)}
+        ),
+        "area_pattern": MappingProxyType({"x": (0.0, 1.0), "ymin": (0.0, 0.0), "ymax": (0.0, 1.0)}),
+        "tile_pattern": MappingProxyType(
+            {"xmin": (0.0,), "xmax": (1.0,), "ymin": (0.0,), "ymax": (1.0,)}
+        ),
+        # 雷达的 key 需要 4 个互不相同的 x（轴数 = unique x），y 摆成菱形。
+        "radar": MappingProxyType({"x": (0.0, 0.75, 1.0, 0.25), "y": (0.5, 1.0, 0.5, 0.0)}),
         "ribbon": MappingProxyType({"x": (0.0, 1.0), "ymin": (0.0, 0.0), "ymax": (0.0, 1.0)}),
         # 区间族：errorbar 是横线（R 的 `draw_key_errorbar` → `draw_key_vpath`），
         # linerange 是竖线，pointrange 再加一个中点，crossbar 是一个窄箱。

@@ -139,7 +139,8 @@ pixi run gate:imports                            # numpy-only
 ## 3. 其它组件
 
 （`B2-TREE` 见 §4；`B2-HEATMAP` 见 §5；`B2-VENN` 见 §6；`B2-PACK` 见 §7；
-`B2-PAIRS` 见 §8。）
+`B2-PAIRS` 见 §8；`B3-LABEL-AVOID` 见 §9 / §10；`B3-NETWORK` 见 §11；
+`B3-VORONOI` 见 §12；`B3-EDGE` 见 §13。）
 
 ## 4. `B2-TREE`：聚类树布局（SIL-1216，6 例）
 
@@ -1113,3 +1114,215 @@ SVG/PNG 人工签收与本文件的坐标契约承担。
 最小中心距/半径和 12.5–30.3（门槛 ≥ 1 − 1e-6），最大穿透 0，边穿点
 0 / 0 / 0 / 2（行 46 四个布局）其余 0；同进程两次构建 IR 字节相同。
 跨进程 sha256 由 `tests/test_layout_network.py` 真起两个子进程覆盖四种布局。
+
+## 12. `B3-VORONOI`：Voronoi 树图（SIL-1226，1 例；SIL-1196 行 136）
+
+代码：`src/ggcore/layout/voronoi.py`；示例：`examples/sil1209/layout_voronoi.py`
+（行 136，SRplot `Voronoi treemaps` 的两级结构）。输出沿用 §1 的
+`LayoutResult`；示例只接 `geom_polygon` / `geom_path` / `geom_text`，**不改 IR、
+不改渲染器、不新增 geom / 注册名**。`layout/__init__.py` 只在文件末尾追加导出。
+
+### 12.1 坐标契约与输出
+
+- **坐标空间**：根区域是 `xlim × ylim` 的矩形（默认 `(0, 1)²`，npc 口径）；
+  每层子单元都是父凸多边形内的凸多边形。布局层不输出 pt / cm / 页面坐标。
+- `voronoi_treemap(data, value, levels=(), labels=None, xlim=…, ylim=…, rounds=12, seed=0)`
+  的 `levels` 从粗到细给层级列；空表示每行一个叶子。`value` 必须是正有限数，
+  NA / 非正值按 `treemapify()` 同口径丢掉并计入 `meta.dropped_rows`。
+- **主表**：每行一个叶子多边形的顶点，列 `x` / `y` / `group` / `label` /
+  `value` / `parent` / `path` / `level`。`group` 唯一标识一个叶子；`path` 是
+  层级键用 `/` 连接，`parent` 是去掉最后一层的前缀（根层为空串）。
+- **区域表** `regions`：每行一个叶子，列 `group` / `label` / `value` / `area`
+  / `target_area` / `area_error` / `x` / `y` / `parent` / `path` / `seed_x` /
+  `seed_y` / `level`。`target_area` 是按 `value` 比例算出的「加权版应有面积」，
+  `area_error = |area / target_area − 1|`，只用于量化无权版与源站的差异。
+- **附加图层**：
+  - `layers["labels"]`：叶子标签锚点（`x` / `y` / `label` / `value` / `area`
+    / `level` / `group` / `path`）；
+  - `layers["groups"]`：内部节点标签锚点；
+  - `layers["parents"]`：内部节点多边形（`x` / `y` / `group` / `label` / `path`
+    / `area` / `level`），给类别边界 / 面积核对用。
+- `order` 是每个叶子的首个输入行下标（0-based），聚合到同一叶子键的多行取第一行；
+  表内行序是**放置顺序**，不是输入行序。
+
+### 12.2 算法
+
+1. **Bowyer–Watson Delaunay**（`delaunay()`）：逆时针超级三角形、逐点找外接圆包含
+   它的坏三角形、取坏三角形集合的边界边（内部边出现两次就删掉），把新点与边界边
+   连成新三角形，最后丢掉含超级三角形顶点的三角形。输入要求 n ≥ 3 且不共线；
+   退化输入由 `voronoi_cells()` 先处理。
+2. **单元裁剪**（`voronoi_cells()`）：从父凸多边形出发，对每个 Delaunay 邻接点用
+   垂直平分线做 Sutherland–Hodgman 半平面裁剪；每个单元是半平面交，所以恒为凸，
+   且单元并集恰好覆盖父区域。n < 4 或 Delaunay 失败时改为对**全部其它点**两两
+   裁剪——不依赖三角剖分，n = 2 / 3 的共线种子也能得到平行条带。
+3. **Lloyd 松弛**（`lloyd_relax()`）：固定 `rounds`（默认 12），每轮把种子移到
+   自己单元的质心；没有随机初值，轮数固定，所以跨进程逐字节一致。
+4. **层级**：根矩形按 `levels` 逐层递归。每个父区域用确定性的 Vogel 螺旋放初始
+   种子（按面积均匀），Lloyd 后把每个子单元继续递归。内部节点的面积就是它作为
+   上一级子单元分到的凸多边形面积；叶子的面积和因此逐级满足「= 父区域」。
+
+### 12.3 退化输入与确定性
+
+| 输入 | 处理 | 测试 |
+| --- | --- | --- |
+| 重合种子 | 同一位置的第 k 个点按 `np.random.default_rng(seed)` 的固定偏移错开，幅度 `1e-3 × 父区域尺度`；出界的点沿「形心 → 点」拉回 | `test_coincident_seeds_are_perturbed_deterministically`（5 组 n）、`test_coincident_on_parent_boundary_pulled_inside` |
+| 共线种子（n ≥ 4） | 用中心化点云的 SVD 主轴取法向，按固定 seed 做 `1e-3 × 尺度` 的法向扰动；`VoronoiCells.collinear` 记录 | `test_collinear_seeds_are_perturbed_with_fixed_seed`（3 组 n） |
+| n < 4 | 不跑 Delaunay，直接两两裁剪；n = 1 的单元就是父多边形本身 | `test_n_less_than_four_handles_collinear_without_delaunay`（1/2/3）、`test_single_seed_returns_parent` |
+| 单父区域 | 树图只有一个叶子 / 父区域只有一个子节点时，单元 = 父多边形，面积 1 | `test_treemap_single_row_is_single_parent_region` |
+| Delaunay 浮点退化 | 邻接缺失或面积和超 `1e-9` 时回退到两两裁剪；`meta.fallback_parents` 记录次数，不抛异常 | 随机 / 共线 / 重合输入的不变量测试 |
+
+确定性：退化扰动只用 `default_rng(seed)`，Lloyd 轮数固定，节点种子由层级键的
+稳定字符哈希算出（不依赖 `PYTHONHASHSEED`）；`tests/test_layout_voronoi.py`
+真起一个子进程比 `sha256`。
+
+### 12.4 与加权 Voronoi 的差异（本轮不实现）
+
+源站 SRplot 行 136 用 `SysbioTreemaps::voronoiTreemap`（`WeightedTreemaps`）的
+**加性加权质心 Voronoi**：单元面积严格正比于节点权重。本组件是**无权版本**：
+
+- 单元面积只由种子位置决定，同一个父区域内的单元趋于近似相等；
+- `value` 不驱动单元大小，只进标签与 `target_area` / `area_error` 对照；
+- 行 136 的示例数据刻意取在相近量级（7–15），实测最大面积份额差 **77.0%**
+  （`examples:sil1209:voronoi:check` 打印），**不参与验收**；
+- 要严格成正比需要 power diagram（乘性 / 加性加权 Voronoi）并调权重，属于
+  独立任务；此外源站的随机种子 / 动画首帧、非凸父区域、洞也不在本轮。
+
+这三条差异写进 PR 描述，不在代码里假装「加权」。
+
+### 12.5 验收与实测
+
+验收口径（计划 §6.5）：单元多边形凸、单元面积和 = 父区域（≤ 0.5%）、种子点
+包含；T3 视觉签收（源站是加权版，无同口径 R 参考图）。
+
+`pixi run examples:sil1209:voronoi:check`（本机实测）：
+
+| 项 | 实测 | 门槛 |
+| --- | ---: | ---: |
+| 根面积和误差 | 2.220e−16 | ≤ 5e−3 |
+| 父区域面积和误差（逐层最大） | 1.331e−15 | ≤ 5e−3 |
+| 凸性最小叉积 | 0.0 | ≥ −1e−9 |
+| 种子包含 | 20 / 20 | 全部 |
+| 多边形面积 vs 区域表 | 0.0 | ≤ 1e−12 |
+| 单图 IR | 6,101 B | ≤ 512 KiB |
+| 两次构建 sha256 | 一致 | 一致 |
+
+`tests/test_layout_voronoi.py` 共 **31 条**，其中退化用例 **15 条**（重合 6、
+共线 6、单父区域 / 单种子 2、Delaunay 非法输入 1）。视觉签收见
+`examples/sil1209/out/136-voronoi-treemap.png`（不入库，`pixi run
+examples:sil1209:voronoi` 重新生成）。
+
+### 12.6 复现
+
+```bash
+pixi run examples:sil1209:voronoi          # 写 out/136-voronoi-treemap.{svg,png}
+pixi run examples:sil1209:voronoi:check    # 面积和 / 凸性 / 种子包含 / IR / 确定性
+pixi run pytest -q tests/test_layout_voronoi.py
+pixi run gate:imports                      # 布局包仍是 numpy-only
+```
+
+本组没有新增 R feature：`refs-ext-layout` 由 SIL-1236 建，Voronoi 是 T3，
+不依赖它。`viewer:parity` 只枚举 `docs/cases/*` 的三文件 case，本组 1 例不是
+case，双渲染器回归由仓库级 `viewer:parity:report:check:measure` 覆盖。
+
+## 13. `B3-EDGE`：层次边捆绑（SIL-1223，3 例）
+
+代码：`src/ggcore/layout/edge.py`；示例：`examples/sil1209/layout_edge.py`
+（行 37 / 38 / 39）。坐标契约复用 §1 的 `LayoutResult`，**不新增 IR 图元、
+不改 geom、不改渲染器**：每条边离散成一串 `(x, y)` 折线点，示例只用现有
+`geom_path` / `geom_segment` / `geom_point` / `geom_text`。
+
+### 13.1 输入与坐标
+
+| 参数 | 语义 |
+| --- | --- |
+| `source` | `Tree` 或 scipy 风格 `(n−1)×3` linkage；叶序、节点角度/半径全部来自 §4 的 `tree_nodes(..., "circular")` |
+| `edges` | `n×n` 邻接矩阵（`np.ndarray`，取上三角、0 表示无边），或 `[(u, v), (u, v, weight), (u, v, weight, label)]` / `BundleEdge` 序列 |
+| `strength` | 捆绑强度 0..1，默认 **0.85** |
+| `radius_pt` / `node_radius_pt` | 叶端外圈半径 / 叶端节点圆半径（pt），默认 120 / 3 |
+| `spline_tension` | Catmull-Rom 切线权重，默认 1.0（标准均匀 Catmull-Rom） |
+| `max_chord_error_pt` | 折线离散弦高上限，默认 0.15 pt |
+
+单位是 **pt**，原点在圆形树圆心；叶端在半径 `radius_pt` 的外圈上。布局表是
+**长表折线**（`x` / `y` / `group` / `edge` / `t` / `source` / `target` /
+`weight`），`group == edge`，直接喂 `geom_path(aes(x=, y=, group=))`；`t` 是
+每边 0..1 的采样参数（不是弧长比例；行 39 的标签锚点另按弧长取）。
+
+三条附加图层：
+
+- `layers["nodes"]`：圆形树节点表（`tree_nodes` 的 `x` / `y` 换算成 pt；
+  `angle` 仍是度、`radius` 仍是 0..1）；
+- `layers["edges"]`：每边一行的摘要（`source` / `target` / `weight` / `label` /
+  `n_points` / `length` / `straight_length` / `bundling_ratio`）；
+- `layers["controls"]`：每边的控制点（`edge` / `index` / `x` / `y` / `angle` /
+  `role`）；`textpath` 接线后可直接吃这串点。
+
+### 13.2 算法（Holten 2006）
+
+1. **树路径**：叶 `u` → LCA → 叶 `v`。节点序列只来自 `Tree` 的父子数组，
+   不重算叶序；`u` / `v` 的叶角、内部节点的角度与半径都来自 TREE 的圆形投影。
+2. **控制点角度平滑**：路径上每个内部节点的角度取自身与左右邻居在单位圆上的
+   加权平均 `(1, 2, 1) / 4`，重复 `angle_smoothing` 轮（默认 2），两个叶端点
+   固定。单位圆平均是为了跨 0°/360° 接缝不出现 `180°` 抖动。
+3. **捆绑强度**：控制点 `P_i` 与端点直弦上的同位点 `L_i` 混合，
+   `B_i = strength·P_i + (1 − strength)·L_i`。`strength = 0` 退化成直线弦，
+   `strength = 1` 完全沿层级路径走。
+4. **控制点半径**：内部节点取 `min(r_node + node_radius + 2 pt,
+   radius_pt − node_radius − 2 pt)`——贴着树枝走，但不压在分叉点上，也不跑出
+   叶端圆。
+5. **离散**：`B_i` 之间用均匀 Catmull-Rom 转三次 Bézier，再交给
+   `tessellate(max_chord_error=0.15 pt)` 采样成折线。Catmull-Rom **过控制点**，
+   所以控制点误差按定义是 0；D3 `curveBundle` 用的是不过控制点的三次 B 样条，
+   本仓选 Catmull-Rom 是为了让「控制点误差 ≤ 0.15 pt」能逐点断言。
+
+### 13.3 默认值：捆绑强度没有唯一解
+
+| 参数 | 默认值 | 依据 |
+| --- | ---: | --- |
+| `strength` | **0.85** | D3 `d3.curveBundle` 的 `beta` 默认就是 0.85；Holten 2006 的图示用 0.8–0.9。0 是每对叶的直弦（完全没有捆绑），1 是每条边完全沿层级路径（同路径的边会叠在一起、不同路径的边仍要能分辨）；0.85 是“看起来成束”与“可读”之间的折中，因此固定为默认值，不做自适应 |
+| `angle_smoothing` | 2 | 1 轮只能削掉一个节点上的折角；2 轮足以让 4–12 个节点的路径不出现锯齿，再往上会把短路径的角度拉向叶角、削弱成束 |
+| `radius_pt` | 120 | 4 in 宽（约 288 pt）的版面留得下外圈标签与 34 pt 边距 |
+| `node_radius_pt` | 3 | 与 `geom_point(size=0.9)` 的墨迹相当；边端点收在圆周上 |
+| `spline_tension` | 1.0 | 标准均匀 Catmull-Rom；0 会退化成折线，>1 会过冲 |
+| `max_chord_error_pt` | 0.15 | 与 §1 / TREE 的曲线离散同一口径 |
+
+### 13.4 验收与实测（3 例，`pixi run examples:sil1209:edge:check`）
+
+| 维度 | 门槛 | 实测 |
+| --- | --- | --- |
+| 端点误差 | ≤ 0.15 pt | `9.326e-15 pt`（66 条边、132 个端点，独立从节点表复算） |
+| 控制点误差 | ≤ 0.15 pt | `0.000e+00 pt`（Catmull-Rom 过控制点） |
+| 离散弦高 | ≤ 0.15 pt | `0.122 pt`（65 点/段复采样的精确曲线到折线距离） |
+| 边不进入叶端节点圆 | 穿透 ≤ 1e-6 pt | `-5.8e-15 pt`（即 0） |
+| 边在叶端圆内 | ≤ 117 pt（`radius_pt − node_radius_pt`） | 折线最大 `117.000 pt`（叶端附着点正好在圆周上）；内部控制点最大 `116.35 pt` |
+| 单图 IR | ≤ 512 KiB | 53,298 / 53,303 / 54,463 B（行 37/38/39） |
+
+“节点圆”只指**叶端节点标记**（示例里 `geom_point` 画的圆）；内部节点是树枝的
+分叉点，不是节点符号，也不在上面这条断言里。示例的 `--check` 从布局表与节点表
+独立复算端点误差和穿透量，不只看 `meta`。
+
+**档位**：计划 §6.2 的 T2 是 `r-ggraph` / `geom_edge_bundle` 的 PNG 2% / 1%，
+需要 `refs-ext-layout`（`pixi.toml` 里尚未解出）。按计划 §2.1 的兜底走 **T3**：
+几何 + 数值不变量 + 3 张示例图人工签收；`refs-ext-layout` 落地后再补 T2 参考图，
+不改布局代码。
+
+### 13.5 已知限制
+
+- **行 39 的沿曲线标签仍是 TODO**：B3-LABEL-AVOID 的
+  `layout/textpath.py`（SIL-1228）已在 main，但本组件还没接线。当前
+  `edge_label_anchors(result, t=)` 只给弧长比例处的锚点 + 切线角，示例用
+  `geom_text(angle=)` 旋转**整段**标签，属于有意降级；后续把锚点交给
+  `textpath_layout()` 换成逐 glyph 采样即可，`layers["controls"]` 已经提供路径点。
+- **强度参数没有唯一解**：本仓固定 0.85，不提供“自动最优”；不同强度会得到
+  不同形状，验收只守端点 / 控制点 / 弦高 / 节点圆四条数值不变量与视觉签收。
+- **圆形投影**：本组件只接 `tree.py` 的 `circular` 投影（角度平滑需要角度）；
+  矩形 / 斜向投影的边捆绑不在本轮范围。
+
+### 13.6 复现
+
+```bash
+pixi run test -- tests/test_layout_edge.py     # 37 条：契约 / 误差 / 节点圆 / 强度 / 确定性
+pixi run examples:sil1209:edge:check           # 3 例几何 + IR 预算（打印实测数字）
+pixi run examples:sil1209:edge                 # 写 examples/sil1209/out/037..039-*.svg|png
+pixi run gate:imports                          # 布局包仍是 numpy-only
+```
+```
