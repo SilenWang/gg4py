@@ -5,7 +5,7 @@
 不新增 geom / IR / 渲染器；绘制走现有 ``geom_rect`` / ``geom_polygon`` /
 ``geom_text``（与 TREEMAP / VENN / PACK 同一套契约）。
 
-坐标契约（与 ``docs/notes/layout.md`` §9 一致）：
+坐标契约（与 ``docs/notes/layout.md`` §11 一致）：
 
 - 画布默认 ``xlim = ylim = (0, 1)``。第 ``l`` 列的节点左边界是
   ``xmin + l·(span − width)/(L−1)``，``width`` 是节点宽（``node_width``）。

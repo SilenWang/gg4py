@@ -29,7 +29,7 @@ pixi run examples:sil1209:sankey -- --sha   # 6 例 IR 的合并 sha256（跨进
 验收口径：计划 §6.3 写 T2（``r-ggalluvial``），但仓库没有 ``refs-ext-layout``
 环境（归 SIL-1236 统一产出）。按 2026-12-13 裁决走 **T3**：重心排序夹具 + 双渲染器
 门槛 + 源站截图人工签收；``refs-ext-layout`` 解出后本条再补 PNG 2% / 1% 参考图，
-那时是补证不是返工。口径与实测数字见 ``docs/notes/layout.md`` §9。
+那时是补证不是返工。口径与实测数字见 ``docs/notes/layout.md`` §11。
 """
 
 from __future__ import annotations

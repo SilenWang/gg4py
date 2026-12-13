@@ -213,6 +213,24 @@ def tessellate(
     return out
 
 
+# B3-LABEL-AVOID（SIL-1228）：追加导出，不改上面的骨架。放在文件末尾是 B2 定下的
+# 规矩——并行任务的冲突面只有下面几行 import，按字母序追加即可。
+from ggcore.layout.label import DEFAULT_SIZE_PT as LABEL_DEFAULT_SIZE_PT  # noqa: E402
+from ggcore.layout.label import LabelError as LabelError  # noqa: E402
+from ggcore.layout.label import label_sizes as label_sizes  # noqa: E402
+from ggcore.layout.label import repel_labels as repel_labels  # noqa: E402
+from ggcore.layout.textpath import TextPathError as TextPathError  # noqa: E402
+from ggcore.layout.textpath import textpath_layout as textpath_layout  # noqa: E402
+
+__all__ += [
+    "LABEL_DEFAULT_SIZE_PT",
+    "LabelError",
+    "TextPathError",
+    "label_sizes",
+    "repel_labels",
+    "textpath_layout",
+]
+
 # SIL-1224 · B3-SANKEY：桑基 / 冲积布局。骨架保持原样，这里只追加导出
 # （与 PACK / TREEMAP 同一种加法；`sankey.py` 反向 import 本模块的骨架，
 # 所以放在文件末尾、不挪到顶部）。
@@ -224,14 +242,12 @@ from ggcore.layout.sankey import barycenter_order as barycenter_order  # noqa: E
 from ggcore.layout.sankey import link_crossings as link_crossings  # noqa: E402
 from ggcore.layout.sankey import sankey_layout as sankey_layout  # noqa: E402
 
-__all__.extend(
-    [
-        "Ordering",
-        "SankeyError",
-        "SankeyGraph",
-        "alluvial_layout",
-        "barycenter_order",
-        "link_crossings",
-        "sankey_layout",
-    ]
-)
+__all__ += [
+    "Ordering",
+    "SankeyError",
+    "SankeyGraph",
+    "alluvial_layout",
+    "barycenter_order",
+    "link_crossings",
+    "sankey_layout",
+]
