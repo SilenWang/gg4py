@@ -799,6 +799,41 @@ pixi run test tests/test_geom_signif.py
 pixi run gate:imports                      # 内核仍只依赖 numpy
 ```
 
+## B3-SCALES · 多色阶 new_scale（1 例，SIL-1232）
+
+代码 `examples/sil1209/new_scale.py`；行 20 `Lineplot and Stacked area chart`。
+原例用 ggnewscale 在一张图上叠两套色阶，这里用同一个几何（`geom_area()` +
+`geom_line()`），两套标度由 `new_scale_colour()` 分开：
+
+```python
+p = (
+    ggplot(df, aes(x="x"))
+    + geom_area(aes(y="value", fill="series", group="series"), position="stack", colour="white")
+    + scale_fill_brewer(palette="Set2")
+    + new_scale_colour()  # 之后的 colour 另起一套
+    + geom_line(aes(y="temp", colour="temp", group="series"))
+    + scale_colour_gradient(low="#2C7BB6", high="#D7191C")
+)
+```
+
+| 行 | 原例 | 函数 | 档 | 产物 |
+| ---: | --- | --- | --- | --- |
+| 20 | Lineplot and Stacked area chart | `plot_20` | T3 | `out/020-new-scale.{svg,png}` |
+
+**T3 口径（不是 T2）**：仓库的 `refs` 环境里没有可用的 ggnewscale 参考链——
+实测 conda-forge 的 ggnewscale 0.5.2 与钉住的 ggplot2 4.0.3 组合会把 `group`
+映射打散（面积图变成 36 个组、图例变成 36 个键，参考图不可信），而新增
+`refs-ext-*` 环境不在本任务的落点里。所以本组按计划 §2.1 退 T3：
+
+- `--check` 断言两套标度（fill 离散 3 水平 / colour@1 连续梯度）各自训练、
+  两张图例（`Series` / `Temperature (°C)`）都在 IR 里、单图 IR ≤512 KiB、
+  同进程两次构建 `sha256` 一致（实测 IR 53,429 B）；
+- 双渲染器门槛由全量 `pixi run viewer:parity:report:check:measure` 兜住
+  （本任务不动渲染器，IR 节点类型与数量不变）；
+- 零位移：不调用 `new_scale_*()` 的既有 549 例矩阵与 311 份上游快照逐字节不变，见 PR 里的
+  `pixi run snapshots:check` 全量输出。参考图产线留给后续 `refs-ext-newscale`
+  任务（与 SIL-1236 的 `refs-ext-layout` 同一套做法）。
+
 ## B3-GEOM · 图案填充 + 雷达图（4 例，SIL-1234）
 
 代码 `examples/sil1209/geom_1234.py`；每例一个 `plot_<行号>()`。图案走
@@ -871,6 +906,9 @@ SIL-1234 的约束**不为对齐改渲染器**，只把这条差异记在这里�
 ### 复现
 
 ```bash
+pixi run examples:sil1209:newscale          # 写 out/020-new-scale.{svg,png}
+pixi run examples:sil1209:newscale:check    # 两套标度 / 图例 / IR 预算 / 确定性
+pixi run test tests/test_scales_new_scale.py
 pixi run examples:sil1234                 # 逐例写 out/<行号>-<slug>.{svg,png}
 pixi run examples:sil1234 -- --check      # tile / 角度 / 顶点 / IR 预算 / 确定性
 pixi run examples:sil1234:dual            # T3 双渲染器 + 并排图（要 Chromium）
