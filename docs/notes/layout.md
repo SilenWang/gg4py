@@ -810,8 +810,8 @@ R 侧脚本：`tools/refs/layout_{treemap,tree,heatmap}_ref.R`；输入 CSV 由
 | HEATMAP 124 | pheatmap 1.0.13 | 行序 / 列序 | 36/36、10/10 | T3 补证 |
 
 参考资产：`examples/sil1209/refs/` 的 R 参考（4 张 PNG + 坐标 / 叶序 / 行序
-CSV + `manifest.json`）合计 **28,998 B ≈ 28 KiB**；1221 的签收基线
-`manifest-1221.json` 另计。
+CSV + `manifest.json`）合计 **29,113 B ≈ 28 KiB**；1221 的签收基线
+`manifest-1221.json`（3,993 B）另计。
 
 **T2 没有成立，档位不新增**：T2 的构成条件里 PNG 2% / 1% 是硬条件。treemap 的
 4 张参考 PNG 实测图级 / 均值 = 6.993% / 1.646%、7.293% / 2.012%、
@@ -1381,7 +1381,7 @@ case，双渲染器回归由仓库级 `viewer:parity:report:check:measure` 覆�
 
 | 参数 | 语义 |
 | --- | --- |
-| `source` | `Tree` 或 scipy 风格 `(n−1)×3` linkage；叶序、节点角度/半径全部来自 §4 的 `tree_nodes(..., "circular")` |
+| `source` | `Tree` 或 scipy 风格 `(n−1)×3` linkage；叶序、节点角度/半径全部来自 §3 的 `tree_nodes(..., "circular")` |
 | `edges` | `n×n` 邻接矩阵（`np.ndarray`，取上三角、0 表示无边），或 `[(u, v), (u, v, weight), (u, v, weight, label)]` / `BundleEdge` 序列 |
 | `strength` | 捆绑强度 0..1，默认 **0.85** |
 | `radius_pt` / `node_radius_pt` | 叶端外圈半径 / 叶端节点圆半径（pt），默认 120 / 3 |
