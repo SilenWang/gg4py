@@ -50,6 +50,17 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 | `ggcore.script` | — | 「一段脚本 → 一张图」的执行契约（浏览器编辑器） | 已实现 | 上游无对应（R 侧是 `source()`）；口径见 `docs/notes/editor.md` |
 | `ggcore.perf` | — | 降采样 / 度量缓存 / 场景缓存 | 已实现 | 上游无对应；预算与实测见 `docs/notes/performance.md` |
 
+## 布局层
+
+布局算法是 SIL-1209 新增的一层（上游没有对应包，`ggplot2` 的布局由各扩展包各写一份）。
+入口统一输出 `ColumnTable`，再交给现有 `geom_*` 绘制；坐标契约见 `docs/notes/layout.md`。
+
+| Python 模块 | 上游文件:行 | 上游符号 | 状态 | 依据 / 缺口 |
+| --- | --- | --- | --- | --- |
+| `ggcore.layout` | — | `LayoutResult` / `assemble_table()` / `tessellate()` | 已实现 | SIL-1215 建立的布局骨架；SIL-1209 §2 的「布局只返回坐标表」契约，见 `docs/notes/layout.md` |
+| `ggcore.layout.tree` | —（扩展包 `ggraph` / `dendextend` 的树布局语义） | `layout_tree()`（矩形 / 圆形 / 斜向三投影） | 已实现 | SIL-1216：叶序与 R `hclust$order` 34/34 逐位一致，矩形段 ≤0.1 pt；`tests/test_layout_tree.py` |
+| `ggcore.layout.heatmap` | —（扩展包 `pheatmap`） | `layout_heatmap()`（行列聚类顺序 + 切分 + 注释轨道） | 已实现 | SIL-1220：`cutree()` / `find_gaps()` 与 R 4.5.3 夹具逐位一致，tile 矩形 ≤0.1 pt；`tests/test_layout_heatmap.py` |
+
 ## geom 绘制层
 
 上游把 `draw_panel()` 挂在 `Geom*` ggproto 上；这里把同一份契约落在
@@ -69,6 +80,10 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 | `ggcore.geom.polygon` | `R/geom-polygon.R:8`、`R/geom-ribbon.R:5`、`R/geom-path.R`（`GeomStep`） | `GeomPolygon` / `GeomRibbon` / `GeomStep` | 已实现 | M2-S2；`geom_area` 在 `ggcore.geom.bar`（上游 `GeomArea` 继承 `GeomRibbon`） |
 | `ggcore.geom.rect` | `R/geom-rect.R`、`R/geom-tile.R`、`R/geom-raster.R` | `GeomRect` / `GeomTile` / `GeomRaster` | 已实现 | M2-S2；`raster` 的位图编码见 `ggcore.png` |
 | `ggcore.geom.image` | `R/annotation.R`（`annotation_raster()` / `GeomRasterAnn`） | `geom_image()` / `annotation_raster()` 的位图放置 | 已实现 | SIL-1214；PNG IHDR / JPEG SOF 头部解析在这里（ggio 不能反向 import），`ggio.image.read_image()` 是文件入口；IR 走已有的 `raster` 节点 |
+| `ggcore.geom.arc` | —（扩展包 `ggforce` 0.5.0 的 `geom_circle()` / `geom_arc()`） | `geom_circle()` / `geom_arc()` | 已实现 | SIL-1221：数据坐标 `x` / `y` / `r`，弧度制 `start` / `end`；整圆 96 段、弧按扫过角取整；`fill` 非 NA 时按弦闭合（半圆面积图）。测试 `tests/test_geom_arc.py` |
+| `ggcore.geom.bump` | —（扩展包 `ggbump` 的 `geom_bump()`） | `geom_bump()` | 已实现 | SIL-1221：对齐 `StatBump → rank_sigmoid() → sigmoid()` 的逐段 logistic（`smooth = 8` / 每段 `100` 点写死）；对 logistic 参考最大偏差 ≤ 0.15 pt 由 `tests/test_geom_bump.py` 守 |
+| `ggcore.geom.likert` | —（`likert` / `ggstatsplot` 的居中发散条） | `geom_likert()` | 已实现 | SIL-1221：中性类别中点居中、0 处画中线；「双层轴」由 `scale_x_continuous(labels=…)` + `sec_axis()` 组合，不改 `ggcore.axis`。测试 `tests/test_geom_likert.py` |
+| `ggcore.geom.pie` | —（SRplot 的 pie / pie matrix） | `geom_pie()` | 已实现 | SIL-1221：按 `(x, y)` 分组、`value` 定张角；`radius` / `inner_radius` / `sweep` 可映射成美学；多饼共享一份 `fill` 图例。测试 `tests/test_geom_pie.py` |
 | `ggcore.geom.segment` | `R/geom-segment.R`、`R/geom-curve.R`、`R/geom-spoke.R`、`R/geom-abline.R`、`R/geom-hline.R`、`R/geom-vline.R` | `GeomSegment` / `GeomCurve` / `GeomSpoke` / `GeomAbline` / `GeomHline` / `GeomVline` | 已实现 | M2-S2；xspline / curve 与 R 设备对拍见 `tests/fixtures/device_render_r/` |
 | `ggcore.geom.interval` | `R/geom-linerange.R`、`R/geom-errorbar.R`、`R/geom-errorbarh.R`、`R/geom-pointrange.R`、`R/geom-crossbar.R` | `GeomLinerange` / `GeomErrorbar` / `GeomErrorbarh` / `GeomPointrange` / `GeomCrossbar` | 已实现 | M2-S2；flipped `aes` 与 `flipped_aes` 同口径 |
 | `ggcore.geom.annotation` | `R/geom-blank.R`、`R/geom-rug.R`、`R/geom-map.R` | `GeomBlank` / `GeomRug` / `GeomMap` | 已实现 | M2-S2；`geom_map` 的数据来自 `ggcore.map_data` |

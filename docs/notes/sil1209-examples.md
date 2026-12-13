@@ -272,4 +272,93 @@ pixi run examples:sil1209:heatmap                  # 只写 out/124-sil1209-heat
 pixi run examples:sil1209:heatmap:check            # IR ≤ 512 KiB + 轨道↔tile ≤ 0.1 pt
 pixi run -e refs refs:heatmap                     # 重生成 cutree 夹具（需 R 4.5.3）
 pixi run test -- tests/test_layout_heatmap.py      # cutree / 几何 / 轨道对齐
+## B2-GEOM · 独立 geom：bump / arc / pie / likert（8 例，SIL-1221）
+
+计划 §5.7。代码 `examples/sil1209/geom_1221.py`（每例一个 `plot_<行号>()`），
+内核新增 4 个模块 + 5 个注册名：
+
+| 注册名 | 模块 | 新增内容 |
+| --- | --- | --- |
+| `geom_bump` | `src/ggcore/geom/bump.py` | ggbump 的逐段 logistic S 曲线（`smooth = 8`、`n = 100` 写死） |
+| `geom_arc` | `src/ggcore/geom/arc.py` | 圆弧（弧度制 `start` / `end`；`fill` 非 NA 时按弦闭合） |
+| `geom_circle` | `src/ggcore/geom/arc.py` | 数据坐标 `x` / `y` / `r` 的圆 |
+| `geom_pie` | `src/ggcore/geom/pie.py` | 饼 / 甜甜圈 / 半圆；多饼共享一份图例 |
+| `geom_likert` | `src/ggcore/geom/likert.py` | 以中性类别为中心的发散堆叠条 + 0 中线 |
+
+`registry.py` 的 `GEOM_SPECS` 与 `geom/__init__.py` 的 `GEOM_RENDERERS` 各按字母序
+插入 5 行；`legend_draw.DEFAULT_KEY_GLYPHS` 给 arc / bump 配 `path`、给
+circle / likert / pie 配 `polygon`。既有 52 个 geom 的登记顺序与输出不变。
+
+### 8 例与对拍口径
+
+| 行 | 示例 | 函数 | 计划口径 | 实际 | 几何断言（T3 兜底） |
+| ---: | --- | --- | --- | --- | --- |
+| 95 | Barplot for likert type items | `plot_95` | T2 `likert` | **T3** | 每个 item 的条宽和 = 该 item 自己的计数和；中性类别中点在 0；双层轴 5 + 5 个刻度 |
+| 107 | Basic bump plot | `plot_107` | T2 `ggbump` | **T3** | 对 ggbump logistic 参考最大 \|Δy\| ≤ 0.15 pt；控制点误差 ≤ 0.15 pt；不越出 1..6 |
+| 108 | Customized bump plot | `plot_108` | T2 `ggbump` | **T3** | 同上 + 末点标签位置对齐控制点 |
+| 109 | Bump plot with highlights | `plot_109` | T2 `ggbump` | **T3** | 同上 + 高亮两层分别绘制、图例只留 2 个高亮系列 |
+| 122 | proportional square/circle area chart | `plot_122` | T2 `ggforce` | **T3** | 圆面积比 = 数值比（半径按 `sqrt` 缩放） |
+| 123 | Proportional half circle area chart | `plot_123` | T2 `ggforce` | **T3** | 半圆张角 = π；弧端点角度误差 ≤ 1e-3° |
+| 128 | pie matrix | `plot_128` | T2 `scatterpie` | **T3** | 6 饼 × 4 扇区 = 24 个 polygon；图例合并为 4 个键 |
+| 156 | multi types of 2D pie | `plot_156` | T2 `tastypie` | **T3** | 3 种饼（全 / 甜甜圈 / 半圆）共 12 个 polygon；图例仍只有 4 个键 |
+
+**为什么是 T3**：本仓库的 `pixi.toml` 没有 `refs-ext` feature / environment（`refs`
+只有 ggplot2 4.0.3 + svglite），`likert` / `ggbump` / `ggforce` / `scatterpie` /
+`tastypie` 都解不出来。按计划 §2.1 的兜底条款退 T3，并照 SIL-1220 的口径把证据
+分成两条腿：
+
+- **权威夹具 + 几何断言 = 已交付**（本文与 `tests/test_geom_*.py`）；
+- **双渲染器 + 源站截图 = 待 B2 收口**：8 例还没有 `docs/cases` 条目，
+  `viewer:parity` 只覆盖 `docs/cases/*`，截图签收也还没做。
+
+这两条腿挂到父任务的 B2 收口项；`refs-ext` 落地后按 2% / 1% 补 PNG 对拍，
+不是把几何阈值放宽。
+
+### 三个已知难点的落地
+
+1. **bump 的逐段 logistic 平滑**：对齐 `ggbump` 的
+   `StatBump → rank_sigmoid() → sigmoid()`，`BUMP_SMOOTH = 8`、
+   `SAMPLES_PER_SEGMENT = 100` 写死；每段 `seq(-8, 8, length = 100)`，顶点数 =
+   `(控制点数 − 1) × 100`，控制点处保留两个重复端点（与参考包拼接方式一致）。
+   以最坏的 5 点名次排列（`4,1,5,2,6,3`）实测：100 点/段折线对 2000 点/段解析
+   logistic 参考线的最大 y 偏差 = **0.0447 pt**（4×3 in 面板的 36 pt/单位，
+   均值 0.0083 pt），门槛 0.15 pt；控制点最近的顶点误差最大 **0.0362 pt**。
+   曲线范围 `[1.0010, 5.9990]`，与 ggbump 的 `[1.001, 5.999]` 一致。
+   `tests/test_geom_bump.py` 另有逐点公式对拍与两个不同 `PYTHONHASHSEED` 子进程
+   的 IR `sha256` 对拍。
+2. **饼图矩阵的图例合并**：`fill` 共享一张离散标度，饼的个数只影响 polygon 数，
+   不影响图例。行 128 实测 24 个扇区 polygon + **4 个 rect 键**（North / South /
+   East / West）；行 156 的三种饼也用同一张图例（12 polygon + 4 键）。
+3. **likert 的双层轴**：几何层把中性类别中点平移到 0；轴层是
+   `scale_x_continuous(labels=likert_axis_labels)`（负半轴显示绝对值）+
+   `sec_axis(...)`（顶轴显示计数）两层刻度。**不改 `ggcore/axis.py`**；实测底轴
+   `80% / 40% / 0% / 40% / 80%`，顶轴 `-80 / -40 / 0 / 40 / 80`。
+
+### 实测数字
+
+`pixi run examples:sil1221 -- --check`（4×3 in）：
+
+| 行 | IR 字节 | 说明 |
+| ---: | ---: | --- |
+| 95 | 12,584 | likert 6 items × 5 档 + 双层轴 |
+| 107 | 32,367 | bump 6 系列（100 点/段） |
+| 108 | 33,492 | bump + 末点标签 |
+| 109 | 33,682 | 高亮两层 |
+| 122 | 10,795 | 比例圆 |
+| 123 | 8,183 | 比例半圆（填充弦） |
+| 128 | 14,488 | 饼图矩阵 |
+| 156 | 9,934 | 三种饼 + 合并图例 |
+
+单图 IR 都远低于 512 KiB；同进程两次构建的 `sha256` 一致（check 逐例打印）。
+`tests/test_geom_arc.py` 里圆的 96 个顶点到圆心距离误差 ≈ 1e-5 pt（门槛 0.1 pt），
+最大弦高 `r(1 − cos(π/96)) = 0.0385 pt`（r = 72 pt）。
+
+### 复现
+
+```bash
+pixi run examples:sil1221              # 逐例写 .pixi/sil1221/<行号>-<slug>.svg|.png
+pixi run examples:sil1221:check        # 几何断言 + IR 预算 + 构建确定性
+pixi run pytest -q tests/test_geom_bump.py tests/test_geom_arc.py \
+                     tests/test_geom_pie.py tests/test_geom_likert.py
+pixi run snapshots:check               # 311/311，既有 549 例零位移
 ```
