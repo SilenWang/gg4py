@@ -6,7 +6,7 @@
 
 | 行号 | 函数 | 图形 | 布局 |
 | ---: | --- | --- | --- |
-| 101 | ``plot_101()`` | 最基础的矩形树图（单层） | squarified，7 个 tile |
+| 101 | ``plot_101()`` | 最基础的矩形树图（单层） | squarified，8 个 tile |
 | 102 | ``plot_102()`` | 带分组的矩形树图（两级嵌套） | squarified + ``subgroup="continent"`` |
 | 103 | ``plot_103()`` | 自定义配色 / 起始角 / 数值标签 | squarified + ``start="topright"`` |
 | 134 | ``plot_134()`` | SRplot 风格：区域 → 条目两级 + 数值 | squarified 两级嵌套 |
@@ -20,8 +20,9 @@ pixi run examples:sil1209:treemap -- --emit-data .pixi/sil1209-data
 ```
 
 参考图口径：``refs-ext-layout``（``r-treemapify``）当前未在 ``pixi.toml`` 里解出，
-按计划 §2.1 退 **T3**——几何夹具 + 双渲染器门槛 + 本文的示例签收；T2 的入口与
-数据导出（``--emit-data``）已就位，等环境解出后可直接补参考 PNG，不改布局代码。
+按计划 §2.1 退 **T3**——几何夹具 + ``--check`` 的渲染断言 + 示例签收；**双渲染器
+parity 与 T2 参考图待 B2 收口**（`docs/notes/layout.md` §2.4）。T2 的入口与数据
+导出（``--emit-data``）已就位，等环境解出后可直接补参考 PNG，不改布局代码。
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from __future__ import annotations
 import argparse
 import csv
 import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -353,7 +355,8 @@ def _metrics(result, area_column: str):
             dy = min(rects[i, 3], rects[j, 3]) - max(rects[i, 1], rects[j, 1])
             overlap = max(overlap, max(0.0, dx) * max(0.0, dy))
     inside = bool(
-        np.all(rects[:, 0] >= -1e-12)
+        np.all(np.isfinite(rects))
+        and np.all(rects[:, 0] >= -1e-12)
         and np.all(rects[:, 1] >= -1e-12)
         and np.all(rects[:, 2] <= 1.0 + 1e-12)
         and np.all(rects[:, 3] <= 1.0 + 1e-12)
@@ -384,6 +387,29 @@ def _level_containment(result, levels: tuple[str, ...]) -> bool:
     return True
 
 
+FILL_COLUMN = {101: "continent", 102: "continent", 103: "sector", 134: "region"}
+
+
+def _rendered_tiles(row: int, result) -> dict[str, tuple[int, int]]:
+    """渲染成 SVG 后数每个调色板颜色的 rect：期望数 vs 实际数。
+
+    只验布局表不够：``scale_*_continuous(limits=...)`` 会把 1 ULP 越界的行
+    censor 成 NA，``geom_rect`` 静默丢行，表里仍然是 6 行。这里把真正落盘的
+    SVG 数一遍，保证「画的 tile 数 == 布局行数」。
+    """
+    from gg4py import ggsave
+
+    expected: dict[str, int] = {}
+    for key in result.column(FILL_COLUMN[row]).values.tolist():
+        color = PALETTES[row][str(key)].lower()
+        expected[color] = expected.get(color, 0) + 1
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / f"{row:03d}.svg"
+        ggsave(PLOTS[row](), path, width=SIZE_IN[0], height=SIZE_IN[1])
+        svg = path.read_text(encoding="utf-8").lower()
+    return {color: (count, svg.count(f'fill="{color}"')) for color, count in expected.items()}
+
+
 def check() -> int:
     problems: list[str] = []
     for row in ROWS:
@@ -391,14 +417,24 @@ def check() -> int:
         area_error, overlap, inside = _metrics(result, AREA_COLUMN[row])
         levels = tuple(name for name in ("continent", "region") if name in result.names)
         nested_ok = _level_containment(result, levels)
+        rendered = _rendered_tiles(row, result)
+        drawn = sum(actual for _expected, actual in rendered.values())
+        rendered_ok = drawn == result.nrows and all(
+            expected == actual for expected, actual in rendered.values()
+        )
         scene = build_scene({"plot": PLOTS[row](), "size": list(SIZE_IN)})
         size = len(encode(scene))
         print(
-            f"row {row:>3}  tiles {result.nrows:>2}  "
+            f"row {row:>3}  tiles {result.nrows:>2}  rendered {drawn:>2}/{result.nrows:<2}  "
             f"area_err {area_error:.3e}  overlap {overlap:.3e}  "
             f"inside {'yes' if inside else 'NO'}  nested {'ok' if nested_ok else 'NO'}  "
             f"IR {size:>6} B"
         )
+        if not rendered_ok:
+            problems.append(
+                f"行 {row}: 渲染出的 tile 数与布局行数不一致（{drawn} != {result.nrows}）"
+                f"：{ {color: pair for color, pair in rendered.items() if pair[0] != pair[1]} }"
+            )
         if area_error > AREA_TOL:
             problems.append(f"行 {row}: 面积误差 {area_error:.3e} > {AREA_TOL:.3f}")
         if overlap > 1e-12:
@@ -413,7 +449,9 @@ def check() -> int:
         for problem in problems:
             print(f"FAIL {problem}", file=sys.stderr)
         return 1
-    print("ok: 4 例面积误差 ≤ 0.5%、无重叠、分组包含成立、单图 IR ≤ 512 KiB")
+    print(
+        "ok: 4 例面积误差 ≤ 0.5%、无重叠、分组包含成立、渲染 tile 数 == 布局行数、单图 IR ≤ 512 KiB"
+    )
     return 0
 
 

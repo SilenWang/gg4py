@@ -64,14 +64,10 @@ def _next_direction(xmin: float, xmax: float, ymin: float, ymax: float) -> str:
 def _tiles_in_line(areas: np.ndarray[Any, Any], pos: int, long_dim: float) -> int:
     """枚举 ``k = 1..剩余个数``，返回最差长宽比最小的 k（并列取小者）。"""
     remaining = areas[pos:]
-    cumulative = np.cumsum(remaining)
     best_k = 1
     best = np.inf
     for k in range(1, remaining.size + 1):
-        short_dim = float(cumulative[k - 1]) / long_dim
-        ratios = remaining[:k] / short_dim / short_dim
-        ratios = np.where(ratios < 1.0, 1.0 / ratios, ratios)
-        worst = float(ratios.max())
+        worst = _worst_aspect(remaining[:k], long_dim)
         if worst < best:
             best = worst
             best_k = k
@@ -247,7 +243,7 @@ def treemapify(
     ) -> None:
         local_areas = area_values[positions]
         if depth == len(levels):
-            rects, order = squarify(local_areas, xlim=bounds[:2], ylim=bounds[2:])
+            rects, order = squarify(local_areas, xlim=bounds[:2], ylim=bounds[2:], layout=layout)
             output_positions.append(positions[order])
             output_rects.append(rects)
             return
@@ -256,7 +252,7 @@ def treemapify(
         sort_key = _group_sort_key(data.column(levels[depth]), keys)
         aggregated = sorted(_first_seen(keys), key=sort_key)
         sums = np.array([float(local_areas[keys == key].sum()) for key in aggregated])
-        rects, order = squarify(sums, xlim=bounds[:2], ylim=bounds[2:])
+        rects, order = squarify(sums, xlim=bounds[:2], ylim=bounds[2:], layout=layout)
         by_key = {aggregated[int(order[i])]: rects[i] for i in range(len(aggregated))}
         for key in _first_seen(keys):  # R 的 rbind 顺序 = 首次出现顺序
             child_positions = positions[keys == key]
@@ -285,6 +281,13 @@ def treemapify(
         rects[:, 2] -= inset
         rects[:, 1] += inset
         rects[:, 3] -= inset
+
+    # 镜像（start）在浮点上会越界 1 ULP（例如 -2.22e-16）；坐标契约要求全部落在
+    # xlim/ylim 内，出表前统一裁回，否则 scale limits 会把整行 censor 成 NA、静默丢 tile。
+    rects[:, 0] = np.clip(rects[:, 0], xlim[0], xlim[1])
+    rects[:, 2] = np.clip(rects[:, 2], xlim[0], xlim[1])
+    rects[:, 1] = np.clip(rects[:, 1], ylim[0], ylim[1])
+    rects[:, 3] = np.clip(rects[:, 3], ylim[0], ylim[1])
 
     columns: list[tuple[str, Column]] = []
     for name, column in zip(data.names, data.columns(), strict=True):

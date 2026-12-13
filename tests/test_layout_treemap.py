@@ -325,3 +325,33 @@ def test_tessellate_polyline_and_bezier() -> None:
 
     with pytest.raises(ValueError):
         tessellate(np.zeros((2, 3)))
+
+
+def test_topright_mirror_is_clipped_inside_limits() -> None:
+    # 行 103 的数据 + start="topright"：镜像在浮点上把 ymin 算成 -2.2e-16，
+    # 出表前必须裁回 [0, 1]，否则 scale limits 会把整行 censor 成 NA、静默丢 tile。
+    data = table(value=[31.0, 24.0, 18.0, 12.0, 9.0, 6.0])
+    rects = rects_of(treemapify(data, "value", start="topright", **UNIT))
+    assert np.all(np.isfinite(rects))
+    assert float(rects.min()) >= 0.0
+    assert float(rects.max()) <= 1.0
+    areas = (rects[:, 2] - rects[:, 0]) * (rects[:, 3] - rects[:, 1])
+    np.testing.assert_allclose(
+        areas, np.array([31.0, 24.0, 18.0, 12.0, 9.0, 6.0]) / 100.0, atol=1e-12
+    )
+
+
+@pytest.mark.parametrize(
+    ("mode", "bounds"),
+    [
+        ("srow", {"xlim": (0.0, 2.0), "ylim": (0.0, 1.0)}),
+        ("scol", {"xlim": (0.0, 1.0), "ylim": (0.0, 2.0)}),
+    ],
+)
+def test_treemapify_forwards_layout_mode(mode: str, bounds: dict) -> None:
+    # 画布刻意选成「默认方向与强制方向不同」的形状：宽画布默认先列、srow 先行；
+    # 高画布默认先行、scol 先列。treemapify() 必须逐坐标等于 squarify()。
+    data = table(value=[1.0, 1.0, 1.0])
+    got = rects_of(treemapify(data, "value", layout=mode, **bounds))
+    want, _order = squarify([1.0, 1.0, 1.0], layout=mode, **bounds)
+    np.testing.assert_allclose(got, want, atol=1e-12)
