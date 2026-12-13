@@ -166,14 +166,14 @@ def test_scene_slashes_land_on_exact_break_boundaries() -> None:
     grob, centres = _slash_centres(build, box)
     assert grob.count == 2  # 1 个断口 × 2 条平行斜线
     np.testing.assert_allclose(centres, [expected(0.5)])
-    np.testing.assert_allclose(panel(build).break_boundaries("y"), [0.5])
+    assert panel(build).breaks["y"].boundaries == pytest.approx((0.5,))
 
     # (2)(3) 两个断口：三段等宽，边界 1/3 与 2/3。
     build = build_plot(break_plot([(20.0, 40.0), (60.0, 80.0)], expand=False))
     grob, centres = _slash_centres(build, box)
     assert grob.count == 4
     np.testing.assert_allclose(centres, [expected(1.0 / 3.0), expected(2.0 / 3.0)])
-    np.testing.assert_allclose(panel(build).break_boundaries("y"), [1.0 / 3.0, 2.0 / 3.0])
+    assert panel(build).breaks["y"].boundaries == pytest.approx((1.0 / 3.0, 2.0 / 3.0))
 
     # (4) reverse + free：两段长度 20 / 40 → 断口在 1/3，翻转后屏幕位置 2/3。
     build = build_plot(break_plot([(20.0, 60.0)], expand=False, scales="free", reverse="y"))
@@ -181,10 +181,9 @@ def test_scene_slashes_land_on_exact_break_boundaries() -> None:
     grob, centres = _slash_centres(build, box)
     assert grob.count == 2
     np.testing.assert_allclose(centres, [expected(2.0 / 3.0)])
-    np.testing.assert_allclose(params.break_boundaries("y"), [2.0 / 3.0])
-    # 轴 / 数据点与斜线必须落在同一位置：数据断口两端的 npc 也是 2/3。
+    # 屏幕边界在构造 BreakMap 时已折入 reverse；数据断口两端的 npc 也是 2/3。
+    assert params.breaks["y"].boundaries == pytest.approx((2.0 / 3.0,))
     np.testing.assert_allclose(params.npc("y", np.array([20.0, 60.0])), [2.0 / 3.0] * 2)
-    assert params.breaks["y"].boundaries == pytest.approx((1.0 / 3.0,))
 
     # 场景里确实多了这个 segments 节点（2 条线），不是只存在于 grob 层。
     scene = scene_from_build(build)

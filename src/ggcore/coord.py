@@ -588,8 +588,8 @@ class BreakMap:
     断轴把一条轴切成若干**保留段**，段与段之间的区间（`gaps`）被挖掉：
     每个保留段在面板上拿一段固定的 npc 宽度，段内仍是线性映射。`segments`
     的每项是 `(数据下界, 数据上界, npc 下界, npc 上界)`，按数据空间升序；
-    `boundaries` 是段与段之间的内部 npc 边界（不含 0 / 1），场景层在这些
-    位置画断口斜线。
+    `boundaries` 是段与段之间的内部**屏幕** npc 边界（不含 0 / 1），构造时已
+    按坐标系的 `reverse` 折成 `1 - boundary`，场景层直接在这些位置画断口斜线。
 
     落在 `gaps` 里的数据没有屏幕位置（映射为 NaN，调用方按缺失处理）；落在
     面板范围之外的值仍按首 / 尾段外推——与 `coord_cartesian()` 的「画到面板
@@ -611,10 +611,11 @@ class BreakMap:
             return False
         return any(low < value < high for low, high in self.gaps)
 
-    def map(self, values: Any, *, reverse: bool = False) -> np.ndarray:
-        """映射空间数值 → 面板 npc；断口内是 NaN，范围外按首 / 尾段外推。
+    def map(self, values: Any) -> np.ndarray:
+        """映射空间数值 → 面板 npc（未翻转）；断口内是 NaN，范围外按首 / 尾段外推。
 
-        `reverse=True` 时结果按 `1 - npc` 翻转，与 `screen_boundaries()` 同一口径。
+        `reverse` 由 `PanelParams.npc()` 在末尾统一翻转；`boundaries` 在构造
+        `BreakMap` 时已经折成屏幕坐标，两边共用同一条边界。
         """
         data = np.asarray(values, dtype=np.float64)
         out = np.full(data.shape, np.nan, dtype=np.float64)
@@ -630,20 +631,7 @@ class BreakMap:
                 mask = (data >= data_low) & (data <= data_high)
             slope = (npc_high - npc_low) / (data_high - data_low)
             out = np.where(mask, npc_low + (data - data_low) * slope, out)
-        if reverse:
-            # 与 `npc()` 的 `reverse` 同一套翻转；断口边界也走 `screen_boundaries()`。
-            out = 1.0 - out
         return out
-
-    def screen_boundaries(self, *, reverse: bool = False) -> tuple[float, ...]:
-        """断口边界在屏幕上的 npc（`reverse=True` 时按 `1 - boundary` 翻转）。
-
-        这是边界位置**唯一**的翻转处：`PanelParams.npc()` 与场景层的断口斜线都
-        以它为屏幕坐标，两边不各写一份翻转逻辑。
-        """
-        if reverse:
-            return tuple(sorted(1.0 - value for value in self.boundaries))
-        return self.boundaries
 
 
 @dataclass(frozen=True, slots=True)
@@ -812,10 +800,10 @@ class PanelParams:
             raise CoordError("coord_map 的映射是二维的：用 `transform_column()` / `project_xy()`")
         brk = self.breaks.get(axis)
         if brk is not None:
-            return brk.map(
-                np.asarray(values, dtype=np.float64),
-                reverse=bool(self.reverse.get(axis, False)),
-            )
+            out = brk.map(np.asarray(values, dtype=np.float64))
+            if self.reverse.get(axis, False):
+                out = 1.0 - out
+            return out
         low, high = self._range_for(axis)
         span = float(high) - float(low)
         if span == 0:
@@ -845,18 +833,6 @@ class PanelParams:
                 )
             return float(px[0])
         return float(self.npc(axis, np.array([value], dtype=np.float64))[0])
-
-    def break_boundaries(self, axis: str) -> tuple[float, ...]:
-        """断轴的段边界（屏幕 npc，已含 `reverse`）；非断轴返回空元组。
-
-        场景层画断口斜线只读这里，不自己再翻一次 `reverse`——`BreakMap.map()`
-        与 `BreakMap.screen_boundaries()` 共用同一个翻转口径，轴刻度 / 数据点 /
-        断口斜线因此在 `reverse` 下也落在同一位置。
-        """
-        brk = self.breaks.get(axis)
-        if brk is None:
-            return ()
-        return brk.screen_boundaries(reverse=bool(self.reverse.get(axis, False)))
 
     def transform(self, column: Column, aesthetic: str = "x") -> Column:
         """位置列 → 面板 npc（一维坐标；极坐标请用 `transform_column()`）。
@@ -1303,8 +1279,14 @@ def _break_map(
     intervals: tuple[tuple[float, float], ...],
     span: tuple[float, float],
     scales: str,
+    *,
+    reverse: bool = False,
 ) -> BreakMap | None:
-    """断口区间 + 面板范围 → :class:`BreakMap`（没有有效断口时返回 None）。"""
+    """断口区间 + 面板范围 → :class:`BreakMap`（没有有效断口时返回 None）。
+
+    `reverse=True` 时 `boundaries` 直接按 `1 - boundary` 折成屏幕 npc；`npc()`
+    仍对映射值做同样的翻转，两边共享同一条边界。
+    """
     low, high = float(span[0]), float(span[1])
     if not high > low:
         return None
@@ -1348,6 +1330,9 @@ def _break_map(
     start, stop, npc_low, _npc_high = mapped[-1]
     mapped[-1] = (start, stop, npc_low, 1.0)
     boundaries = tuple(segment[3] for segment in mapped[:-1])
+    if reverse:
+        # 屏幕坐标：`npc()` 对映射值做 1 - npc，边界也折成同一方向并按升序排列。
+        boundaries = tuple(sorted(1.0 - value for value in boundaries))
     return BreakMap(axis=axis, gaps=tuple(gaps), segments=tuple(mapped), boundaries=boundaries)
 
 
@@ -1384,7 +1369,13 @@ class BreakCoord(CartesianCoord):
 
     def panel_params(self, scales: ScaleSet, layers: Any = None) -> PanelParams:
         base = CartesianCoord.panel_params(self, scales, layers)
-        mapping = _break_map("y", self.y, base.y_range, self.scales)
+        mapping = _break_map(
+            "y",
+            self.y,
+            base.y_range,
+            self.scales,
+            reverse=bool(base.reverse.get("y", False)),
+        )
         if mapping is None:
             return base
         return replace(base, breaks=MappingProxyType({"y": mapping}))

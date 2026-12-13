@@ -2222,11 +2222,13 @@ def _break_axis_grobs(
 
     `PanelParams.breaks` 为空时没有任何输出，既有坐标系不进入这条路径。斜线
     画在 y 轴线的外沿：每个内部段边界一对平行短线，颜色 / 线宽沿用该边的刻度
-    样式（与轴线同色）。IR 与渲染器不改——`segments` 是既有图元。
+    样式（与轴线同色）。`BreakMap.boundaries` 在构造时已按 `reverse` 折成屏幕
+    npc，这里直接读，不再自己判断方向。IR 与渲染器不改——`segments` 是既有图元。
     """
-    boundaries = params.break_boundaries("y")
-    if not boundaries:
+    brk = params.breaks.get("y")
+    if brk is None or not brk.boundaries:
         return []
+    boundaries = brk.boundaries
     style = tick_paint(theme, y_side)
     if style is None:
         return []
