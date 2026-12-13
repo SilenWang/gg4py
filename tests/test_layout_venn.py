@@ -449,6 +449,45 @@ def flower_sets() -> dict[str, list[str]]:
     }
 
 
+def flower_sets_8() -> dict[str, list[str]]:
+    """8 片示例（与 examples/sil1209 的 129 同数据）——它才会触发避让分支。"""
+    core = [f"core-{index}" for index in range(58)]
+    sizes = (1300, 1180, 940, 880, 760, 640, 520, 410)
+    return {
+        name: list(core) + [f"{name}-{index}" for index in range(size - 58)]
+        for name, size in zip((f"S{index + 1}" for index in range(8)), sizes, strict=True)
+    }
+
+
+def _petal_shapes(result: LayoutResult) -> np.ndarray:
+    shapes = _shapes(result)
+    labels = result.layer("shapes").column("label").values.tolist()
+    return shapes[[index for index, name in enumerate(labels) if name != "core"]]
+
+
+def _support(a: float, b: float, theta: float, direction: float) -> float:
+    phi = direction - theta
+    return math.sqrt((a * math.cos(phi)) ** 2 + (b * math.sin(phi)) ** 2)
+
+
+def _overlap_fraction(result: LayoutResult, grid: int = 900) -> float:
+    """任意两片花瓣的重叠面积 / 花瓣总面积（网格积分）。"""
+    petals = _petal_shapes(result)
+    half = float(np.max(np.abs(petals[:, :2])) + np.max(petals[:, 2:4])) * 1.05
+    axis = np.linspace(-half, half, grid)
+    x, y = np.meshgrid(axis, axis)
+    flat_x, flat_y = x.ravel(), y.ravel()
+    count = np.zeros(flat_x.size, dtype=np.int32)
+    for cx, cy, a, b, theta in petals:
+        cos, sin = math.cos(theta), math.sin(theta)
+        u = ((flat_x - cx) * cos + (flat_y - cy) * sin) / a
+        v = (-(flat_x - cx) * sin + (flat_y - cy) * cos) / b
+        count += (u * u + v * v <= 1.0).astype(np.int32)
+    step = 2.0 * half / (grid - 1)
+    total = float(np.sum(math.pi * petals[:, 2] * petals[:, 3]))
+    return float(np.sum(count > 1)) * step * step / total
+
+
 def test_flower_counts_and_areas() -> None:
     sets = flower_sets()
     result = flower_layout(sets)
@@ -458,32 +497,38 @@ def test_flower_counts_and_areas() -> None:
     for name, members in sets.items():
         assert counts[name] == len(set(members))
     shapes = _shapes(result)
-    scale = float(result.meta["scale"])
-    areas = math.pi * shapes[:, 2] * shapes[:, 3] / (scale**2)
+    areas = math.pi * shapes[:, 2] * shapes[:, 3]
     expected = np.array([58, 1300, 1180, 940, 760], dtype=np.float64)
     assert np.allclose(areas, expected, rtol=1e-9)
+    # regions["area"] 是几何面积（半轴没被放大），不是硬写的计数。
+    assert np.allclose(result.regions.column("area").values, expected, rtol=1e-9)
+    assert result.meta["max_region_error"] <= 1e-9
+    assert result.meta["total_area_error"] <= 1e-9
+
+
+def test_flower_eight_petals_avoidance_branch() -> None:
+    """8 片示例：避让分支必须真的被走到（ring_scale > 1），且重叠 ≤0.5%。"""
+    result = flower_layout(flower_sets_8())
+    assert result.meta["ring_scale"] > 1.0
+    petals = _petal_shapes(result)
+    counts = _region_counts(result)
+    labels = result.layer("shapes").column("label").values.tolist()
+    areas = math.pi * petals[:, 2] * petals[:, 3]
+    expected = np.array([counts[name] for name in labels if name != "core"], dtype=np.float64)
+    assert np.allclose(areas, expected, rtol=1e-9)
+    # 支撑半径条件：任意两片都被一条分割线分开（比网格更硬）。
+    for i in range(len(petals)):
+        for j in range(i + 1, len(petals)):
+            distance = math.dist(petals[i, :2], petals[j, :2])
+            direction = math.atan2(petals[j, 1] - petals[i, 1], petals[j, 0] - petals[i, 0])
+            needed = _support(*petals[i, 2:], direction) + _support(*petals[j, 2:], direction)
+            assert distance >= needed
+    assert _overlap_fraction(result) <= 0.005
 
 
 def test_flower_petals_do_not_overlap() -> None:
-    sets = flower_sets()
-    result = flower_layout(sets)
-    shapes = _shapes(result)
-    # 只检查花瓣（跳过第 0 个中心圆），用 400×400 网格统计「同时在两片花瓣里」的面积。
-    petals = shapes[1:]
-    half = float(np.max(np.abs(petals[:, :2])) + np.max(petals[:, 2:4])) * 1.1
-    axis = np.linspace(-half, half, 400)
-    x, y = np.meshgrid(axis, axis)
-    flat_x, flat_y = x.ravel(), y.ravel()
-    overlap = np.zeros(flat_x.size, dtype=np.int32)
-    for cx, cy, a, b, theta in petals:
-        cos, sin = math.cos(theta), math.sin(theta)
-        u = ((flat_x - cx) * cos + (flat_y - cy) * sin) / a
-        v = (-(flat_x - cx) * sin + (flat_y - cy) * cos) / b
-        overlap += (u * u + v * v <= 1.0).astype(np.int32)
-    step = 2.0 * half / 399.0
-    overlap_area = float(np.sum(overlap > 1)) * step * step
-    total = float(np.sum(np.pi * petals[:, 2] * petals[:, 3]))
-    assert overlap_area <= total * 0.005
+    result = flower_layout(flower_sets())
+    assert _overlap_fraction(result) <= 0.005
 
 
 def test_flower_core_validation_and_zero_core() -> None:

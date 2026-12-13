@@ -342,9 +342,10 @@ def _fit_objective(shapes: np.ndarray, targets: np.ndarray, raster: _Raster) -> 
 def _fit_ellipses(targets: np.ndarray) -> tuple[np.ndarray, float]:
     """4 集合椭圆拟合：20 个参数按固定顺序坐标下降，无随机数。
 
-    参数顺序写死：椭圆 0..3 × ``(cx, cy, a, b, theta)``；每轮 13 个候选值、8 轮、
-    步长每轮 ×0.7。椭圆始终被夹在采样网格内（否则越界部分会被裁掉、目标函数
-    失真）。同一输入跨进程逐位一致，``tests/test_layout_venn.py`` 用 sha256 守。
+    参数顺序写死：椭圆 0..3 × ``(cx, cy, a, b, theta)``；每轮 9 个候选值
+    （``_FIT_SCAN = 4``，即 ±4 个等距步）、4 轮（``_FIT_SWEEPS = 4``），步长每轮
+    ×0.7。椭圆始终被夹在采样网格内（否则越界部分会被裁掉、目标函数失真）。同一
+    输入跨进程逐位一致，``tests/test_layout_venn.py`` 用 sha256 守。
     """
     total = float(targets.sum())
     half = _fit_half(total)
@@ -463,6 +464,20 @@ def _label_layer(
     )
 
 
+def _vector_errors(counts: np.ndarray, areas: np.ndarray) -> tuple[float, float, float]:
+    """逐区域 ``|area - count|`` 的三个口径（不做「第 0 项是画布外」的假设）。"""
+    total = float(counts.sum())
+    diff = np.abs(areas - counts)
+    max_area_error = float(diff.max() / total) if diff.size else 0.0
+    total_area_error = float(diff.sum() / total) if diff.size else 0.0
+    meaningful = counts >= max(1.0, 0.01 * total)
+    if meaningful.any():
+        max_region_error = float((diff[meaningful] / counts[meaningful]).max())
+    else:
+        max_region_error = 0.0
+    return max_area_error, max_region_error, total_area_error
+
+
 def _area_errors(counts: np.ndarray, areas: np.ndarray) -> tuple[float, float, float]:
     """区域面积的三个口径（见 ``docs/notes/layout.md``）。
 
@@ -473,16 +488,7 @@ def _area_errors(counts: np.ndarray, areas: np.ndarray) -> tuple[float, float, f
       （更小的区域低于数值积分的分辨率，单列出来没有意义）；
     - ``total_area_error``：``Σ|area - count| / 全集总数``。
     """
-    total = float(counts.sum())
-    diff = np.abs(areas[1:] - counts[1:])
-    max_area_error = float(diff.max() / total) if diff.size else 0.0
-    total_area_error = float(diff.sum() / total) if diff.size else 0.0
-    meaningful = counts[1:] >= max(1.0, 0.01 * total)
-    if meaningful.any():
-        max_region_error = float((diff[meaningful] / counts[1:][meaningful]).max())
-    else:
-        max_region_error = 0.0
-    return max_area_error, max_region_error, total_area_error
+    return _vector_errors(counts[1:], areas[1:])
 
 
 # ---------------------------------------------------------------------------
@@ -669,6 +675,42 @@ def chow_ruskey_layout(
 # ---------------------------------------------------------------------------
 
 
+def _support_radius(a: float, b: float, theta: float, direction: float) -> float:
+    """椭圆在单位方向 ``direction`` 上的支撑半径（中心到边界的有向距离）。"""
+    phi = direction - theta
+    return math.sqrt((a * math.cos(phi)) ** 2 + (b * math.sin(phi)) ** 2)
+
+
+def _ring_scale(
+    centers: np.ndarray,
+    angles: np.ndarray,
+    semi_major: Sequence[float],
+    semi_minor: Sequence[float],
+) -> float:
+    """求「只放大环半径」的倍数，使任意两片花瓣互不重叠。
+
+    两片花瓣的中心距随环半径等比例放大、方向不变；把方向 ``u`` 上两个椭圆的
+    支撑半径之和当作需要的间距（各自落在一条垂直于 ``u`` 的分割线两侧，是
+    不重叠的充分条件），对所有 ``i < j`` 取所需倍数，留 2% 余量。
+    """
+    scale = 1.0
+    count = len(centers)
+    for i in range(count):
+        for j in range(i + 1, count):
+            dx = float(centers[j, 0] - centers[i, 0])
+            dy = float(centers[j, 1] - centers[i, 1])
+            distance = math.hypot(dx, dy)
+            if distance <= 0.0:
+                continue
+            direction = math.atan2(dy, dx)
+            needed = 1.02 * (
+                _support_radius(semi_major[i], semi_minor[i], float(angles[i]), direction)
+                + _support_radius(semi_major[j], semi_minor[j], float(angles[j]), direction)
+            )
+            scale = max(scale, needed / distance)
+    return scale
+
+
 def flower_layout(
     sets: Mapping[str, Iterable[Any]] | Sequence[Iterable[Any]],
     *,
@@ -676,9 +718,14 @@ def flower_layout(
 ) -> LayoutResult:
     """花瓣图：中心圆 = 全体交集，外圈每集合一片椭圆花瓣。
 
-    花瓣面积 ∝ 该集合的大小，中心圆面积 ∝ 交集大小；``core`` 显式给定时用它
-    （必须 ≤ 最小集合大小），否则取 ``|∩ sets|``。为了不让相邻花瓣重叠，整张
-    图会统一放大一个比例 ``scale``，面积按 ``scale²`` 归一后仍严格正比于计数。
+    花瓣面积 ∝ 该集合的大小（`π·a·b`，半轴固定不变），中心圆面积 ∝ 交集大小；
+    ``core`` 显式给定时用它（必须 ≤ 最小集合大小），否则取 ``|∩ sets|``。
+
+    避让只**放大环半径**（圆心距），不缩放花瓣：用椭圆支撑半径之和作为两片之间
+    需要的间距，对所有 ``i < j`` 求出环放大倍数 ``ring_scale``（≥1，留 2% 余量）。
+    面积因此按构造成立，不依赖放大倍数；代价是环拉开后花瓣与中心圆之间会出现
+    间隙，``layers["stems"]`` 给出从中心圆到花瓣内端的连接线段（只影响观感，
+    不参与面积）。
     """
     names, groups = _normalise_sets(sets)
     sizes = np.array([len(group) for group in groups], dtype=np.float64)
@@ -691,31 +738,27 @@ def flower_layout(
     region_counts = np.concatenate([[core_count], sizes])
     total = float(region_counts.sum())
 
-    petal_areas = [max(float(size), 0.0) for size in sizes]
-    semi_major = [math.sqrt(area / (math.pi * _PETAL_ASPECT)) for area in petal_areas]
-    semi_minor = [value * _PETAL_ASPECT for value in semi_major]
+    petal_areas = np.array([max(float(size), 0.0) for size in sizes], dtype=np.float64)
+    semi_major = np.sqrt(petal_areas / (math.pi * _PETAL_ASPECT))
+    semi_minor = semi_major * _PETAL_ASPECT
     core_radius = math.sqrt(core_count / math.pi)
-    ring_radius = [core_radius + major for major in semi_major]
     count = len(names)
     angles = np.arange(count, dtype=np.float64) * 2.0 * math.pi / count + math.pi / 2.0
-    centers = np.column_stack([ring_radius * np.cos(angles), ring_radius * np.sin(angles)])
-    scale = 1.0
-    for index in range(count):
-        other = (index + 1) % count
-        distance = float(np.hypot(*(centers[index] - centers[other])))
-        needed = semi_minor[index] + semi_minor[other]
-        if distance > 0.0:
-            scale = max(scale, needed * 1.02 / distance)
+    ring = core_radius + semi_major
+    centers = np.column_stack([ring * np.cos(angles), ring * np.sin(angles)])
+    ring_scale = _ring_scale(centers, angles, semi_major, semi_minor)
+    centers = centers * ring_scale
+
     shapes: list[tuple[float, float, float, float, float]] = []
     if core_count > 0:
-        shapes.append((0.0, 0.0, core_radius * scale, core_radius * scale, 0.0))
+        shapes.append((0.0, 0.0, core_radius, core_radius, 0.0))
     for index in range(count):
         shapes.append(
             (
-                float(centers[index, 0] * scale),
-                float(centers[index, 1] * scale),
-                semi_major[index] * scale,
-                semi_minor[index] * scale,
+                float(centers[index, 0]),
+                float(centers[index, 1]),
+                float(semi_major[index]),
+                float(semi_minor[index]),
                 float(angles[index]),
             )
         )
@@ -729,8 +772,13 @@ def flower_layout(
             "label": [shape_labels[index] for index in group],
         }
     )
-    # 面积归一：统一放大 scale 后，几何面积 = 计数 × scale²。
-    areas = np.array([core_count, *petal_areas], dtype=np.float64)
+    # 面积口径 = 几何面积：半轴没被放大，花瓣 = π·a·b（= 计数），中心圆 = π·r²。
+    areas = np.array(
+        [math.pi * core_radius**2 if core_count > 0 else 0.0]
+        + [math.pi * a * b for a, b in zip(semi_major, semi_minor, strict=True)],
+        dtype=np.float64,
+    )
+    errors = _vector_errors(region_counts, areas)
     shapes_table = column_table(
         {
             "label": shape_labels,
@@ -741,9 +789,27 @@ def flower_layout(
             "theta": np.array([shape[4] for shape in shapes], dtype=np.float64),
         }
     )
+    # 连接线：中心圆边缘 → 花瓣内端（环放大后两者之间会留缝）。
+    stem_x: list[float] = []
+    stem_y: list[float] = []
+    stem_xend: list[float] = []
+    stem_yend: list[float] = []
+    stem_label: list[str] = []
+    for index in range(count):
+        start_x = core_radius * math.cos(angles[index])
+        start_y = core_radius * math.sin(angles[index])
+        end_x = float(centers[index, 0]) - semi_major[index] * math.cos(angles[index])
+        end_y = float(centers[index, 1]) - semi_major[index] * math.sin(angles[index])
+        if math.hypot(end_x - start_x, end_y - start_y) <= 1e-12:
+            continue
+        stem_x.append(start_x)
+        stem_y.append(start_y)
+        stem_xend.append(end_x)
+        stem_yend.append(end_y)
+        stem_label.append(names[index])
     labels = ["core", *list(names)]
-    label_x = [0.0] + [float(centers[index, 0] * scale) for index in range(count)]
-    label_y = [0.0] + [float(centers[index, 1] * scale) for index in range(count)]
+    label_x = [0.0] + [float(centers[index, 0]) for index in range(count)]
+    label_y = [0.0] + [float(centers[index, 1]) for index in range(count)]
     return LayoutResult(
         kind="flower",
         table=table,
@@ -767,14 +833,23 @@ def flower_layout(
                 }
             ),
             "shapes": shapes_table,
+            "stems": column_table(
+                {
+                    "x": np.array(stem_x, dtype=np.float64),
+                    "y": np.array(stem_y, dtype=np.float64),
+                    "xend": np.array(stem_xend, dtype=np.float64),
+                    "yend": np.array(stem_yend, dtype=np.float64),
+                    "region": stem_label,
+                }
+            ),
         },
         meta={
             "sets": count,
-            "scale": scale,
+            "ring_scale": float(ring_scale),
             "total": total,
-            "max_area_error": 0.0,
-            "max_region_error": 0.0,
-            "total_area_error": 0.0,
+            "max_area_error": errors[0],
+            "max_region_error": errors[1],
+            "total_area_error": errors[2],
         },
     )
 

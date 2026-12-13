@@ -269,7 +269,7 @@ def _outline_plot(result: LayoutResult, title: str) -> ggplot:
             "label": name_labels,
         }
     )
-    return (
+    plot = (
         ggplot(result.table, aes(x="x", y="y", group="group", fill="label"))
         + geom_polygon(alpha=0.45, colour="#333333", linewidth=0.6)
         + geom_text(
@@ -293,6 +293,17 @@ def _outline_plot(result: LayoutResult, title: str) -> ggplot:
         + theme(**_no_legend())
         + labs(title=title)
     )
+    stems = result.layers.get("stems")
+    if stems is not None:
+        # 花瓣图只放大环半径，花瓣与中心圆之间会留缝；用细线把两者连起来。
+        plot = plot + geom_segment(
+            data=stems,
+            mapping=aes(x="x", y="y", xend="xend", yend="yend"),
+            colour="#8A8A8A",
+            linewidth=0.7,
+            inherit_aes=False,
+        )
+    return plot
 
 
 def _chow_plot(result: LayoutResult, title: str) -> ggplot:
@@ -485,7 +496,39 @@ def _membership_counts(members: dict[str, list[str]]) -> dict[str, int]:
     return out
 
 
-def _check_result(row: int, result: LayoutResult, members: dict[str, list[str]]) -> None:
+def _petal_overlap(result: LayoutResult, grid: int = 1200) -> tuple[list[float], float]:
+    """花瓣两两重叠面积 / 花瓣总面积：``(相邻各对, 总重叠)``（网格积分）。"""
+    shapes = result.layer("shapes")
+    labels = shapes.column("label").values.tolist()
+    petals = [index for index, label in enumerate(labels) if label != "core"]
+    cx = np.array([shapes.column("x").values[index] for index in petals])
+    cy = np.array([shapes.column("y").values[index] for index in petals])
+    a = np.array([shapes.column("a").values[index] for index in petals])
+    b = np.array([shapes.column("b").values[index] for index in petals])
+    theta = np.array([shapes.column("theta").values[index] for index in petals])
+    half = float(np.max(np.hypot(cx, cy) + np.maximum(a, b))) * 1.05
+    axis = np.linspace(-half, half, grid)
+    gx, gy = np.meshgrid(axis, axis)
+    flat_x, flat_y = gx.ravel(), gy.ravel()
+    inside = []
+    for index in range(len(petals)):
+        cos, sin = math.cos(theta[index]), math.sin(theta[index])
+        u = ((flat_x - cx[index]) * cos + (flat_y - cy[index]) * sin) / a[index]
+        v = (-(flat_x - cx[index]) * sin + (flat_y - cy[index]) * cos) / b[index]
+        inside.append(u * u + v * v <= 1.0)
+    step = 2.0 * half / (grid - 1)
+    total = float(np.sum(math.pi * a * b))
+    stacked = np.stack(inside)
+    overlap = float(np.sum(stacked.sum(axis=0) > 1)) * step * step / total
+    pairs: list[float] = []
+    for index in range(len(petals)):
+        other = (index + 1) % len(petals)
+        both = inside[index] & inside[other]
+        pairs.append(float(np.count_nonzero(both)) * step * step / total)
+    return pairs, overlap
+
+
+def _check_result(row: int, result: LayoutResult, members: dict[str, list[str]]) -> str | None:
     expected = _membership_counts(members)
     got = dict(
         zip(
@@ -517,12 +560,33 @@ def _check_result(row: int, result: LayoutResult, members: dict[str, list[str]])
         height = bars.column("ymax").values - bars.column("ymin").values
         if not np.array_equal(height, bars.column("count").values.astype(np.float64)):
             raise AssertionError(f"行 {row}: UpSet 柱高与交集频次不严格相等")
+    note = None
     if row == 129:
         total = sum(FLOWER_SIZES)
         if int(result.regions.column("count").values[0]) != FLOWER_CORE:
             raise AssertionError(f"行 {row}: core 计数不对")
         if abs(float(result.regions.column("count").values[1:].sum()) - total) > 1e-9:
             raise AssertionError(f"行 {row}: 花瓣计数和 != 样本总数")
+        if result.meta["ring_scale"] <= 1.0:
+            raise AssertionError(f"行 {row}: 8 片示例没有触发环放大（ring_scale=1）")
+        counts = result.regions.column("count").values
+        areas = result.regions.column("area").values
+        nonzero = counts > 0
+        ratio_error = float(np.max(np.abs(areas[nonzero] - counts[nonzero]) / counts[nonzero]))
+        if ratio_error > 1e-9:
+            raise AssertionError(f"行 {row}: 区域面积不再 ∝ 计数（相对误差 {ratio_error:.2e}）")
+        pairs, overlap = _petal_overlap(result)
+        if max(pairs) > 0.005 or overlap > 0.005:
+            raise AssertionError(
+                f"行 {row}: 相邻花瓣重叠 {max(pairs):.3%} / 总 {overlap:.3%} 超过 0.5%"
+            )
+        note = (
+            f"129 重叠实测：ring_scale={result.meta['ring_scale']:.4f}，"
+            f"相邻 8 对 "
+            + " ".join(f"{value:.4%}" for value in pairs)
+            + f"，总重叠 {overlap:.4%}（阈值 0.5%），面积∝计数误差 {ratio_error:.1e}"
+        )
+    return note
 
 
 def _ir_size(plot: ggplot) -> int:
@@ -549,8 +613,11 @@ def main(argv: list[str] | None = None) -> int:
         129: flower_layout(members[129]),
         147: chow_ruskey_layout(members[147]),
     }
+    notes = []
     for row in ROWS:
-        _check_result(row, results[row], members[row])
+        note = _check_result(row, results[row], members[row])
+        if note:
+            notes.append(note)
 
     out = Path(__file__).resolve().parent / "out"
     failures = 0
@@ -558,6 +625,10 @@ def main(argv: list[str] | None = None) -> int:
         figure = PLOTS[row]()
         size = _ir_size(figure)
         meta = results[row].meta
+        if args.check:
+            for note in notes:
+                print(note)
+            notes = []
         print(
             f"行 {row}: kind={results[row].kind} 区域={results[row].regions.nrows} "
             f"IR={size / 1024:.1f} KiB max_region_error={meta.get('max_region_error', 0.0):.3%}"
