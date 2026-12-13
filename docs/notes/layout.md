@@ -139,7 +139,8 @@ pixi run gate:imports                            # numpy-only
 ## 3. 其它组件
 
 （`B2-TREE` 见 §4；`B2-HEATMAP` 见 §5；`B2-VENN` 见 §6；`B2-PACK` 见 §7；
-`B2-PAIRS` 见 §8。）
+`B2-PAIRS` 见 §8；`B3-LABEL-AVOID` 见 §9 / §10；`B3-NETWORK` 见 §11；
+`B3-VORONOI` 见 §12；`B3-EDGE` 见 §13。）
 
 ## 4. `B2-TREE`：聚类树布局（SIL-1216，6 例）
 
@@ -1222,3 +1223,106 @@ pixi run gate:imports                      # 布局包仍是 numpy-only
 本组没有新增 R feature：`refs-ext-layout` 由 SIL-1236 建，Voronoi 是 T3，
 不依赖它。`viewer:parity` 只枚举 `docs/cases/*` 的三文件 case，本组 1 例不是
 case，双渲染器回归由仓库级 `viewer:parity:report:check:measure` 覆盖。
+
+## 13. `B3-EDGE`：层次边捆绑（SIL-1223，3 例）
+
+代码：`src/ggcore/layout/edge.py`；示例：`examples/sil1209/layout_edge.py`
+（行 37 / 38 / 39）。坐标契约复用 §1 的 `LayoutResult`，**不新增 IR 图元、
+不改 geom、不改渲染器**：每条边离散成一串 `(x, y)` 折线点，示例只用现有
+`geom_path` / `geom_segment` / `geom_point` / `geom_text`。
+
+### 13.1 输入与坐标
+
+| 参数 | 语义 |
+| --- | --- |
+| `source` | `Tree` 或 scipy 风格 `(n−1)×3` linkage；叶序、节点角度/半径全部来自 §4 的 `tree_nodes(..., "circular")` |
+| `edges` | `n×n` 邻接矩阵（`np.ndarray`，取上三角、0 表示无边），或 `[(u, v), (u, v, weight), (u, v, weight, label)]` / `BundleEdge` 序列 |
+| `strength` | 捆绑强度 0..1，默认 **0.85** |
+| `radius_pt` / `node_radius_pt` | 叶端外圈半径 / 叶端节点圆半径（pt），默认 120 / 3 |
+| `spline_tension` | Catmull-Rom 切线权重，默认 1.0（标准均匀 Catmull-Rom） |
+| `max_chord_error_pt` | 折线离散弦高上限，默认 0.15 pt |
+
+单位是 **pt**，原点在圆形树圆心；叶端在半径 `radius_pt` 的外圈上。布局表是
+**长表折线**（`x` / `y` / `group` / `edge` / `t` / `source` / `target` /
+`weight`），`group == edge`，直接喂 `geom_path(aes(x=, y=, group=))`；`t` 是
+每边 0..1 的采样参数（不是弧长比例；行 39 的标签锚点另按弧长取）。
+
+三条附加图层：
+
+- `layers["nodes"]`：圆形树节点表（`tree_nodes` 的 `x` / `y` 换算成 pt；
+  `angle` 仍是度、`radius` 仍是 0..1）；
+- `layers["edges"]`：每边一行的摘要（`source` / `target` / `weight` / `label` /
+  `n_points` / `length` / `straight_length` / `bundling_ratio`）；
+- `layers["controls"]`：每边的控制点（`edge` / `index` / `x` / `y` / `angle` /
+  `role`）；`textpath` 接线后可直接吃这串点。
+
+### 13.2 算法（Holten 2006）
+
+1. **树路径**：叶 `u` → LCA → 叶 `v`。节点序列只来自 `Tree` 的父子数组，
+   不重算叶序；`u` / `v` 的叶角、内部节点的角度与半径都来自 TREE 的圆形投影。
+2. **控制点角度平滑**：路径上每个内部节点的角度取自身与左右邻居在单位圆上的
+   加权平均 `(1, 2, 1) / 4`，重复 `angle_smoothing` 轮（默认 2），两个叶端点
+   固定。单位圆平均是为了跨 0°/360° 接缝不出现 `180°` 抖动。
+3. **捆绑强度**：控制点 `P_i` 与端点直弦上的同位点 `L_i` 混合，
+   `B_i = strength·P_i + (1 − strength)·L_i`。`strength = 0` 退化成直线弦，
+   `strength = 1` 完全沿层级路径走。
+4. **控制点半径**：内部节点取 `min(r_node + node_radius + 2 pt,
+   radius_pt − node_radius − 2 pt)`——贴着树枝走，但不压在分叉点上，也不跑出
+   叶端圆。
+5. **离散**：`B_i` 之间用均匀 Catmull-Rom 转三次 Bézier，再交给
+   `tessellate(max_chord_error=0.15 pt)` 采样成折线。Catmull-Rom **过控制点**，
+   所以控制点误差按定义是 0；D3 `curveBundle` 用的是不过控制点的三次 B 样条，
+   本仓选 Catmull-Rom 是为了让「控制点误差 ≤ 0.15 pt」能逐点断言。
+
+### 13.3 默认值：捆绑强度没有唯一解
+
+| 参数 | 默认值 | 依据 |
+| --- | ---: | --- |
+| `strength` | **0.85** | D3 `d3.curveBundle` 的 `beta` 默认就是 0.85；Holten 2006 的图示用 0.8–0.9。0 是每对叶的直弦（完全没有捆绑），1 是每条边完全沿层级路径（同路径的边会叠在一起、不同路径的边仍要能分辨）；0.85 是“看起来成束”与“可读”之间的折中，因此固定为默认值，不做自适应 |
+| `angle_smoothing` | 2 | 1 轮只能削掉一个节点上的折角；2 轮足以让 4–12 个节点的路径不出现锯齿，再往上会把短路径的角度拉向叶角、削弱成束 |
+| `radius_pt` | 120 | 4 in 宽（约 288 pt）的版面留得下外圈标签与 34 pt 边距 |
+| `node_radius_pt` | 3 | 与 `geom_point(size=0.9)` 的墨迹相当；边端点收在圆周上 |
+| `spline_tension` | 1.0 | 标准均匀 Catmull-Rom；0 会退化成折线，>1 会过冲 |
+| `max_chord_error_pt` | 0.15 | 与 §1 / TREE 的曲线离散同一口径 |
+
+### 13.4 验收与实测（3 例，`pixi run examples:sil1209:edge:check`）
+
+| 维度 | 门槛 | 实测 |
+| --- | --- | --- |
+| 端点误差 | ≤ 0.15 pt | `9.326e-15 pt`（66 条边、132 个端点，独立从节点表复算） |
+| 控制点误差 | ≤ 0.15 pt | `0.000e+00 pt`（Catmull-Rom 过控制点） |
+| 离散弦高 | ≤ 0.15 pt | `0.122 pt`（65 点/段复采样的精确曲线到折线距离） |
+| 边不进入叶端节点圆 | 穿透 ≤ 1e-6 pt | `-5.8e-15 pt`（即 0） |
+| 边在叶端圆内 | ≤ 117 pt（`radius_pt − node_radius_pt`） | 折线最大 `117.000 pt`（叶端附着点正好在圆周上）；内部控制点最大 `116.35 pt` |
+| 单图 IR | ≤ 512 KiB | 53,298 / 53,303 / 54,463 B（行 37/38/39） |
+
+“节点圆”只指**叶端节点标记**（示例里 `geom_point` 画的圆）；内部节点是树枝的
+分叉点，不是节点符号，也不在上面这条断言里。示例的 `--check` 从布局表与节点表
+独立复算端点误差和穿透量，不只看 `meta`。
+
+**档位**：计划 §6.2 的 T2 是 `r-ggraph` / `geom_edge_bundle` 的 PNG 2% / 1%，
+需要 `refs-ext-layout`（`pixi.toml` 里尚未解出）。按计划 §2.1 的兜底走 **T3**：
+几何 + 数值不变量 + 3 张示例图人工签收；`refs-ext-layout` 落地后再补 T2 参考图，
+不改布局代码。
+
+### 13.5 已知限制
+
+- **行 39 的沿曲线标签仍是 TODO**：B3-LABEL-AVOID 的
+  `layout/textpath.py`（SIL-1228）已在 main，但本组件还没接线。当前
+  `edge_label_anchors(result, t=)` 只给弧长比例处的锚点 + 切线角，示例用
+  `geom_text(angle=)` 旋转**整段**标签，属于有意降级；后续把锚点交给
+  `textpath_layout()` 换成逐 glyph 采样即可，`layers["controls"]` 已经提供路径点。
+- **强度参数没有唯一解**：本仓固定 0.85，不提供“自动最优”；不同强度会得到
+  不同形状，验收只守端点 / 控制点 / 弦高 / 节点圆四条数值不变量与视觉签收。
+- **圆形投影**：本组件只接 `tree.py` 的 `circular` 投影（角度平滑需要角度）；
+  矩形 / 斜向投影的边捆绑不在本轮范围。
+
+### 13.6 复现
+
+```bash
+pixi run test -- tests/test_layout_edge.py     # 37 条：契约 / 误差 / 节点圆 / 强度 / 确定性
+pixi run examples:sil1209:edge:check           # 3 例几何 + IR 预算（打印实测数字）
+pixi run examples:sil1209:edge                 # 写 examples/sil1209/out/037..039-*.svg|png
+pixi run gate:imports                          # 布局包仍是 numpy-only
+```
+```

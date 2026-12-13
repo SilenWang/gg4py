@@ -287,6 +287,12 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 "examples:sil1209:pairs" = "PYTHONPATH=src python examples/sil1209/layout_pairs.py"
 # 复跑几何断言（格子边界 ≤ 0.1 pt、行列范围共享、标注放得下）并打印实测数字。
 "examples:sil1209:pairs:check" = "PYTHONPATH=src python examples/sil1209/layout_pairs.py --check"
+# --- SIL-1223 · B3-EDGE：3 例层次边捆绑（行 37 / 38 / 39）-------------------
+# 布局在 `ggcore.layout.edge`（树路径 + 角度平滑 + strength 混合 + 折线离散），
+# 示例只把长表折线交给现有 `geom_path`；`--check` 断言端点 / 控制点 / 弦高
+# ≤ 0.15 pt、不进入叶端节点圆、单图 IR ≤ 512 KiB。
+"examples:sil1209:edge" = "PYTHONPATH=src python examples/sil1209/layout_edge.py"
+"examples:sil1209:edge:check" = "PYTHONPATH=src python examples/sil1209/layout_edge.py --check"
 
 # --- SIL-1225 · B3-NETWORK：7 例网络图（行 46–52，FR / KK / circle / layered）-------
 # 布局在 `ggcore/layout/network.py`；示例只把 `LayoutResult` 的节点表 / 边表接到
@@ -637,6 +643,8 @@ check = { depends-on = [
   # SIL-1231：2 例河流图的对称性 / 相接 / 覆盖数据范围 / 基线采样偏差 ≤ 0.15 pt，
   # 加单图 IR ≤ 512 KiB 与构建确定性。
   "examples:sil1231:check",
+  # SIL-1223：3 张层次边捆绑示例的端点 / 控制点 / 弦高 / 节点圆穿透与 IR 预算。
+  "examples:sil1209:edge:check",
   "gate:imports",
   "gate:contourpy-lazy",
   "gate:ir-json",

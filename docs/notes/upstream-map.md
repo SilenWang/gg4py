@@ -174,6 +174,7 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 | `ggcore.layout.label` | —（扩展包 `ggrepel` 0.9.x 的避让语义，非 ggplot2 核心） | `label_sizes()` / `repel_labels()` / `LabelError` | 已实现 | SIL-1228：确定性贪心 + Jacobi 成对排斥（≤200 轮），1 pt 余量下 bbox 两两不重叠；5 例见 `examples/sil1209/layout_label.py`（行 2/3/7/17/110），口径 `docs/notes/layout.md` §9。缺口：只避标签不避数据点、无全局力模型 / `max.overlaps`，当前 T3 |
 | `ggcore.layout.textpath` | —（扩展包 `geomtextpath` 0.1.x 的沿路径文字语义，非 ggplot2 核心） | `textpath_layout()` / `TextPathError` | 已实现 | SIL-1228：0.25 pt 弧长加密 + 逐 glyph 锚点 / 切线角 + `upright` 翻正；2 例（行 1/9），glyph 锚点偏差 ≤2.8e−14 pt、单图 IR < 100 KiB，口径 `docs/notes/layout.md` §10。缺口：逐字 advance 无 shaping / kerning、无富文本，当前 T3 |
 | `ggcore.layout.network` | —（扩展包 `igraph` / `ggraph` 的网络布局语义） | `network_layout()` / `network_graph()` / `fruchterman_reingold()` / `kamada_kawai()` / `circle_positions()` / `layered_positions()` / `NetworkGraph` | 已实现 | SIL-1225：FR / KK / circle / layered 四种确定性布局，输出 `LayoutResult`（节点表 + `edges` / `labels` / `self_loops`）；7 例见 `examples/sil1209/layout_network.py`（行 46–52），口径 `docs/notes/layout.md` §11，`tests/test_layout_network.py` 54 条 + `pixi run bench:layout-network`。缺口：T2（r-igraph / r-ggraph）参考图未接入，当前 T3 |
+| `ggcore.layout.edge` | —（扩展包 `ggraph` / D3 `curveBundle` 的层次边捆绑语义） | `edge_bundle_layout()` / `edge_label_anchors()` / `BundleEdge` | 部分实现 | SIL-1223：树路径 + 控制点角度平滑 + strength 混合 + Catmull-Rom 离散；端点 / 控制点 / 弦高 ≤0.15 pt、不进入叶端节点圆，口径见 `docs/notes/layout.md` §13。缺口：行 39 的逐 glyph 沿曲线标签尚未接入 B3-LABEL-AVOID 的 `textpath`（当前是整段旋转的降级） |
 
 ## 文本度量与排版
 
