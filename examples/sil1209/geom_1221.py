@@ -36,7 +36,7 @@ from pathlib import Path
 import numpy as np
 
 from ggcore.build import build_plot
-from ggcore.geom.bump import bump_curve
+from ggcore.geom.bump import BUMP_SMOOTH, bump_curve
 from ggcore.geom.likert import likert_axis_labels
 from ggcore.geom.pie import pie_angles
 from ggcore.ir import encode
@@ -483,18 +483,28 @@ def _scene(row: int) -> object:
     return build_scene({"plot": PLOTS[row](), "size": list(SIZE)})
 
 
+def _logistic_reference(grid: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """解析 ggbump logistic：逐段把 x 映射回 `s ∈ [-smooth, smooth]`。"""
+    values = np.empty_like(grid)
+    for index in range(x.size - 1):
+        mask = (grid >= x[index]) & (grid <= x[index + 1])
+        ratio = (grid[mask] - x[index]) / (x[index + 1] - x[index])
+        s = ratio * 2.0 * BUMP_SMOOTH - BUMP_SMOOTH
+        values[mask] = np.exp(s) / (np.exp(s) + 1.0) * (y[index + 1] - y[index]) + y[index]
+    return values
+
+
 def _bump_deviation_pt() -> float:
-    """bump 的 32 段采样 vs 细采样参考线，按 4×3 in 的 36 pt/单位折算。"""
+    """bump 的 100 点/段折线 vs 2000 点/段解析 logistic，按 36 pt/单位折算。"""
     largest = 0.0
     for column in range(len(BUMP_TEAMS)):
         y = np.array([row[column] for row in BUMP_RANKS], dtype=np.float64)
         x = np.asarray(YEARS, dtype=np.float64)
         grid = np.linspace(x[0], x[-1], 2000)
-        fine = bump_curve(x, y, samples=2048)
-        coarse = bump_curve(x, y)
-        sampled = np.interp(grid, coarse[0], coarse[1])
-        reference = np.interp(grid, fine[0], fine[1])
-        error = np.max(np.abs(sampled - reference))
+        sampled_x, sampled_y = bump_curve(x, y)
+        error = np.max(
+            np.abs(np.interp(grid, sampled_x, sampled_y) - _logistic_reference(grid, x, y))
+        )
         largest = max(largest, float(error) * 36.0)
     return largest
 
@@ -505,7 +515,7 @@ def _geometry_failures() -> list[str]:
     problems: list[str] = []
     deviation = _bump_deviation_pt()
     if deviation > 0.15:
-        problems.append(f"bump 采样误差 {deviation:.4f} pt > 0.15 pt")
+        problems.append(f"bump 对 logistic 参考偏差 {deviation:.6f} pt > 0.15 pt")
 
     # 行 95：每个 item 的条宽之和 = 该 item 的计数之和；中性类别中点在 0。
     build = build_plot(plot_95())
@@ -513,8 +523,10 @@ def _geometry_failures() -> list[str]:
     xmin = np.asarray(table.column("xmin").values)
     xmax = np.asarray(table.column("xmax").values)
     ys = np.asarray(table.column("y").values)
-    for position in np.unique(ys):
-        expected = float(sum(LIKERT_COUNTS[0]))
+    # `scale_y_discrete(limits = reversed(ITEMS))`：y 最大的位置是第一个 item。
+    positions = sorted(np.unique(ys), reverse=True)
+    for position, counts in zip(positions, LIKERT_COUNTS, strict=True):
+        expected = float(sum(counts))
         width = float(np.sum((xmax - xmin)[ys == position]))
         if abs(width - expected) > 1e-9:
             problems.append(f"行 95 y={position}: 条宽 {width} != 计数和 {expected}")
@@ -564,7 +576,7 @@ def check() -> int:
         digest = hashlib.sha256(payload).hexdigest()[:12]
         print(f"row {row:>3}  IR {len(payload):>7} B  sha256 {digest}")
     problems.extend(_geometry_failures())
-    print(f"bump 采样误差: {_bump_deviation_pt():.4f} pt（门槛 0.15 pt）")
+    print(f"bump 对 logistic 参考最大偏差: {_bump_deviation_pt():.6f} pt（门槛 0.15 pt）")
     if problems:
         for problem in problems:
             print(f"FAIL {problem}", file=sys.stderr)

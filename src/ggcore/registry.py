@@ -1042,7 +1042,7 @@ GEOM_SPECS: Mapping[str, GeomSpec] = MappingProxyType(
         # 没有默认美学：图片不描边 / 不填充。
         "image": GeomSpec(("xmin", "xmax", "ymin", "ymax"), {}),
         # SIL-1221（B2-GEOM）：5 个独立 geom（扩展包 / SRplot 的等价实现）。
-        # 按名字字母序插在末尾，既有 54 个名字的顺序不动。
+        # 按名字字母序插在末尾，既有 52 个名字的顺序不动。
         # `geom_arc` 的 `start` / `end` 是弧度制的美学，给缺省列（可映射覆盖）。
         "arc": GeomSpec(
             ("x", "y", "r"),

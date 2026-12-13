@@ -1,20 +1,22 @@
-"""SIL-1221：`geom_bump()` 的 xspline 等价实现与确定性夹具。
+"""SIL-1221：`geom_bump()` 的 ggbump 逐段 logistic 夹具与确定性。
 
-`ggbump::geom_bump()` 在 R 侧用 `grid::xsplineGrob(shape = 1)` 平滑；本仓库用
-cardinal 三次 Hermite（同一族曲线）实现。这里固定三条验收口径：
+参考实现是 `ggbump::geom_bump()` → `StatBump` → `rank_sigmoid()` →
+`sigmoid(smooth = 8, n = 100)`：每对相邻控制点之间是一条 logistic S 曲线，
+段端在 `s = ±8`，所以曲线**渐近**经过控制点（端点差 = 段差 × 0.000335），
+段与段之间保留重复端点。这里固定四条验收口径：
 
-1. **穿过控制点**：插值曲线在每个控制点处 `y == y_i`（xspline 的定义性质）；
-2. **采样误差 ≤ 0.15 pt**：`samples = 32` 的折线与细采样参考线在同一 x 网格上
-   的最大 y 偏差，按 4×3 in 面板的 36 pt/单位折算后不超过 0.15 pt；
-3. **跨进程确定性**：同一份数据在两个不同 `PYTHONHASHSEED` 的子进程里构建，
-   `.ggir.cbor` 的 sha256 相同。
+1. **与 ggbump 公式逐点一致**：本实现的顶点与独立写出的 `sigmoid()` 参考数组
+   完全相等（`atol = 1e-12`）；
+2. **对 logistic 参考曲线最大 |Δy| ≤ 0.15 pt**：把 100 点/段的折线插值到
+   2000 点/段的解析 logistic 参考线上，按 4×3 in 面板的 36 pt/单位折算；
+3. **控制点误差 ≤ 0.15 pt**：控制点处最近的顶点与 `y_i` 的差；
+4. **跨进程确定性**：两个不同 `PYTHONHASHSEED` 的子进程构建 IR，sha256 相同。
 
-另外覆盖参数校验（重复 x / 少于两点 / 负 smooth）与行序无关性。
+另外覆盖不越界、行序无关与参数校验。
 """
 
 from __future__ import annotations
 
-import hashlib
 import os
 import subprocess
 import sys
@@ -46,8 +48,37 @@ Y_LIMITS = (0.5, 6.5)
 Y_PT_PER_UNIT = 216.0 / (Y_LIMITS[1] - Y_LIMITS[0])
 
 X = np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
-#: 交替上下、曲率很大的一组名次（逐点排列里采样误差最大的一类）。
+#: 交替上下、段差很大的一组名次（审计用的最坏排列）。
 Y = np.array([4.0, 1.0, 5.0, 2.0, 6.0, 3.0])
+
+
+def _ggbump_reference(
+    x: np.ndarray,
+    y: np.ndarray,
+    *,
+    smooth: float = BUMP_SMOOTH,
+    n: int = SAMPLES_PER_SEGMENT,
+) -> tuple[np.ndarray, np.ndarray]:
+    """独立复刻 ggbump `rank_sigmoid()` 的拼接（不做端点去重）。"""
+    xs: list[np.ndarray] = []
+    ys: list[np.ndarray] = []
+    for index in range(x.size - 1):
+        s = np.linspace(-smooth, smooth, n)
+        weight = np.exp(s) / (np.exp(s) + 1.0)
+        xs.append((s + smooth) / (smooth * 2.0) * (x[index + 1] - x[index]) + x[index])
+        ys.append(weight * (y[index + 1] - y[index]) + y[index])
+    return np.concatenate(xs), np.concatenate(ys)
+
+
+def _analytic_reference(grid: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """解析 logistic 参考：逐段把 x 映射回 `s ∈ [-smooth, smooth]`。"""
+    values = np.empty_like(grid)
+    for index in range(x.size - 1):
+        mask = (grid >= x[index]) & (grid <= x[index + 1])
+        ratio = (grid[mask] - x[index]) / (x[index + 1] - x[index])
+        s = ratio * 2.0 * BUMP_SMOOTH - BUMP_SMOOTH
+        values[mask] = np.exp(s) / (np.exp(s) + 1.0) * (y[index + 1] - y[index]) + y[index]
+    return values
 
 
 def _plot(y: np.ndarray = Y, *, colour: str | None = None) -> object:
@@ -70,35 +101,47 @@ def _nodes(scene: ir.Scene, kind: ir.NodeKind) -> list[ir.Node]:
 
 
 def test_bump_constants_are_pinned() -> None:
-    """平滑与采样步长写死（计划 §5.7 要求记档，不允许随环境自适应）。"""
-    assert BUMP_SMOOTH == 1.0
-    assert SAMPLES_PER_SEGMENT == 32
+    """ggbump 的 smooth=8 / n=100 写死（计划 §5.7 要求记档）。"""
+    assert BUMP_SMOOTH == 8.0
+    assert SAMPLES_PER_SEGMENT == 100
 
 
-def test_bump_curve_passes_through_every_control_point() -> None:
+def test_bump_matches_ggbump_sigmoid_point_for_point() -> None:
     xs, ys = bump_curve(X, Y)
-    assert xs.size == (X.size - 1) * SAMPLES_PER_SEGMENT + 1
-    # 每个控制点的 x 都在顶点里，且对应 y 与输入完全相等（只差浮点舍入）。
-    for cx, cy in zip(X, Y, strict=True):
-        index = int(np.flatnonzero(np.isclose(xs, cx, rtol=0.0, atol=1e-12))[0])
-        assert ys[index] == pytest.approx(cy, abs=1e-12)
+    reference_x, reference_y = _ggbump_reference(X, Y)
+    assert xs.size == (X.size - 1) * SAMPLES_PER_SEGMENT
+    np.testing.assert_allclose(xs, reference_x, rtol=0.0, atol=1e-12)
+    np.testing.assert_allclose(ys, reference_y, rtol=0.0, atol=1e-12)
 
 
-def test_bump_curve_x_is_strictly_increasing() -> None:
-    xs, _ = bump_curve(X, Y)
-    assert np.all(np.diff(xs) > 0.0)
-
-
-def test_bump_sampling_error_is_within_015_pt() -> None:
-    """16/32/64 段采样 vs 细采样参考线；默认步长必须落在 0.15 pt 内。"""
-    grid = np.linspace(X[0], X[-1], 4000)
-    reference_x, reference_y = bump_curve(X, Y, samples=2048)
-    reference = np.interp(grid, reference_x, reference_y)
-    sampled_x, sampled_y = bump_curve(X, Y, samples=SAMPLES_PER_SEGMENT)
+def test_bump_logistic_deviation_is_within_015_pt() -> None:
+    """100 点/段的折线插值到 2000 点/段的解析 logistic，最大 |Δy| ≤ 0.15 pt。"""
+    grid = np.linspace(X[0], X[-1], 2000)
+    reference = _analytic_reference(grid, X, Y)
+    sampled_x, sampled_y = bump_curve(X, Y)
     error_pt = float(np.max(np.abs(np.interp(grid, sampled_x, sampled_y) - reference))) * (
         Y_PT_PER_UNIT
     )
-    assert error_pt <= 0.15, f"bump 采样误差 {error_pt:.4f} pt > 0.15 pt"
+    assert error_pt <= 0.15, f"bump 对 logistic 参考的偏差 {error_pt:.6f} pt > 0.15 pt"
+
+
+def test_bump_meets_every_control_point_within_015_pt() -> None:
+    """logistic 端点是渐近的：控制点处最近顶点与 y_i 的差 ≤ 0.15 pt。"""
+    xs, ys = bump_curve(X, Y)
+    offsets = []
+    for cx, cy in zip(X, Y, strict=True):
+        near = ys[np.isclose(xs, cx, rtol=0.0, atol=1e-12)]
+        assert near.size >= 1
+        offsets.append(float(np.min(np.abs(near - cy))))
+    assert max(offsets) * Y_PT_PER_UNIT <= 0.15
+    # ggbump 的端点差上限：段差 × 1/(1+e^8)（名次差最大 5）。
+    assert max(offsets) <= 5.0 / (1.0 + np.exp(BUMP_SMOOTH))
+
+
+def test_bump_does_not_overshoot_the_rank_range() -> None:
+    _, ys = bump_curve(X, Y)
+    assert float(ys.min()) >= Y.min() - 0.002
+    assert float(ys.max()) <= Y.max() + 0.002
 
 
 def test_bump_curve_is_order_independent() -> None:
@@ -109,36 +152,38 @@ def test_bump_curve_is_order_independent() -> None:
     np.testing.assert_array_equal(ys, reference_y)
 
 
-def test_bump_curve_rejects_duplicate_x_and_short_input() -> None:
+def test_bump_keeps_duplicate_endpoints_between_segments() -> None:
+    xs, _ = bump_curve(X, Y)
+    # 段与段在内部 4 个控制点处各拼接一次，x 非降序且恰有 4 个重复点。
+    assert np.all(np.diff(xs) >= 0.0)
+    assert int(np.count_nonzero(np.diff(xs) == 0.0)) == X.size - 2
+
+
+def test_bump_curve_rejects_duplicate_x_and_bad_parameters() -> None:
     with pytest.raises(GeomError, match="互不相同"):
         bump_curve([1.0, 1.0, 2.0], [1.0, 2.0, 3.0])
     with pytest.raises(GeomError, match="至少需要 2 个控制点"):
         bump_curve([1.0], [1.0])
     with pytest.raises(GeomError, match="smooth"):
-        bump_curve([1.0, 2.0], [1.0, 2.0], smooth=-1.0)
+        bump_curve([1.0, 2.0], [1.0, 2.0], smooth=0.0)
     with pytest.raises(GeomError, match="samples"):
-        bump_curve([1.0, 2.0], [1.0, 2.0], samples=0)
+        bump_curve([1.0, 2.0], [1.0, 2.0], samples=1)
 
 
-def test_bump_renderer_emits_one_smoothed_polyline_per_group() -> None:
+def test_bump_renderer_emits_one_logistic_polyline_per_group() -> None:
     scene = scene_from_plot(_plot(), **SIZE)
     polylines = _nodes(scene, ir.NodeKind.POLYLINE)
     assert len(polylines) == 1
     points = np.asarray(polylines[0].bufs["points"])
-    assert points.shape[0] == (X.size - 1) * SAMPLES_PER_SEGMENT + 1
-    # 页面坐标是 y 向下的：一条 x 单调的 bump 曲线在屏幕上不会回头。
-    assert np.all(np.diff(points[:, 0]) > 0.0)
+    assert points.shape[0] == (X.size - 1) * SAMPLES_PER_SEGMENT
+    # 页面坐标是 y 向下的：x 非降序，曲线不会回头。
+    assert np.all(np.diff(points[:, 0]) >= 0.0)
 
 
 def test_bump_legend_key_uses_path_glyph() -> None:
     from ggcore.legend_draw import default_key_glyph
 
     assert default_key_glyph("bump") == "path"
-
-
-def _sha_of_bump_scene() -> str:
-    scene = scene_from_plot(_plot(colour="a"), **SIZE)
-    return hashlib.sha256(ir.encode(scene)).hexdigest()
 
 
 def test_bump_ir_is_identical_across_processes() -> None:
