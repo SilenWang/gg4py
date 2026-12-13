@@ -425,7 +425,7 @@ def plot_92() -> ggplot:
     fill_of, fills = _hierarchy_fills(result, leaves_only=False)
     leaves = [index for index in range(result.n) if result.depth[index] >= 2]
     labels = _label_frame(result, leaves, min_radius=0.02)
-    return _pack_plot(result, fill_of, fills, labels=labels, label_colour="white", label_size=1.8)
+    return _pack_plot(result, fill_of, fills, labels=labels, label_colour="white", label_size=1.3)
 
 
 def plot_93() -> ggplot:
@@ -442,7 +442,7 @@ def plot_93() -> ggplot:
         "label": leaf_labels["label"] + group_labels["label"],
     }
     return _pack_plot(
-        result, fill_of, fills, keep=leaves, labels=merged, label_colour="white", label_size=1.8
+        result, fill_of, fills, keep=leaves, labels=merged, label_colour="white", label_size=1.3
     )
 
 

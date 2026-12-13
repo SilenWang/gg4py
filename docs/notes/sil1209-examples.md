@@ -238,10 +238,46 @@ pixi run -e refs refs:tree                       # 重生成 3 组 hclust 夹具
 pixi run test -- tests/test_layout_tree.py       # 叶序 / 几何 / 确定性
 ```
 
+## B2-HEATMAP · 聚类热图（1 例，SIL-1220）
+
+代码 `examples/sil1209/layout_heatmap.py`（行 124 `Cluster, heatmap`，SRplot /
+pheatmap）。示例数据是固定的 4 个基因块 × 2 个样本组（`default_rng(1220)`，
+36 × 10 矩阵），complete linkage 在示例里用 numpy 现算成 `(n−1)×3` linkage
+（pheatmap 默认 `clustering_method = "complete"`）——**布局层只接收现成的树**。
+
+图的结构照 pheatmap：行树（左）+ 行注释轨道（`Gene class` 离散、`Mean` 连续）
++ 热图本体（4 个行切分块、2 个列切分块，缝隙 4 pt）+ 列注释轨道（`Group`）+
+列树（上）+ 行列标签 + 右侧色阶与注释图例。配色是 pheatmap 默认的
+`rev(brewer.pal(7, "RdYlBu"))` 线性插值（低蓝高红），NA 用 `#DDDDDD`；
+轨道配色是固定表（pheatmap 用 `hue_pal()` + `set.seed(3453)` 随机取色，
+色值不参与验收）。
+
+几何与切分口径写在 `docs/notes/layout.md` §5；数值断言在
+`tests/test_layout_heatmap.py`：`cutree(k/h)` 与 `find_gaps` 由 R 4.5.3 夹具
+逐位守（5 个 case），tile 矩形 ≤0.1 pt，注释轨道边界与对应 tile 列/行宽
+**实测 0 pt**（门槛 0.1 pt），树端与 tile 中心实测 0 pt。
+
+**档位**：计划 §5.6 的 T2 参考是 `r-pheatmap`，需要 `refs-ext` 环境；本仓
+`pixi.toml` 只有 `refs`，没有 `refs-ext`、也没有 `r-pheatmap`，按计划 §2.1
+的兜底条款走 **T3**：**权威夹具 + 几何断言 = 已交付**（R 4.5.3 夹具 +
+`tests/test_layout_heatmap.py`）；**双渲染器 + 源站截图 = 待 B2 收口**（行 124
+还没有 `docs/cases` 条目，parity 复跑与截图签收要等 `refs-ext-layout`）。
+不改 2% / 1% 的阈值；`refs-ext` 落地后补 PNG 对拍并补齐这两条腿。
+
+画廊入口会把这张热图拼进 `sil1209.{svg,png}`（总览 23 张）：
+
+```bash
+pixi run examples:sil1209                          # 重画总览（含热图）
+pixi run examples:sil1209:heatmap                  # 只写 out/124-sil1209-heatmap-cluster.{svg,png}
+pixi run examples:sil1209:heatmap:check            # IR ≤ 512 KiB + 轨道↔tile ≤ 0.1 pt
+pixi run -e refs refs:heatmap                     # 重生成 cutree 夹具（需 R 4.5.3）
+pixi run test -- tests/test_layout_heatmap.py      # cutree / 几何 / 轨道对齐
+```
+
 ## B2-PACK · 圆装箱布局（8 例，SIL-1218）
 
 代码 `examples/sil1209/layout_pack.py`；布局在 `src/ggcore/layout/pack.py`，
-坐标契约与算法写在 `docs/notes/layout.md` 的 PACK 一节。逐例一个 `plot_<行号>()`，
+坐标契约与算法写在 `docs/notes/layout.md` §7。逐例一个 `plot_<行号>()`，
 行号即 SIL-1196 158 行清单的 `seq`。
 
 | 行 | 原例（R Graph Gallery / SRplot） | 函数 | 档 | 产物 | 说明 |
@@ -264,7 +300,10 @@ pixi run test -- tests/test_layout_tree.py       # 叶序 / 几何 / 确定性
 - 几何不变量是**数值断言**，不是肉眼签收：包含于根圆、非祖先不重叠（交叠面积
   ≤ 1e-6）、叶子半径比 ∝ √value（相对误差 ≤ 1e-6）；`--check` 逐例断言，
   `tests/test_layout_pack.py` 另有 25 条单测（含**真起两个子进程**比跨进程 sha256）；
-- 8 例 IR 都过双渲染器门槛（`pixi run gate:pyodide` 覆盖全量 case）；
+- 这 8 例**不是** `docs/cases/` 下的 case，`pixi run gate:pyodide` 只枚举
+  `docs/cases/*/plot.py`（549 条），**不覆盖**它们；本组没有双渲染器对拍，
+  证据是 `--check` 的几何断言 + IR 编码预算 + 人工视觉签收（`out/*.svg|png`）。
+  要补双渲染器证据，得先把 8 例建成 case（需要参考图，属于 `refs-ext` 的前置）；
 - 参考图仍是「同一份坐标用核心 geom 画出来」的视觉基线。
 
 `refs-ext` 落地后应补 8 条的 T2 参考（PNG 2% / 1%），位置差异仍按 T3 签收。
@@ -278,5 +317,5 @@ pixi run examples:sil1209:pack:check      # IR ≤ 512 KiB + 包含 / 不重叠 
 pixi run bench:layout-pack                # 1k ≤ 1.2 s、5k 只要求不崩
 ```
 
-性能实测（本机）：1k 圆 0.56 s、5k 圆 ≈ 10 s；口径与门槛写在
-`docs/notes/layout.md` §5.4。**性能门槛不挂进 `check`**：数字随 runner 抖动。
+性能实测（本机）：1k 圆 0.72 s（空载 0.56 s）、5k 圆 ≈ 10.7 s；口径与门槛写在
+`docs/notes/layout.md` §7.4。**性能门槛不挂进 `check`**：数字随 runner 抖动。

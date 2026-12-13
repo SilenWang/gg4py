@@ -106,14 +106,6 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 | --- | --- | --- | --- | --- |
 | `ggcore.coord` | `R/coord-cartesian-.R:78`、`R/coord-fixed.R`、`R/coord-flip.R`、`R/coord-transform.R`、`R/coord-polar.R`、`R/coord-radial.R`、`R/coord-sf.R`、`R/coord-map.R` | `coord_cartesian()` / `coord_fixed()` / `coord_equal()` / `coord_flip()` / `coord_trans()` / `coord_polar()` / `coord_radial()` / `coord_sf()` / `coord_map()` / `coord_quickmap()` | 部分实现 | 缺口：`coord_map()` / `coord_sf()` 的 mapproj 只移植了 `mercator` / `azequalarea`，其它投影显式报 `CoordError`；极坐标下的 `coord_munch` 只覆盖 rect / polygon 图层。其余范围 / expand / clip / 越界计数见 `docs/notes/coord.md` §8 |
 
-## layout
-
-| Python 模块 | 上游文件:行 | 上游符号 | 状态 | 依据 / 缺口 |
-| --- | --- | --- | --- | --- |
-| `ggcore.layout` | — | 布局包门面：`LayoutResult` / `assemble_table()` / `tessellate()`，并导出各组件的公开名 | 部分实现 | SIL-1215 骨架 + SIL-1216 TREE + SIL-1218 PACK 已落地；venn / treemap / pairs / heatmap 由 SIL-1215 / 1217 / 1219 / 1220 补。契约见 `docs/notes/layout.md` §1 |
-| `ggcore.layout.pack` | packcircles 的 front-chain（Wang et al. 2006）、`d3.pack` 的层级半径口径 | `pack_circles()` / `pack_hierarchy()` / `relax_overlaps()` / `PackNode` / `PackResult` | 已实现 | SIL-1218：几何 / 跨进程确定性 / 性能在 `tests/test_layout_pack.py`（25 条）与 `pixi run bench:layout-pack`；8 例见 `examples/sil1209/layout_pack.py`，口径 `docs/notes/layout.md` §5 |
-| `ggcore.layout.tree` | R `hclust`（`stats` 包，`hclust.f`）的叶序与合并高度 | `Tree` / `tree_from_hclust()` / `tree_from_linkage()` / `tree_layout()` / `tree_projections()` / `rectangular()` / `circular()` / `diagonal()` | 已实现 | SIL-1216：叶序与 `hclust$order` 3 组夹具 34/34 逐位一致，矩形 / 圆形 / 斜向三投影；`tests/test_layout_tree.py`。T3 兜底（`refs-ext-layout` 未解出），口径 `docs/notes/layout.md` §4 |
-
 ## facet
 
 | Python 模块 | 上游文件:行 | 上游符号 | 状态 | 依据 / 缺口 |
@@ -144,6 +136,20 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 | `ggcore.fills` | grid `linearGradient()` / `radialGradient()` / `pattern()` | `linear_gradient()` / `radial_gradient()` / `tile_pattern()` / `pattern_rect()` / `pattern_circle()` | 已实现 | SIL-751：linear / radial / pattern 三条 case 的 `expected.svg` 已纳管（`refs:gradient-cases`） |
 | `ggcore.map_data` | `maps::map()` | `map_frame()`（lon / lat / group） | 部分实现 | 缺口：只内置 `("usa", ".")` 与 `("state", "utah")` 两份数据；其余区域显式 `NotImplementedError` 并指向 `annotate("polygon", …)` |
 | `ggcore.map_data_usa` | `maps::map("usa", fill = TRUE)` | `USA` 的 lon / lat | 已实现 | M3-2 的 `annotation_borders()` 数据源；与 `ggcore.map_data` 共用同一份帧格式 |
+
+## 布局层（第二批，自造）
+
+上游 ggplot2 没有布局层：Venn / 树图 / 装箱这些几何在 R 侧靠扩展包。本层的
+契约与算法口径写在 `docs/notes/layout.md`，六路组件共用 `ggcore.layout` 的三个
+公共面（`LayoutResult` / `column_table()` / `tessellate()`）。
+
+| Python 模块 | 上游文件:行 | 上游符号 | 状态 | 依据 / 缺口 |
+| --- | --- | --- | --- | --- |
+| `ggcore.layout` | — | 布局层骨架：`LayoutResult`、`assemble_table()`（别名 `column_table()`）、`tessellate()` | 已实现 | SIL-1215；只放公共类型 / 装表 / 曲线离散，算法在各子模块（避免并行任务共改一个文件） |
+| `ggcore.layout.heatmap` | — | `heatmap_layout()` / `cutree()` / `find_gaps()` / `HeatmapLayout` | 已实现 | SIL-1220：pheatmap 兼容的行列顺序、切分与注释轨道，T3 口径见 `docs/notes/layout.md` §5 |
+| `ggcore.layout.tree` | — | `tree_layout()` / `tree_nodes()` / `hclust` 兼容叶序 | 已实现 | SIL-1216：矩形 / 圆形 / 斜向三种投影，T3 口径见 `docs/notes/layout.md` §4 |
+| `ggcore.layout.venn` | — | `venn_layout()` / `chow_ruskey_layout()` / `flower_layout()` / `upset_layout()` | 部分实现 | SIL-1215：2–3 集合解析解、4 集合椭圆迭代、>4 集合转 UpSet、Chow-Ruskey 矩形划分、花瓣图；缺口：T2（r-VennDiagram / r-UpSetR）参考图未接入（`refs` 环境没有这两个包），当前 T3 口径见 `docs/notes/layout.md` |
+| `ggcore.layout.pack` | packcircles 的 front-chain（Wang et al. 2006）、`d3.pack` 的层级半径口径 | `pack_circles()` / `pack_hierarchy()` / `relax_overlaps()` / `PackNode` / `PackResult` | 已实现 | SIL-1218：几何（包含 / 非祖先不重叠 / 半径比）/ 跨进程确定性 / 性能在 `tests/test_layout_pack.py`（25 条）与 `pixi run bench:layout-pack`；8 例见 `examples/sil1209/layout_pack.py`，口径 `docs/notes/layout.md` §7。缺口：T2（r-packcircles）参考图未接入，当前 T3 |
 
 ## 文本度量与排版
 
