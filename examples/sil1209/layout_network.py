@@ -23,9 +23,11 @@ pixi run examples:sil1209:network:check    # 几何断言 + IR 预算 + 构建�
 ```
 
 **T3 口径**：行 46–52 的位置本身不能与 R Graph Gallery / igraph 逐点对齐
-（力导向 / 应力解不唯一）。仓库的 `refs` 环境没有 `r-igraph` / `r-ggraph`，
-`refs-ext` 也未落地，所以 T2 的 2% / 1% PNG 对拍本轮做不了，按计划 §2.1 退
-T3：几何不变量用数值断言（不重叠 / 边端点 / 跨进程 sha256）+ 人工视觉签收
+（力导向 / 应力解不唯一）。`refs-ext-layout` 的 8 个 environment 已随 SIL-1236 /
+PR #176 落地（`r-ggraph` 2.2.1 在 `refs-ext-layout-ggraph`），但清单里没有
+`r-igraph`、该组本轮也不取图，R 数值腿只作 T3 补证，所以 T2 的 2% / 1% PNG
+对拍本轮做不了，按计划 §2.1 退 T3：几何不变量用数值断言（不重叠 / 边端点 /
+跨进程 sha256）+ 人工视觉签收
 （`out/*.svg|png`）。理由与未来打开方式写在 `docs/notes/layout.md` 的 NETWORK 一节。
 
 节点半径与绘制尺寸是同一套口径：示例先按面板宽度把 `geom_point(size = s_mm)`

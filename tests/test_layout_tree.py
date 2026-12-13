@@ -8,9 +8,9 @@
 - `nonmonotone`：centroid / median / mcquitty，高度可下降，守「叶序不读 height」。
 
 几何口径（计划 §5.2）：矩形段端点 ≤ 0.1 pt、圆形投影角度 ≤ 0.05°、圆弧离散
-弦高 ≤ 0.15 pt；跨进程两次构建的 sha256 相同。T2 数值腿由
-`refs:ext-layout:tree`（dendextend + hclust average）守：叶序 24/24、23 个合并
-高度 ≤ 3.75e-15（`pixi run examples:sil1209:t2-refs`）；双渲染器与源站截图见
+弦高 ≤ 0.15 pt；跨进程两次构建的 sha256 相同。T3 数值补证（R 数值腿，
+不构成 T2）由 `refs:ext-layout:tree`（dendextend + hclust average）守：叶序
+24/24、23 个合并高度 ≤ 3.75e-15（`pixi run examples:sil1209:t2-refs`）；双渲染器与源站截图见
 `docs/notes/layout.md` §8.2 / §8.5。
 """
 

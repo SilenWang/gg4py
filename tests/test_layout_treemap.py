@@ -5,9 +5,10 @@
 ``treemapify::treemap_squarified()`` 的逐条移植手算得到；随机 fixtures 守
 「不重叠 / 包含 / 面积误差」三条不变量。
 
-T2（``r-treemapify`` 2.5.6，``refs-ext-layout-treemapify``）：坐标腿由
-``pixi run examples:sil1209:t2-refs`` 逐 tile 比对（max|Δ| ≤ 8.9e-16）；本文件 +
-``examples:sil1209:treemap:check`` 提供几何夹具与渲染断言，口径不降。
+T3 补证（R 数值腿，不构成 T2；``r-treemapify`` 2.5.6，
+``refs-ext-layout-treemapify``）：坐标腿由 ``pixi run examples:sil1209:t2-refs``
+逐 tile 比对（max|Δ| ≤ 8.9e-16）；本文件 + ``examples:sil1209:treemap:check``
+提供几何夹具与渲染断言，口径不降。
 """
 
 from __future__ import annotations

@@ -8,10 +8,10 @@
 - 4 集合椭圆：固定初值 + 固定迭代顺序，跨进程 sha256 一致；
 - UpSet 柱高与交集频次**严格相等**（逐位比较，不是 allclose）。
 
-T2（r-VennDiagram / r-UpSetR）的两个包已解进 `refs-ext-layout-venn` / `-upset`，
-但它们的几何不是面积比例（UpSetR 自己的柱位、VennDiagram 的 Euler 近似），像素
-参考不可比（`docs/notes/layout.md` §5.8），所以仍按 T3——几何夹具 + 面积 / 计数
-断言 + 双渲染器门槛，
+计划的 T2 口径（r-VennDiagram / r-UpSetR）两个包已解进 `refs-ext-layout-venn` /
+`-upset`，但它们的几何不是面积比例（UpSetR 自己的柱位、VennDiagram 的 Euler
+近似），像素参考不可比（`docs/notes/layout.md` §5.8），R 数值腿只作 T3 补证，
+所以仍按 T3——几何夹具 + 面积 / 计数断言 + 双渲染器门槛，
 参考图口径与后续打开方式写在 `docs/notes/layout.md`。
 """
 
