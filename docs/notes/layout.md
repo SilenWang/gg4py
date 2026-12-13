@@ -68,7 +68,38 @@
   gg4py 先全局丢行再聚合（与 R 的文档口径一致）。这是对含非正面积输入的
   有意不同，普通数据上无差异。
 
-### 2.3 验收口径
+### 2.3 对拍基准、数据与期望图来源
+
+- **参考实现**：`treemapify` 2.5.x（计划 §5.3 的 T2 口径）。本仓库的
+  `squarify()` 移植的是 `treemapify`，不是 R `treemap` 包。
+- **101–103 的原始出处**：R Graph Gallery 那三张用的是 `treemap::treemap()`
+  （mosaic 布局），**不是** treemapify。所以拿 treemapify 重绘 101–103 是
+  **有意不同**（布局算法不同），只在「面积、包含、无重叠、降序稳定排序」这组
+  契约上对齐，不复刻原站截图；行 134（SRplot）的计划口径本来就是推断的
+  treemapify。`docs/notes/sil1209-examples.md` 的 TREEMAP 分区也写了这一条。
+- **数据**：`examples/sil1209/layout_treemap.py` 的 `DATA` 字典是唯一来源；
+  `--emit-data DIR` 导出 `row-101.csv` … `row-134.csv`，R 侧直接 `read.csv()`
+  同一份，保证「数据同源」。
+- **期望图来源（入库前）**：当前**没有**入库 `expected.png`（见 §2.4 的 T3
+  兜底，参考未入库的理由就一条：`pixi.toml` 没有 `refs-ext-layout` feature）。
+  `refs-ext-layout` 落地后按下面的 R 片段出 4 张 PNG，再走 `pixi run diff`：
+
+  ```r
+  library(ggplot2); library(treemapify)
+  df <- read.csv("row-101.csv")
+  p <- ggplot(df, aes(area = gdp, fill = continent, label = country)) +
+    geom_treemap() +
+    geom_treemap_text(place = "centre", colour = "white", reflow = TRUE) +
+    theme_void()
+  png("expected.png", width = 4, height = 4, units = "in", res = 96)
+  print(p); dev.off()
+  ```
+
+  该片段与 Python 侧的差异（4 个 `start` 角、`padding`、`layout="scol"`）在
+  出参考图时逐例固定参数；口径写死后再把 `source` 从 `local` 改为
+  `refs-ext:treemapify 2.5.x`。
+
+### 2.4 验收口径
 
 | 维度 | 门槛 | 实测（4 例，`pixi run examples:sil1209:treemap:check`） |
 | --- | --- | --- |
@@ -85,7 +116,7 @@
 `pixi run examples:sil1209:treemap -- --emit-data DIR` 已经把与 R 参考图同源的
 输入 CSV 导出好，环境解出后补 `expected.png` 即可，不改布局代码。
 
-### 2.4 复跑
+### 2.5 复跑
 
 ```bash
 pixi run test tests/test_layout_treemap.py       # 21 条：金标准 / 不变量 / 嵌套 / padding / start

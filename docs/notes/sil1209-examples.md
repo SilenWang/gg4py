@@ -230,12 +230,19 @@ squarified 算法；排序 / 并列 / 嵌套口径见 `docs/notes/layout.md` §2
 ≤ 512 KiB。21 条单测在 `tests/test_layout_treemap.py`（金标准坐标、稳定降序、
 嵌套顺序、padding、四种 start、丢 NA / 非正值）。
 
-### 为什么是 T3
+### 为什么是 T3（参考未入库）
 
 计划 §5.3 写 T2（`r-treemapify`），但 `pixi.toml` 还没有 `refs-ext-layout`
-feature/environment；按计划 §2.1 的兜底条款退 T3，不降阈值。示例已带
-`--emit-data`（导出与 R 参考同源的 CSV），`refs-ext-layout` 落地后补
-`docs/cases/sil1209-treemap-*/expected.png` 即可，布局代码不用改。
+feature/environment；按计划 §2.1 的兜底条款退 T3，不降阈值。**参考未入库的
+理由只有这一条**，不是算法不确定：布局已按 treemapify 的源码逐条移植，金标准
+坐标在 `tests/test_layout_treemap.py`。
+
+参考实现的基准要写清：**行 101–103 的原始出处是 R Graph Gallery 用
+`treemap::treemap()`（mosaic）画的，不是 treemapify**；拿 treemapify 当 T2
+参考是「有意不同」，只比布局契约（面积 / 包含 / 不重叠 / 降序稳定排序），
+不复刻原站截图。行 134 的计划口径本来就是推断的 treemapify。等
+`refs-ext-layout` 落地后按 `docs/notes/layout.md` §2.3 的 R 片段出 4 张
+`expected.png`，`--emit-data` 已能导出同源 CSV，布局代码不用改。
 
 ### 复现
 
