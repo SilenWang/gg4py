@@ -28,7 +28,7 @@ ggplot(df, aes(x="year", y="n", fill="group")) + geom_stream()
 - `position_stream` 不存在，也不该存在：位置调整拿不到平滑所需的整条 x 序列
   （`PositionStack` 逐 x 分组后就地累加），把它做成 position 会强迫每个 x 上的
   调用彼此独立，平滑无从谈起。
-- `GEM_SPECS["stream"].stat` / `.position` 都是 `identity`，`tests/test_geom_stream.py`
+- `GEOM_SPECS["stream"].stat` / `.position` 都是 `identity`，`tests/test_geom_stream.py`
   有专门一条守着这个口径。
 
 ## 2. 参数口径（固定默认值）
@@ -95,23 +95,26 @@ ggplot(df, aes(x="year", y="n", fill="group")) + geom_stream()
 整个数据范围、单图 IR ≤ 512 KiB、同进程两次构建 sha256 一致。网格加密时偏差单调
 下降（256 → 512 → 1024），说明量到的是**采样误差**而不是模型差。
 
-### 4.1 为什么是 T3（T2 没解出来）
+### 4.1 为什么 T2 是 N/A（SIL-1240 的检索证据）
 
-计划 §6.10 把这两例归到 **T2**（`refs-ext-geom` 的 `r-ggstream`）。实际解不出，
-按计划 §2.1 的兜底条款退 **T3**（几何夹具 + 双渲染器门槛 + 源站截图人工签收），
-理由三条：
+计划 §6.10 把这两例归到 **T2**（`refs-ext-geom` 的 `r-ggstream`）。SIL-1240 建了
+`refs-ext-geom` feature（`r-circlize` / `r-ggpattern` 各自独立 solve-group），
+`r-ggstream` 仍然解不出，按计划 §2.1 记 **N/A** 并退 **T3**（几何夹具 + 双渲染器
+门槛 + 源站截图人工签收）。检索证据（2026-12-13）：
 
-1. **conda-forge 没有 `r-ggstream`**：`https://api.anaconda.org/package/conda-forge/r-ggstream`
-   返回 404（该包只在 CRAN 上）。pixi 只认 conda 频道，装不进 `refs` 环境。
-2. **仓库还没有 `refs-ext-geom`**：`pixi.toml` 里只有 `refs`（ggplot2 4.0.3 +
-   svglite + aplot）；建 `refs-ext-*` 是 SIL-1236 / 计划 §2.1 的独立任务，不在
-   本任务的改动面里（本任务只允许新增 `geom/stream.py` + 注册 + 测试 + 示例 + notes）。
-3. 即便硬装 CRAN 包，也要在运行时 `install.packages()`——那会绕开 pixi 的可复现
+1. **conda-forge**：`pixi search r-ggstream` → `No packages found`（linux-64 +
+   noarch 都没有）。pixi 只认 conda 频道，装不进任何 `refs-*` 环境。
+2. **bioconda**：`pixi search -c bioconda r-ggstream` → `No packages found`。
+3. **CRAN**：`cran.r-project.org/web/packages/ggstream/index.html` 显示
+   *"Package 'ggstream' was removed from the CRAN repository"*（2025-11-07
+   archived）；Archive 里最后一版是 `ggstream_0.1.0.tar.gz`（2021-05-06）。
+4. 即便硬装 CRAN 包，也要在运行时 `install.packages()`——那会绕开 pixi 的可复现
    锁定，按项目「pixi first」的约束不允许。
 
 **阈值不放宽**：这里没有「用 2% / 1% 的近似通过」，而是根本没有 PNG 参考可对。
-两例的 PNG / SVG 产物在 `examples:sil1231` 里可复现，T2 参考图等 `refs-ext-geom`
-落地后补，口径仍是图级 2% / 均值 1%，不许改。
+两例的 PNG / SVG 产物在 `examples:sil1231` 里可复现；T2 的 N/A 由
+`pixi run examples:sil1209:b3-refs:check` 的 manifest 记录（`na` 段带渠道与版本），
+不许改口径。
 
 ### 4.2 双渲染器那条腿（T3 证据）
 
@@ -128,6 +131,11 @@ ggplot(df, aes(x="year", y="n", fill="group")) + geom_stream()
 | 墨迹重心最大差 | 0.34 pt | 0.11 px |
 | 二值墨迹对称差（1 px 容差） | 2.492% | **0.695%**（2 px 容差 0.433%） |
 | 全通道均值差 | 2.199% | **0.846%** |
+
+49 例统一的门槛口径（`pixi run examples:sil1209:b3-dual`，同一份 `run_scene()`）
+对行 22 / 25 的实测是：图级差 **0.000% / 0.000%**、均值差 **0.010% / 0.007%**
+（`docs/notes/sil1209-b3-parity.md`），两例都过「涂色集合相等 + 包围盒 ≤1 pt +
+墨迹对称差 ≤0.5% + 均值 ≤1%」。
 
 差值的来源是两处，都**不是几何**：
 

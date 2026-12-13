@@ -227,8 +227,9 @@ def stream_bands(
     - `x` / `y` / `group` 等长；缺失值（非有限）整行丢弃。
     - `group` 的升序就是堆叠顺序：第一组在最上面。
     - `bandwidth` 是**x 跨度的比例**（无量纲），乘以数据的 x 跨度得到核的标准差。
-    - `trim = True` 时把外扩的网格裁回 `[min(x), max(x)]`（ggstream 的
-      `true_range = "both"` 口径）。
+    - 网格恰好铺满 `[min(x), max(x)]`：本实现没有 ggstream 的 `extra_span` /
+      `true_range` / `trim` 三个参数，两端由核回归的归一化收口（见
+      `docs/notes/stream.md` §3）。
     """
     xs = _as_vector(x, "x")
     ys = _as_vector(y, "y")

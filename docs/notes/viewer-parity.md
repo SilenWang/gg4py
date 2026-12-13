@@ -1,9 +1,9 @@
 # 两条渲染腿的语义对拍（skia SVG × 浏览器 DOM SVG）
 
-- 时间：2026-12-13T14:52:22Z
+- 时间：2026-12-13T22:29:35Z
 - 复现：`pixi run viewer:parity:report`
 - 案例清单：549 条（`ci = true` 且三文件齐备）· 指纹 `sha256:e4b58fcbcddcf12c`
-- 结论：pass 530 / fail 19 / error 0 / 共 549；最大像素差 0.000%（阈值 0.5%，均值 ≤ 1%）
+- 结论：pass 532 / fail 17 / error 0 / 共 549；最大像素差 0.000%（阈值 0.5%，均值 ≤ 1%）
 - 校验：`pixi run viewer:parity:report:check` —— 清单漂移、计数、失败名单任一处与实测对不上即红；手改本文件任何数字都会失败。
 - 同一份 IR 分别走 `SkiaSvgDevice`（字形轮廓、`<path>`，见 `docs/notes/device.md`）与查看器的 DOM SVG；两侧文字都轮廓化后比三层：颜色集合（完全相等）、墨迹包围盒（≤ 1 pt）与重心（≤ 1 pt）、墨迹差（≤ 0.5%）。
 
@@ -119,7 +119,7 @@
 | `guide-bins` | `guide` | 15/15 | 0.000% | 0 pt | 0.19 pt | 0.018% | ✅ pass |
 | `guide-bins-reverse` | `guide` | 15/15 | 0.000% | 0 pt | 0.17 pt | 0.018% | ✅ pass |
 | `guide-colourbar` | `guide` | 244/244 | 0.000% | 0 pt | 0.01 pt | 0.014% | ✅ pass |
-| `guide-colourbar-full` | `guide` | 18/19 | 0.000% | 0 pt | 0.08 pt | 0.014% | ❌ fail |
+| `guide-colourbar-full` | `guide` | 18/18 | 0.000% | 0 pt | 0.08 pt | 0.014% | ✅ pass |
 | `guide-colourbar-gradient` | `guide` | 23/23 | 0.000% | 0 pt | 0.02 pt | 0.014% | ✅ pass |
 | `guide-coloursteps` | `guide` | 15/15 | 0.000% | 0 pt | 0.02 pt | 0.014% | ✅ pass |
 | `guide-legend-inside` | `guide` | 5/5 | 0.000% | 0 pt | 0.02 pt | 0.012% | ✅ pass |
@@ -278,7 +278,7 @@
 | `upstream-coord-transform-basic` | `coord` | 4/4 | 0.000% | 0 pt | 0.82 pt | 0.019% | ✅ pass |
 | `upstream-coord-transform-reversed` | `coord` | 4/4 | 0.000% | 0 pt | 0.42 pt | 0.002% | ✅ pass |
 | `upstream-coord-transform-sec-axis` | `coord` | 4/4 | 0.000% | 0 pt | 0.68 pt | 0.023% | ✅ pass |
-| `upstream-draw-key-appropriate-colour` | `guide` | 8/8 | 0.000% | 0 pt | 0.66 pt | 0.003% | ✅ pass |
+| `upstream-draw-key-appropriate-colour` | `guide` | 8/8 | 0.000% | 0 pt | 0.67 pt | 0.003% | ✅ pass |
 | `upstream-draw-key-circle-2cm` | `guide` | 7/7 | 0.000% | 0 pt | 0.86 pt | 0.008% | ✅ pass |
 | `upstream-draw-key-horizontal-boxplot-crossbar` | `guide` | 6/6 | 0.000% | 0 pt | 0.06 pt | 0.003% | ✅ pass |
 | `upstream-draw-key-horizontal-linerange-pointrange` | `guide` | 6/6 | 0.000% | 0 pt | 0.55 pt | 0.003% | ✅ pass |
@@ -538,7 +538,7 @@
 | `upstream-theme-linedraw-large` | `theme` | 4/4 | 0.000% | 0 pt | 0.27 pt | 0.009% | ✅ pass |
 | `upstream-theme-minimal` | `theme` | 7/7 | 0.000% | 0 pt | 0.15 pt | 0.001% | ✅ pass |
 | `upstream-theme-minimal-large` | `theme` | 7/7 | 0.000% | 0 pt | 0.06 pt | 0.002% | ✅ pass |
-| `upstream-theme-point-elements` | `theme` | 7/7 | 0.000% | 0 pt | 0.58 pt | 0.005% | ❌ fail |
+| `upstream-theme-point-elements` | `theme` | 7/7 | 0.000% | 0 pt | 0.58 pt | 0.005% | ✅ pass |
 | `upstream-theme-polygon-elements` | `theme` | 4/4 | 0.000% | 0 pt | 0.00 pt | 0.000% | ✅ pass |
 | `upstream-theme-rotated-x-axis-tick-labels` | `theme` | 5/5 | 0.000% | 0 pt | 0.05 pt | 0.003% | ✅ pass |
 | `upstream-theme-stretched-horizontal-legends` | `theme` | 247/247 | 0.000% | 0 pt | 0.51 pt | 0.004% | ✅ pass |
@@ -569,11 +569,6 @@
 
 - 结论：fail；涂色集合不一致
 - viewer 多出：#4c78a8 @ 1
-
-### `guide-colourbar-full`
-
-- 结论：fail；涂色集合不一致
-- viewer 多出：#3366cc @ 1
 
 ### `upstream-facet-facet-grid-with-omitted-inner-axis-labels`
 
@@ -631,12 +626,6 @@
 
 - 结论：fail；墨迹包围盒差 0.00 pt / 重心差 1.02 pt
 
-### `upstream-theme-point-elements`
-
-- 结论：fail；涂色集合不一致
-- skia 有、viewer 缺：gray @ 1
-- viewer 多出：#808080 @ 1
-
 ### `upstream-theme-strip-styling`
 
 - 结论：fail；涂色集合不一致
@@ -654,15 +643,15 @@
 ```json
 {
   "signature": "viewer-parity/2",
-  "generated_at": "2026-12-13T14:52:22Z",
+  "generated_at": "2026-12-13T22:29:35Z",
   "command": "pixi run viewer:parity:report",
   "inventory": {
     "cases": 549,
     "sha256": "e4b58fcbcddcf12cb62b1334f68c15dba5689bf54c28433f993431724a556ac9"
   },
   "counts": {
-    "pass": 530,
-    "fail": 19,
+    "pass": 532,
+    "fail": 17,
     "error": 0
   },
   "failures": [
@@ -675,12 +664,6 @@
     {
       "case": "geom-area-horizontal",
       "family": "geom-area",
-      "status": "fail",
-      "reason": "涂色集合不一致"
-    },
-    {
-      "case": "guide-colourbar-full",
-      "family": "guide",
       "status": "fail",
       "reason": "涂色集合不一致"
     },
@@ -761,12 +744,6 @@
       "family": "theme",
       "status": "fail",
       "reason": "墨迹包围盒差 0.00 pt / 重心差 1.02 pt"
-    },
-    {
-      "case": "upstream-theme-point-elements",
-      "family": "theme",
-      "status": "fail",
-      "reason": "涂色集合不一致"
     },
     {
       "case": "upstream-theme-strip-styling",

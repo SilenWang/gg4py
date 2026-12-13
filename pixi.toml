@@ -116,6 +116,45 @@ solve-group = "refs-ext-layout-ggally"
 [environments.refs-ext-layout-ggally.dependencies]
 r-ggally = ">=2.5,<3"
 
+# ---------------------------------------------------------------------------
+# SIL-1240 · B3 收口：`refs-ext-geom` —— 第三批扩展 geom 的 R 参考实现。
+#
+# 与 `refs-ext-layout` 分开，理由同 SIL-1236：这些包只在出 B3 参考值时用，
+# dev / prod / refs 都不该带；**每个包一个 environment + solve-group**，一个包
+# 解不出来只退掉那一条参考产线（计划 §2.1），不阻塞其余组件。
+#
+# 检索记录（2026-12-13，`pixi search`，linux-64 + noarch）：
+#
+# | 包 | conda-forge | bioconda | 结论 |
+# | --- | --- | --- | --- |
+# | `r-circlize` | 0.4.18（r45hacb3a79_1 / r45hc72bb7e_0） | — | 解出 |
+# | `r-ggpattern` | 1.3.1（r45hc72bb7e_0，r-gridpattern ≥1.2.2） | — | 解出 |
+# | `r-ggstream` | 0 条 | 0 条 | 解不出 → 河流图 T2 N/A |
+# | `r-ggradar` | 0 条 | 0 条 | 解不出 → 雷达图 T2 N/A |
+#
+# `r-ggstream` / `r-ggradar` 不建 environment：lock 里不能有一条永远解不出的
+# solve-group。N/A 的检索证据与回退口径写在 `docs/notes/layout.md` §15.6 /
+# `docs/notes/stream.md` §4。
+# ---------------------------------------------------------------------------
+[feature.refs-ext-geom.dependencies]
+"r-base" = "4.5.*"
+# 与 refs / refs-ext-layout 同一 pin：参考图口径（svglite / 字体 / 版面）一致。
+r-ggplot2 = "==4.0.3"
+r-svglite = ">=2.2,<3"
+
+[environments.refs-ext-geom-circlize]
+features = ["refs-ext-geom"]
+solve-group = "refs-ext-geom-circlize"
+[environments.refs-ext-geom-circlize.dependencies]
+# 0.4.18 是当前唯一同时有 r45 build 的版本（0.4.16 起 chordDiagram 接口稳定）。
+r-circlize = ">=0.4.18,<0.5"
+
+[environments.refs-ext-geom-ggpattern]
+features = ["refs-ext-geom"]
+solve-group = "refs-ext-geom-ggpattern"
+[environments.refs-ext-geom-ggpattern.dependencies]
+r-ggpattern = ">=1.3.1,<2"
+
 [dependencies]
 python = "3.12.*"
 nodejs = "22.*"
@@ -461,6 +500,25 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 # 1221 的签收基线（自渲染 PNG 的 sha256 / 尺寸 + signoff=pending_manual）。
 "examples:sil1209:refs:1221-manifest" = "PYTHONPATH=src python tools/refs/signoff_1221.py"
 
+# --- SIL-1240 · B3 收口：49 例双渲染器 + 各组件 T2/T3 证据腿 ---------------
+# 49 例 = stage 3 十三件的行号并集（10 CHORD / 3 EDGE / 6 SANKEY / 7 NETWORK /
+# 1 VORONOI / 1 INTERACTIVE / 7 LABEL / 4 RICH / 2 SIGNIF / 2 STREAM / 1 SCALES /
+# 1 THEME / 4 GEOM）。判据与 `viewer:parity` 完全同源（`parity.run_scene()`）：
+# 涂色集合相等、墨迹包围盒 ≤1 pt、重心 ≤1 pt、墨迹对称差 ≤0.5%、均值 ≤1%。
+# `:b3-dual` 重跑全量并写 `docs/notes/sil1209-b3-parity.md`（入库），
+# `:b3-dual:check` 是静态层（清单 / 计数 / 报告同源），可进 CI。
+"examples:sil1209:b3-dual" = { cmd = "PYTHONPATH=src python tools/viewer/examples_parity_b3.py", depends-on = ["viewer:build", "viewer:browsers"] }
+"examples:sil1209:b3-dual:check" = "PYTHONPATH=src python tools/viewer/examples_parity_b3.py --check"
+# 矩阵里没有的图，逐条可复跑的 dual 入口（审计按行重解用同一份脚本）。
+"examples:sil1209:newscale:dual" = { cmd = "PYTHONPATH=src python tools/viewer/examples_parity_b3.py --row 20", depends-on = ["viewer:build", "viewer:browsers"] }
+"examples:sil1209:chord:dual" = { cmd = "PYTHONPATH=src python tools/viewer/examples_parity_b3.py --row 27 --row 28 --row 34 --row 36", depends-on = ["viewer:build", "viewer:browsers"] }
+# R 参考值：`--emit-data` 先把示例输入落 CSV，再由 `refs:ext-geom:*` 在各自的
+# `refs-ext-geom-*` 环境里出参考图；产物入库，CI 只读。
+"examples:sil1209:chord-data" = "PYTHONPATH=src python examples/sil1209/layout_chord.py --emit-data .pixi/sil1209-data"
+"examples:sil1209:pattern-data" = "PYTHONPATH=src python examples/sil1209/geom_1234.py --emit-data .pixi/sil1209-data"
+"examples:sil1209:b3-refs" = "PYTHONPATH=src python tools/refs/b3_refs.py"
+"examples:sil1209:b3-refs:check" = "PYTHONPATH=src python tools/refs/b3_refs.py --check"
+
 # X2: weekly diff of upstream R/ against the pinned ggplot2 commit.
 "upstream:diff" = "python tools/upstream_diff.py"
 
@@ -664,6 +722,15 @@ r-ggthemes = "==7.0.0"
 "refs:ext-layout:tree" = "LC_ALL=C.UTF-8 LANG=C.UTF-8 Rscript tools/refs/layout_tree_ref.R .pixi/sil1209-layout-data examples/sil1209/refs"
 "refs:ext-layout:heatmap" = "LC_ALL=C.UTF-8 LANG=C.UTF-8 Rscript tools/refs/layout_heatmap_ref.R .pixi/sil1209-layout-data examples/sil1209/refs"
 
+[feature.refs-ext-geom.tasks]
+# SIL-1240：B3 的 R 参考值。与 layout 那组同构：任务只在自己的 env 里跑，
+# 输入 CSV 先由 dev 环境的 `pixi run examples:sil1209:chord-data` /
+# `examples:sil1209:pattern-data` 导出，产物入库到 `examples/sil1209/refs/`，
+# CI 不装 R；`pixi run examples:sil1209:b3-refs:check` 只读产物复算。
+# `r-ggstream` / `r-ggradar` 解不出（检索记录见 feature 注释），河流图 / 雷达图
+# 的 T2 腿在 `docs/notes/sil1209-b3-evidence.md` 记 N/A。
+"refs:ext-geom:chord" = "LC_ALL=C.UTF-8 LANG=C.UTF-8 Rscript tools/refs/layout_chord_ref.R .pixi/sil1209-data examples/sil1209/refs"
+"refs:ext-geom:pattern" = "LC_ALL=C.UTF-8 LANG=C.UTF-8 Rscript tools/refs/geom_pattern_ref.R .pixi/sil1209-data examples/sil1209/refs"
 
 [feature.dev.tasks]
 test = "pytest -q"
@@ -803,6 +870,10 @@ check = { depends-on = [
   # 以及 T2 参考值（treemapify / dendextend / pheatmap 产物已入库）的复算。
   "examples:parity:check",
   "examples:sil1209:t2-refs:check",
+  # SIL-1240：B3 的 49 例双渲染器汇总（静态层：清单 / 计数 / 报告同源）与
+  # 各组件 T2/T3 证据腿（chord 扇区角 / 流量宽、ggpattern PNG、N/A 检索证据）。
+  "examples:sil1209:b3-dual:check",
+  "examples:sil1209:b3-refs:check",
   # SIL-1225：7 例网络图的 IR ≤ 512 KiB + 不重叠 / 端点 / 两种输入一致。
   # 性能门槛不在这里（`bench:layout-network`）：随机器抖动的数字不进 CI。
   "examples:sil1209:network:check",
