@@ -40,6 +40,8 @@ families = [
   "geom-function",
   "geom-tile",
   "geom-raster",
+  # SIL-1214：图片背景（`annotation_raster` / `geom_image`）。
+  "geom-image",
   "geom-polygon",
   "geom-errorbar",
   "geom-ribbon",
@@ -292,6 +294,8 @@ features = [
   "stackgroups",
   "stackratio",
   "stroke-aes",
+  # SIL-1214：位图背景（`annotation_raster` / `geom_image`）。
+  "image-bg",
 ]
 
 # 组合矩阵里必须**逐格铺满**的格子（SIL-743 / SIL-828）。`cases:matrix` 会在这里

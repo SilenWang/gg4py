@@ -1,0 +1,7 @@
+family = "geom-image"
+features = ["aes-mapping", "image-bg"]
+ci = true
+title = "图片背景：annotation_raster 铺底 + 折线散点"
+source = "svglite:ggplot2 4.0.3 (R 4.5.3, svglite 2.2.2)"
+tolerance = { png = 0.02 }
+notes = "SIL-1214：SVG 内嵌 PNG 的编码器与 R 不同（我们原样嵌输入字节、svglite 重编码），所以按 PNG 比。参考由 tools/refs/image_case_ref.R 生成，两边用同一份 16×12 颜色矩阵。"

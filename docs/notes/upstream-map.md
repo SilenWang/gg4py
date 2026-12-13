@@ -39,7 +39,7 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 | `ggcore.build` | `R/layer.R`、`R/plot-build.R` | `compute_aesthetics()` / `compute_statistic()` / `map_statistic()` / `compute_position()` / `build_ggplot()` | 已实现 | M1-3 六阶段流水线 + `build_plot()`（只算数据、不出 gtable），见 `docs/notes/build.md` |
 | `ggcore.position` | `R/position-*.R` | `Position*$compute_panel()` / `pos_stack()` / `pos_dodge()` / `pos_dodge2()` / `compute_jitter()` / `PositionNudge` | 已实现 | M1-9 + M2-8：NAMESPACE 的 8 个导出（identity / stack / fill / dodge / dodge2 / jitter / jitterdodge / nudge），见 `docs/notes/position.md` |
 | `ggcore.data` | — | 列式表 `ColumnTable`（上游数据在 R 的 `data.frame`） | 已实现 | 本项目自造的最小列存；口径见 `docs/notes/data.md` |
-| `ggio` | — | DataFrame-like（pandas / Arrow / dict of arrays）→ `ColumnTable` | 已实现 | 包外输入适配层（`ggio.frame` / `ggio.csv`），pandas / pyarrow 可选导入；见 `docs/notes/data.md` |
+| `ggio` | — | DataFrame-like（pandas / Arrow / dict of arrays）→ `ColumnTable`；图片路径 / 字节 → `Image` | 已实现 | 包外输入适配层（`ggio.frame` / `ggio.csv` / `ggio.image`），pandas / pyarrow 可选导入；见 `docs/notes/data.md` |
 | `ggcore.plotspec` | `R/plot.R:106`（`ggplot()` 的极小子集）、`R/theme.R:341`（`theme_void()` 口径） | 案例适配层：plot 规格 → grob → IR（M0-9，**不是语法层**） | 已实现 | 只服务 `docs/cases/*/plot.py`；语法层入口是 `ggcore.plot` |
 | `ggcore.ir` | — | IR v0 公开接口（`encode` / `decode` / 节点表） | 已实现 | 本项目自造；线格式与节点表见 `docs/notes/ir.md` |
 | `ggcore.ir.nodes` | — | IR 节点类型表与 `Scene` | 已实现 | 18 种节点 + `f32` 缓冲，见 `docs/notes/ir.md` |
@@ -68,6 +68,7 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 | `ggcore.geom.text` | `R/geom-text.R:5` | `GeomText` / `GeomLabel` | 已实现 | M2-7；`parse = TRUE` 走 `ggcore.plotmath` |
 | `ggcore.geom.polygon` | `R/geom-polygon.R:8`、`R/geom-ribbon.R:5`、`R/geom-path.R`（`GeomStep`） | `GeomPolygon` / `GeomRibbon` / `GeomStep` | 已实现 | M2-S2；`geom_area` 在 `ggcore.geom.bar`（上游 `GeomArea` 继承 `GeomRibbon`） |
 | `ggcore.geom.rect` | `R/geom-rect.R`、`R/geom-tile.R`、`R/geom-raster.R` | `GeomRect` / `GeomTile` / `GeomRaster` | 已实现 | M2-S2；`raster` 的位图编码见 `ggcore.png` |
+| `ggcore.geom.image` | `R/annotation.R`（`annotation_raster()` / `GeomRasterAnn`） | `geom_image()` / `annotation_raster()` 的位图放置 | 已实现 | SIL-1214；PNG IHDR / JPEG SOF 头部解析在这里（ggio 不能反向 import），`ggio.image.read_image()` 是文件入口；IR 走已有的 `raster` 节点 |
 | `ggcore.geom.segment` | `R/geom-segment.R`、`R/geom-curve.R`、`R/geom-spoke.R`、`R/geom-abline.R`、`R/geom-hline.R`、`R/geom-vline.R` | `GeomSegment` / `GeomCurve` / `GeomSpoke` / `GeomAbline` / `GeomHline` / `GeomVline` | 已实现 | M2-S2；xspline / curve 与 R 设备对拍见 `tests/fixtures/device_render_r/` |
 | `ggcore.geom.interval` | `R/geom-linerange.R`、`R/geom-errorbar.R`、`R/geom-errorbarh.R`、`R/geom-pointrange.R`、`R/geom-crossbar.R` | `GeomLinerange` / `GeomErrorbar` / `GeomErrorbarh` / `GeomPointrange` / `GeomCrossbar` | 已实现 | M2-S2；flipped `aes` 与 `flipped_aes` 同口径 |
 | `ggcore.geom.annotation` | `R/geom-blank.R`、`R/geom-rug.R`、`R/geom-map.R` | `GeomBlank` / `GeomRug` / `GeomMap` | 已实现 | M2-S2；`geom_map` 的数据来自 `ggcore.map_data` |
@@ -130,7 +131,7 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 
 | Python 模块 | 上游文件:行 | 上游符号 | 状态 | 依据 / 缺口 |
 | --- | --- | --- | --- | --- |
-| `ggcore.annotations` | `R/annotation.R:43`、`R/annotation-logticks.R:88`、`R/annotation-borders.R:35` | `annotate()` / `annotation_logticks()` / `annotation_borders()` | 部分实现 | 缺口：`annotation_custom()` / `annotation_map()` / `annotation_raster()` 未移植（仓库内无对应符号）。已实现的三个：`annotate()` 复用注册表转成单图层，`annotation_logticks()` 落成 plot 级标注（口径见模块 docstring），`annotation_borders()` 的数据见 `ggcore.map_data` 行 |
+| `ggcore.annotations` | `R/annotation.R:43`、`R/annotation-logticks.R:88`、`R/annotation-borders.R:35` | `annotate()` / `annotation_logticks()` / `annotation_borders()` / `annotation_raster()` | 部分实现 | 缺口：`annotation_custom()` / `annotation_map()` 未移植。已实现的四个：`annotate()` 复用注册表转成单图层，`annotation_logticks()` 落成 plot 级标注（口径见模块 docstring），`annotation_borders()` 的数据见 `ggcore.map_data` 行，`annotation_raster()` 走 `ggcore.geom.image`（SIL-1214） |
 | `ggcore.arrow` | grid `arrow()`（`src/library/grid/R/grob.R`） | `arrow()`（`angle` / `length` / `ends` / `type`） | 已实现 | M2-S2（SIL-739）；`Arrow` / `arrow_node_params()` 与 R 的 `arrow()` 同参数名 |
 | `ggcore.fills` | grid `linearGradient()` / `radialGradient()` / `pattern()` | `linear_gradient()` / `radial_gradient()` / `tile_pattern()` / `pattern_rect()` / `pattern_circle()` | 已实现 | SIL-751：linear / radial / pattern 三条 case 的 `expected.svg` 已纳管（`refs:gradient-cases`） |
 | `ggcore.map_data` | `maps::map()` | `map_frame()`（lon / lat / group） | 部分实现 | 缺口：只内置 `("usa", ".")` 与 `("state", "utah")` 两份数据；其余区域显式 `NotImplementedError` 并指向 `annotate("polygon", …)` |

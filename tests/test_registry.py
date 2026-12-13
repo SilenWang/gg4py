@@ -66,6 +66,8 @@ EXPECTED = {
         "function",
         # SIL-866：`geom_freqpoly`（= `geom_line(stat = "bin")`）
         "freqpoly",
+        # SIL-1214：图片背景（`annotation_raster` / `geom_image`）
+        "image",
     ),
     "stat": (
         "identity",

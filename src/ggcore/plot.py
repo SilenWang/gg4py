@@ -34,6 +34,7 @@ from ggcore.annotations import LogticksAnnotation as LogticksAnnotation
 from ggcore.annotations import annotate as annotate
 from ggcore.annotations import annotation_borders as annotation_borders
 from ggcore.annotations import annotation_logticks as annotation_logticks
+from ggcore.annotations import annotation_raster as annotation_raster
 from ggcore.annotations import borders as borders
 from ggcore.arrow import arrow as arrow
 from ggcore.axis import dup_axis as dup_axis
