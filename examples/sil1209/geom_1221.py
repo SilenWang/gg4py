@@ -526,10 +526,14 @@ def _geometry_failures() -> list[str]:
     # `scale_y_discrete(limits = reversed(ITEMS))`：y 最大的位置是第一个 item。
     positions = sorted(np.unique(ys), reverse=True)
     for position, counts in zip(positions, LIKERT_COUNTS, strict=True):
+        widths = (xmax - xmin)[ys == position]
         expected = float(sum(counts))
-        width = float(np.sum((xmax - xmin)[ys == position]))
-        if abs(width - expected) > 1e-9:
-            problems.append(f"行 95 y={position}: 条宽 {width} != 计数和 {expected}")
+        if abs(float(np.sum(widths)) - expected) > 1e-9:
+            problems.append(
+                f"行 95 y={position}: 条宽 {float(np.sum(widths))} != 计数和 {expected}"
+            )
+        if not np.allclose(np.sort(widths), np.sort(np.asarray(counts, dtype=float)), atol=1e-9):
+            problems.append(f"行 95 y={position}: 各区间的条宽与计数不一致")
     if not any(abs((xmin[index] + xmax[index]) / 2.0) < 1e-9 for index in range(len(xmin))):
         problems.append("行 95: 没有以 0 为中心的中性类别")
 
