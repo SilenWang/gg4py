@@ -7,22 +7,48 @@
 骨架由 SIL-1215 先落、同批 TREE / TREEMAP / PACK / PAIRS / HEATMAP 共用，
 **只放三样东西**（不要再往这里堆通用工具，六路并行改同一个文件就是冲突源）：
 
-- :class:`LayoutResult`：一次布局的返回值（坐标表 + 占用矩形 + 行序）；
-- :func:`assemble_table`：numpy 列 → :class:`ggcore.data.ColumnTable`；
+- :class:`LayoutResult`：一次布局的返回值。基础字段是坐标表 + 占用矩形 + 行序；
+  SIL-1215 追加了 ``kind`` / ``regions`` / ``layers`` / ``meta`` 四个可选字段
+  （区域表、附加图层、布局参数），TREE / TREEMAP 不用它们时保持默认值即可；
+- :func:`assemble_table`：numpy 列 → :class:`ggcore.data.ColumnTable`
+  （:func:`column_table` 是同一函数的兼容别名）；
 - :func:`tessellate`：三次 Bézier 链 → 折线点（弦高误差驱动采样数）。
+
+具体组件（PACK 等）的公开名也从这里导出——但只在文件末尾加 import，不把工具
+搬进来（SIL-1218 与 SIL-1215/1216 并行改过这个文件，冲突按「骨架留 main、
+导出各自追加」处理）。
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
 
 from ggcore.data import Column, ColumnTable
+from ggcore.layout.pack import (
+    DEFAULT_RELAX_ROUNDS,
+    PackNode,
+    PackResult,
+    pack_circles,
+    pack_hierarchy,
+    relax_overlaps,
+)
 
-__all__ = ["LayoutResult", "assemble_table", "tessellate"]
+__all__ = [
+    "DEFAULT_RELAX_ROUNDS",
+    "LayoutResult",
+    "PackNode",
+    "PackResult",
+    "assemble_table",
+    "column_table",
+    "pack_circles",
+    "pack_hierarchy",
+    "relax_overlaps",
+    "tessellate",
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,11 +66,32 @@ class LayoutResult:
     order:
         输出行在输入里的下标，按布局的**放置顺序**排列。输入行序与放置顺序
         不同时（例如 squarify 降序排布），调用方靠它把标签 / 颜色映射回原行。
+    kind:
+        布局种类（``"venn"`` / ``"upset"`` / ``"tree"`` …）；不需要的组件留空。
+    regions:
+        区域表：``label`` / ``count`` / ``area`` 等，供验收断言与标签锚点。
+    layers:
+        附加图层，键是图层名（``"labels"`` / ``"matrix"`` …）；值同样是
+        :class:`~ggcore.data.ColumnTable`。
+    meta:
+        布局参数与数值残差；只放标量 / 小数组，不放逐元素数据。
     """
 
     table: ColumnTable
-    bounds: tuple[float, float, float, float]
+    bounds: tuple[float, float, float, float] = ()
     order: tuple[int, ...] = ()
+    kind: str = ""
+    regions: ColumnTable | None = None
+    layers: Mapping[str, ColumnTable] = field(default_factory=dict)
+    meta: Mapping[str, Any] = field(default_factory=dict)
+
+    def layer(self, name: str) -> ColumnTable:
+        """按名字取附加图层；没有就 KeyError（消息里列出已有图层）。"""
+        try:
+            return self.layers[name]
+        except KeyError:
+            known = ", ".join(sorted(self.layers)) if self.layers else "（无）"
+            raise KeyError(f"布局 {self.kind!r} 没有图层 {name!r}；已有：{known}") from None
 
 
 def _column_from_array(array: np.ndarray[Any, Any], name: str) -> Column:
@@ -91,6 +138,11 @@ def assemble_table(columns: Mapping[str, Any], *, nrows: int | None = None) -> C
         )
         pairs.append((name, column))
     return ColumnTable(pairs, nrows=nrows)
+
+
+def column_table(columns: Mapping[str, Any], *, nrows: int | None = None) -> ColumnTable:
+    """:func:`assemble_table` 的兼容别名（SIL-1215 的命名，保留给并行组件与示例）。"""
+    return assemble_table(columns, nrows=nrows)
 
 
 def _cubic_point(control: np.ndarray[Any, Any], t: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:

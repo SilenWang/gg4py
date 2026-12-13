@@ -716,6 +716,25 @@ def _digest_plots() -> dict[str, object]:
     from ggcore.sf import st_point
 
     sf_data = sf_table({"a": [1.0, 2.0]}, geometry=[st_point(0.2, 0.3), st_point(0.6, 0.7)])
+    # SIL-1221：5 个独立 geom 的绘制入口各画一次（bump / circle / arc / pie / likert）。
+    bump = _table(
+        x=[0.1, 0.4, 0.7, 0.9, 0.1, 0.4, 0.7, 0.9],
+        y=[0.2, 0.5, 0.4, 0.7, 0.7, 0.4, 0.6, 0.3],
+        g=["a"] * 4 + ["b"] * 4,
+    )
+    circle = _table(x=[0.3, 0.7], y=[0.35, 0.6], r=[0.1, 0.15])
+    arc = _table(x=[0.5, 0.5], y=[0.5, 0.5], r=[0.3, 0.3], start=[0.0, 0.5], end=[1.5, 2.5])
+    pie = _table(
+        x=[0.3, 0.3, 0.7, 0.7],
+        y=[0.5, 0.5, 0.5, 0.5],
+        value=[1.0, 2.0, 2.0, 1.0],
+        g=["a", "b", "a", "b"],
+    )
+    likert = _table(
+        item=["a", "a", "a", "b", "b", "b"],
+        n=[1.0, 2.0, 3.0, 3.0, 2.0, 1.0],
+        resp=["x", "y", "z", "x", "y", "z"],
+    )
     return {
         # --- M3-2：空间几何 ---------------------------------------------------
         "sf": ggplot(sf_data) + registry.geom_sf(),
@@ -802,6 +821,14 @@ def _digest_plots() -> dict[str, object]:
         "function": ggplot(step, aes(x="x", y="y")) + registry.geom_function(stat="identity"),
         # SIL-866：默认 stat 是 `bin`（`geom_line(stat = "bin")` 的等价物）。
         "freqpoly": ggplot(freqpoly, aes(x="x", colour="g")) + registry.geom_freqpoly(bins=4),
+        # SIL-1221：独立 geom（bump / arc / pie / likert）。
+        "arc": ggplot(arc, aes(x="x", y="y", r="r", start="start", end="end"))
+        + registry.geom_arc(),
+        "bump": ggplot(bump, aes(x="x", y="y", colour="g")) + registry.geom_bump(),
+        "circle": ggplot(circle, aes(x="x", y="y", r="r")) + registry.geom_circle(fill="#4C78A8"),
+        "likert": ggplot(likert, aes(x="n", y="item", fill="resp")) + registry.geom_likert(),
+        "pie": ggplot(pie, aes(x="x", y="y", value="value", fill="g"))
+        + registry.geom_pie(radius=0.2),
     }
 
 
