@@ -1,9 +1,9 @@
 # 两条渲染腿的语义对拍（skia SVG × 浏览器 DOM SVG）
 
-- 时间：2026-12-13T11:23:33Z
+- 时间：2026-12-13T12:44:04Z
 - 复现：`pixi run viewer:parity:report`
-- 案例清单：544 条（`ci = true` 且三文件齐备）· 指纹 `sha256:b548563b93a20263`
-- 结论：pass 525 / fail 19 / error 0 / 共 544；最大像素差 0.000%（阈值 0.5%，均值 ≤ 1%）
+- 案例清单：548 条（`ci = true` 且三文件齐备）· 指纹 `sha256:f50e0d541a6c9b70`
+- 结论：pass 529 / fail 19 / error 0 / 共 548；最大像素差 0.000%（阈值 0.5%，均值 ≤ 1%）
 - 校验：`pixi run viewer:parity:report:check` —— 清单漂移、计数、失败名单任一处与实测对不上即红；手改本文件任何数字都会失败。
 - 同一份 IR 分别走 `SkiaSvgDevice`（字形轮廓、`<path>`，见 `docs/notes/device.md`）与查看器的 DOM SVG；两侧文字都轮廓化后比三层：颜色集合（完全相等）、墨迹包围盒（≤ 1 pt）与重心（≤ 1 pt）、墨迹差（≤ 0.5%）。
 
@@ -191,6 +191,10 @@
 | `scale-size-area` | `scale` | 3/3 | 0.000% | 1 pt | 0.34 pt | 0.029% | ✅ pass |
 | `scale-x-log10` | `scale` | 2/2 | 0.000% | 0 pt | 0.10 pt | 0.010% | ✅ pass |
 | `scale-y-log10` | `scale` | 2/2 | 0.000% | 0 pt | 0.07 pt | 0.009% | ✅ pass |
+| `sil1209-anno-highlight-line` | `annotation` | 6/6 | 0.000% | 0 pt | 0.02 pt | 0.005% | ✅ pass |
+| `sil1209-anno-marginal-boxplot` | `annotation` | 6/6 | 0.000% | 0 pt | 0.19 pt | 0.037% | ✅ pass |
+| `sil1209-anno-marginal-density` | `annotation` | 6/6 | 0.000% | 0 pt | 0.15 pt | 0.039% | ✅ pass |
+| `sil1209-anno-marginal-heatmap` | `annotation` | 6/6 | 0.000% | 0 pt | 0.00 pt | 0.000% | ✅ pass |
 | `sil1209-eq-beeswarm-basic` | `geom-point` | 5/5 | 0.000% | 0 pt | 0.10 pt | 0.043% | ✅ pass |
 | `sil1209-eq-beeswarm-grouped` | `geom-point` | 3/3 | 0.000% | 0 pt | 0.03 pt | 0.061% | ✅ pass |
 | `sil1209-eq-half-violin` | `geom-polygon` | 5/5 | 0.000% | 0 pt | 0.00 pt | 0.000% | ✅ pass |
@@ -649,14 +653,14 @@
 ```json
 {
   "signature": "viewer-parity/2",
-  "generated_at": "2026-12-13T11:23:33Z",
+  "generated_at": "2026-12-13T12:44:04Z",
   "command": "pixi run viewer:parity:report",
   "inventory": {
-    "cases": 544,
-    "sha256": "b548563b93a20263cfb19d7f3c3717f466103bd834bfa147762f02c93b0f132f"
+    "cases": 548,
+    "sha256": "f50e0d541a6c9b709ebee9910e6bfc463be10cd1fbc0fb726afcd6ded703eb06"
   },
   "counts": {
-    "pass": 525,
+    "pass": 529,
     "fail": 19,
     "error": 0
   },

@@ -219,10 +219,12 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 "examples:bump-chart" = "PYTHONPATH=src python examples/bump-chart/plot.py"
 "examples:circular-barplot" = "PYTHONPATH=src python examples/circular-barplot/plot.py"
 "examples:mirrored-density" = "PYTHONPATH=src python examples/mirrored-density/plot.py"
-# --- SIL-1211 · B1-EQ-GEOM：12 例等价 geom 写法 ---------------------------------
-# 目录约定：`examples:<name>` 重画 `examples/<name>/<name>.png|svg`——这里是
-# 12 例的 4×3 索引图。逐例的构图/断言走 `examples:sil1209:check`。
+# SIL-1212 / 计划 §4.2：11 例等价标注写法与降级（边际图、条件高亮、富文本/描边）。
+# `examples/sil1209/` 与 SIL-1211 共用：任务只定义一次，入口 `plot.py` 同时渲染
+# 两边的例子，文件名按组件前缀分开（`eq_anno.py` / `eq_geoms.py`）。逐例产物写入
+# examples/sil1209/out/（不入库）。
 "examples:sil1209" = "PYTHONPATH=src python examples/sil1209/plot.py"
+# --- SIL-1211 · B1-EQ-GEOM：12 例等价 geom 写法 ---------------------------------
 # 逐例构图、编码 IR（打印字节数）；`-- --check` 追加单图 IR ≤ 512 KiB 与
 # 蜂群任两点中心距 ≥ 2×半径 − 0.05 pt 两条断言。
 "examples:sil1209:check" = "PYTHONPATH=src python examples/sil1209/eq_geoms.py --check"
