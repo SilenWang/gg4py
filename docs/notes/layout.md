@@ -1076,12 +1076,20 @@ A→E  B→D  C→F   D→G  E→H  F→G     （3 列：ABC / DEF / GH）
 
 | 行 | 示例 | 布局用法 | 与源站的有意差异 |
 | ---: | --- | --- | --- |
-| 40 | Most basic Sankey（networkD3） | `sankey_layout`，重心排序 | 用 gg4py 的配色 / 间距；节点标签内嵌 |
-| 41 | Customize colors（networkD3） | 同上，换色板 | 流量按**源**上色（networkD3 可按链路给色，本轮不做逐链路色板） |
+| 40 | Most basic Sankey（networkD3） | `sankey_layout`，重心排序 | 用 gg4py 的配色 / 间距；前两列标签内嵌白字、**末列标签外置**（深色字，右侧 0.13 单位标签槽） |
+| 41 | Customize colors（networkD3） | 同上，换色板 | 流量按**源**上色（networkD3 可按链路给色，本轮不做逐链路色板）；末列标签同 40 |
 | 42 | Energy consumption（networkD3） | 4 列、重心排序 | 数据是等价的确定性合成集（320 单位，级级平衡），不是原站数据 |
 | 44 | Sankey bump chart（ggsankey + shadowtext） | 5 列等权节点，`order="input"` 锁名次 | 名次=列内顺序；文字用**八向 halo**（8 个白色 `text` + 实心字），不是真 `stroke`（IR 无该字段） |
 | 120 | Alluvial plot（SRplot / ggalluvial） | `alluvial_layout` + `weight="n"` | 类别顺序按首次出现（ggalluvial 默认按因子水平）；中间轴名内嵌 |
 | 154 | sankey + dot plot（SRplot） | 左冲积 + 右富集点图，`wrap_plots` 并排 | 点图只复刻 GeneRatio / Count / p.adjust 三个通道，检验与多重比较不在本轮 |
+
+2026-12-13 复审追加了**标签可读性门禁**：`--check` 用 `default_metrics()` 量每个
+**白色内嵌标签**的 bbox（9 个采样点：四角 + 边中点 + 中心），断言每点都被「节点
+矩形 ∪ 流量带」覆盖、且 bbox 不出面板 `xlim`；halo / 深色字不进判定，豁免名单为
+空。它拦住的正是 40/41 的旧毛病：末列节点贴着画布右缘，白字 `Transport` 居中后
+越过节点落在白页上（最远越出 `xlim` 0.89 pt）。修法是末列标签改用外置深色字
+（同 120 的两端列），`LAYOUT_X` 留 0.13 单位的右侧标签槽、`SCALE_X` 放到 1.07；
+只有 40/41 的 IR 因此变化，42/44/120/154 的逐例 sha256 不变（见 §11.6）。
 
 行 44 的 halo 口径与 `examples/sil1209/eq_anno.py` 的 `plot_113` 一致：8 个偏移
 各画一层白色 `text`，再画实心字；偏移用数据单位，1.2 pt ≈ 0.0018（5.6×4.0 in
@@ -1096,7 +1104,7 @@ A→E  B→D  C→F   D→G  E→H  F→G     （3 列：ABC / DEF / GH）
 ```
 pixi run test tests/test_layout_sankey.py      # 38 条：几何 / 端口 / 排序 / 冲积 / 确定性
 pixi run examples:sil1209:sankey:check         # 6 例的 T3 断言（挂在 pixi run check）
-pixi run examples:sil1209:sankey -- --sha      # 6 例 IR 的合并 sha256（跨进程各跑一次）
+pixi run examples:sil1209:sankey -- --sha      # 逐例 + 合并 sha256（跨进程各跑一次）
 pixi run gate:imports                          # numpy-only
 pixi run gate:determinism                      # 序列化确定性（占位 scene；本组件另有 --sha）
 pixi run docs:upstream-map:check               # 新模块已登记
@@ -1107,8 +1115,8 @@ dpi 150，面板尺寸从 gtable 实测后换算 pt）：
 
 | 行 | 节点 | 链路 | 单图 IR | 节点 y/高度偏差（≤0.1 pt） | 端口对齐 | 带宽/计数偏差（≤1e-12） | 交叉（输入→重心） | 场景 polygon 组 |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: |
-| 40 | 8 | 12 | 11 968 B | `2.725e-14 pt` | `6.814e-15 pt` | `8.674e-19` | 6 → 6 | 12 |
-| 41 | 8 | 12 | 11 973 B | `2.725e-14 pt` | `6.814e-15 pt` | `8.674e-19` | 6 → 6 | 12 |
+| 40 | 8 | 12 | 10 979 B | `2.725e-14 pt` | `6.814e-15 pt` | `8.674e-19` | 6 → 6 | 12 |
+| 41 | 8 | 12 | 10 984 B | `2.725e-14 pt` | `6.814e-15 pt` | `8.674e-19` | 6 → 6 | 12 |
 | 42 | 15 | 24 | 19 109 B | `1.682e-14 pt` | `0` | `0` | 30 → 18 | 24 |
 | 44 | 30 | 24 | 25 532 B | `0` | `0` | `0` | 8 → 8（`order="input"`） | 24 |
 | 120 | 8 | 12 | 14 614 B | `0` | `0` | `5.421e-20` | 7 → 7（`input`） | 12 |
@@ -1119,8 +1127,15 @@ dpi 150，面板尺寸从 gtable 实测后换算 pt）：
 - 「带宽/计数偏差」= `max |thickness/value − ky|`；同一个 `ky` 是构造出来的。
 - 「场景 polygon 组」= 从 IR 场景数 `polygon` 节点，与链路数严格相等（渲染腿的
   冒烟计数；节点矩形数 ≥ 节点数）。6 例合计 101 组。
-- 确定性：`--sha` 在 `PYTHONHASHSEED=0/12345/77` 三个进程里都是
-  `7ef96d9d2dd00fa1b1c0871014a9d1626bf62a6f177aebfd2aade854dfff4319`。
+- 「标签可读性」= 30 个白色内嵌标签（40/41 各 5、42 15、120 2、154 3）的 9 个采样
+  点全部落在「节点 ∪ 流量带」内且不出 `xlim`。门禁先在 `f02dc80` 上红 2 条
+  （40/41 的 `Transport`，越出 `xlim` 0.89 pt），修完末列标签后全绿——这条门禁
+  就是为了让「白字落到白页上」不再靠肉眼发现。
+- 确定性：`--sha` 在 `PYTHONHASHSEED=0/12345/77` 三个进程里合并摘要都是
+  `b6f976df381473c4054cf80521db3a6d152547f8e069441d9e4b35726424bfff`。逐例摘要
+  （`--sha` 每行一条）里 **42/44/120/154 与返工前逐字节相同**：
+  `0735536a…` / `a6205d83…` / `27109990…` / `ea44967e…`；只有 40/41 变
+  （`38572eec…` / `a42bccb9…`），因为末列标签移到了节点外。
 - 40/41 是 K₃,₂ 全连接（每源每载各一条），两列各有 3 次不可避免的交叉，重心法
   不能降到 0——这不是回归，`--check` 只断言「不增」；夹具与 42 才是降到 0 / 18
   的证据。

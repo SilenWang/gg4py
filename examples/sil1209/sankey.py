@@ -40,6 +40,7 @@ import sys
 from functools import cache
 from itertools import pairwise
 from pathlib import Path
+from typing import Any
 
 _HERE = Path(__file__).resolve().parent
 _SRC = _HERE.parents[1] / "src"
@@ -51,6 +52,7 @@ import numpy as np
 
 import ggskia  # noqa: F401  # 注册 skia 渲染后端（示例出图走真实设备）
 from ggcore.composition import Patchwork
+from ggcore.geom.base import POINT_PER_MM
 from ggcore.io import ggsave
 from ggcore.ir import encode
 from ggcore.layout import LayoutResult
@@ -107,8 +109,9 @@ SIZES = {
 }
 #: 布局自己的 x 范围（节点铺满这个区间）。
 LAYOUT_X = {
-    40: (0.0, 1.0),
-    41: (0.0, 1.0),
+    # 40/41 的末列标签放在节点右侧的标签槽里（行 120 同款），节点不铺到画布右缘。
+    40: (0.0, 0.87),
+    41: (0.0, 0.87),
     42: (0.0, 1.0),
     44: (0.02, 0.98),
     # 冲积图在两侧各留一段「标签槽」：节点画在 LAYOUT_X 里，SCALE_X 再往外扩，
@@ -122,13 +125,12 @@ LAYOUT_Y = {
     120: (0.07, 1.0),
     154: (0.07, 1.0),
 }
-SCALE_Y = {
-    44: (0.02, 0.98),
-}
+#: `_base_plot` 的 y 标度恒为 (0, 1)；这里只登记「与布局 ylim 不同」的画布跨度。
+SCALE_Y: dict[int, tuple[float, float]] = {}
 #: 画布的 x 范围（= 布局范围 + 标签槽）；`--check` 的 pt 换算按这个跨度算。
 SCALE_X = {
-    40: (0.0, 1.0),
-    41: (0.0, 1.0),
+    40: (0.0, 1.07),
+    41: (0.0, 1.07),
     42: (0.0, 1.0),
     44: (0.02, 0.98),
     120: (-0.42, 1.30),
@@ -137,6 +139,11 @@ SCALE_X = {
 INK = "#2B2B2B"
 PAPER = "#FFFFFF"
 FONT = 2.2
+
+#: `--check` 的标签可读性门禁：按行登记**白色内嵌标签**的 (frame, 字号 mm)。
+#: 只登记 `colour=PAPER` 的内嵌层——44 的深色字 + halo、各例的外置标签（INK）
+#: 不进判定（2026-12-13 复审口径：halo / 深色字豁免，豁免名单为空）。
+WHITE_LABELS: dict[int, list[tuple[dict[str, list], float]]] = {}
 
 # ---------------------------------------------------------------------------
 # 数据（全部确定性；没有随机数）
@@ -616,29 +623,54 @@ def _axis_titles(plot: ggplot, result: LayoutResult, names: tuple[str, ...]) -> 
 # ---------------------------------------------------------------------------
 
 
+def _labelled_energy_plot(
+    row: int, *, palette: dict[str, str], title: str, band_alpha: float
+) -> tuple[ggplot, tuple[float, float]]:
+    """行 40/41 的排版：前两列内嵌白字，末列标签放到右侧标签槽（深色字）。
+
+    末列节点右缘贴着流量场的右边界，白色内嵌标签居中后会越过节点落在白页上
+    （2026-12-13 复审的必修 2）；外置标签与行 120 的左右两端列同一写法。
+    """
+    result = layout_for(row)
+    plot = _base_plot(result, palette, x_limits=SCALE_X[row], band_alpha=band_alpha)
+    last = int(result.meta["n_layers"]) - 1
+    layer_of = _table_values(result, "layer").astype(int)
+    inside_rows = [index for index in range(result.table.nrows) if layer_of[index] != last]
+    frame = _inside_labels(result, rows=inside_rows)
+    WHITE_LABELS[row] = [(frame, FONT)]
+    plot = _text(plot, frame, size=FONT, colour=PAPER, fontface="bold")
+    outside = _outside_labels(result, layer=last, side="right", dx=0.012, size=FONT - 0.2)
+    plot = _text(plot, outside, size=FONT - 0.2, colour=INK, hjust=0.0)
+    return _title(plot, title), SIZES[row]
+
+
 def plot_40() -> tuple[ggplot, tuple[float, float]]:
     """行 40 · Most basic Sankey Diagram：三列、八节点、十二条流量。"""
-    result = layout_for(40)
-    plot = _base_plot(result, PALETTE["40"], x_limits=SCALE_X[40])
-    plot = _text(plot, _inside_labels(result), size=FONT, colour=PAPER, fontface="bold")
-    plot = _title(plot, "Energy flow: sources \u2192 carriers \u2192 sectors")
-    return plot, SIZES[40]
+    return _labelled_energy_plot(
+        40,
+        palette=PALETTE["40"],
+        title="Energy flow: sources \u2192 carriers \u2192 sectors",
+        band_alpha=0.55,
+    )
 
 
 def plot_41() -> tuple[ggplot, tuple[float, float]]:
     """行 41 · Customize colors：同一张图，自定义节点 / 流量配色。"""
-    result = layout_for(41)
-    plot = _base_plot(result, PALETTE["41"], x_limits=SCALE_X[41], band_alpha=0.5)
-    plot = _text(plot, _inside_labels(result), size=FONT, colour=PAPER, fontface="bold")
-    plot = _title(plot, "Custom colours per node (flows inherit the source)")
-    return plot, SIZES[41]
+    return _labelled_energy_plot(
+        41,
+        palette=PALETTE["41"],
+        title="Custom colours per node (flows inherit the source)",
+        band_alpha=0.5,
+    )
 
 
 def plot_42() -> tuple[ggplot, tuple[float, float]]:
     """行 42 · Sankey Diagram for energy consumption：四级 5 → 3 → 4 → 3。"""
     result = layout_for(42)
     plot = _base_plot(result, PALETTE["42"], x_limits=SCALE_X[42], band_alpha=0.5)
-    plot = _text(plot, _inside_labels(result), size=FONT - 0.1, colour=PAPER, fontface="bold")
+    frame = _inside_labels(result)
+    WHITE_LABELS[42] = [(frame, FONT - 0.1)]
+    plot = _text(plot, frame, size=FONT - 0.1, colour=PAPER, fontface="bold")
     plot = _title(plot, "Energy consumption by source, carrier, sector and end use")
     return plot, SIZES[42]
 
@@ -670,20 +702,16 @@ def plot_120() -> tuple[ggplot, tuple[float, float]]:
     """行 120 · Alluvial plot：Titanic 的 Class × Sex × Survived（2201 人）。"""
     result = layout_for(120)
     plot = _base_plot(result, PALETTE["120"], x_limits=SCALE_X[120], band_alpha=0.6)
-    # 两端列的标签放到画布外侧（那里没有流量带）；中间列的类别名竖排进节点。
+    # 两端列的标签放到画布外侧（那里没有流量带）；中间列的类别名内嵌进节点。
     left = _outside_labels(result, layer=0, side="left", dx=-0.025, size=FONT - 0.2)
     right = _outside_labels(result, layer=2, side="right", dx=0.025, size=FONT - 0.2)
     plot = _text(plot, _merge(left, right), size=FONT - 0.2, colour=INK)
     middle_rows = [
         row for row in range(result.table.nrows) if int(_table_values(result, "layer")[row]) == 1
     ]
-    plot = _text(
-        plot,
-        _inside_labels(result, rows=middle_rows),
-        size=FONT - 0.5,
-        colour=PAPER,
-        fontface="bold",
-    )
+    middle = _inside_labels(result, rows=middle_rows)
+    WHITE_LABELS[120] = [(middle, FONT - 0.5)]
+    plot = _text(plot, middle, size=FONT - 0.5, colour=PAPER, fontface="bold")
     plot = _axis_titles(plot, result, ("Class", "Sex", "Survived"))
     plot = _title(plot, "Titanic survivors by class and sex (alluvial)")
     return plot, SIZES[120]
@@ -699,13 +727,9 @@ def plot_154_left() -> tuple[ggplot, tuple[float, float]]:
     middle_rows = [
         row for row in range(result.table.nrows) if int(_table_values(result, "layer")[row]) == 1
     ]
-    plot = _text(
-        plot,
-        _inside_labels(result, rows=middle_rows),
-        size=FONT - 0.6,
-        colour=PAPER,
-        fontface="bold",
-    )
+    middle = _inside_labels(result, rows=middle_rows)
+    WHITE_LABELS[154] = [(middle, FONT - 0.6)]
+    plot = _text(plot, middle, size=FONT - 0.6, colour=PAPER, fontface="bold")
     plot = _axis_titles(plot, result, ("DEG direction", "Cluster", "KEGG pathway"))
     return _title(plot, "DEGs flow into pathways", size=8.8), SIZES[154]
 
@@ -814,6 +838,105 @@ def _reference_stack(result: LayoutResult) -> np.ndarray:
     return reference
 
 
+# ---------------------------------------------------------------------------
+# 标签可读性门禁（2026-12-13 复审追加）
+# ---------------------------------------------------------------------------
+
+
+def _point_in_polygon(points: np.ndarray, polygon: np.ndarray) -> np.ndarray[Any, Any]:
+    """射线法：``points`` (k, 2) 是否落在 ``polygon`` (n, 2) 内（边界按内）。"""
+    x = points[:, 0][:, None]
+    y = points[:, 1][:, None]
+    x0 = polygon[:, 0][None, :]
+    y0 = polygon[:, 1][None, :]
+    x1 = np.roll(polygon[:, 0], -1)[None, :]
+    y1 = np.roll(polygon[:, 1], -1)[None, :]
+    dy = np.where(y1 == y0, 1.0, y1 - y0)  # 水平边不参与求交，避免除零
+    crosses = ((y0 > y) != (y1 > y)) & (x < (x1 - x0) * (y - y0) / dy + x0)
+    return (np.count_nonzero(crosses, axis=1) % 2) == 1
+
+
+def _band_polygons(result: LayoutResult) -> list[np.ndarray[Any, Any]]:
+    """``layers["bands"]`` 按 ``link`` 分组的闭合折线（每条流量带一个多边形）。"""
+    bands = result.layer("bands")
+    x = np.asarray(bands.column("x").values)
+    y = np.asarray(bands.column("y").values)
+    link = np.asarray(bands.column("link").values).astype(int)
+    return [
+        np.column_stack([x[link == index], y[link == index]])
+        for index in range(int(link.max()) + 1)
+    ]
+
+
+def _label_gate(
+    row: int,
+    result: LayoutResult,
+    panel: tuple[float, float],
+    *,
+    tolerance: float = 1e-9,
+) -> tuple[list[str], int]:
+    """白色内嵌标签的 bbox 采样点必须落在「节点矩形 ∪ 流量带」内、且不出面板 xlim。
+
+    采样 9 点（四角 + 边中点 + 中心）；字号换 pt 用 ``default_metrics()``（表度量，
+    与浏览器 / 门禁同一份）。返回 ``(失败描述, 参与判定的标签数)``。
+    """
+    metrics = default_metrics()
+    x_low, x_high = SCALE_X[row]
+    x_pt = panel[0] / (x_high - x_low)
+    y_pt = panel[1] / 1.0  # `_base_plot` 的 y 标度恒为 (0, 1)
+    nodes = {
+        name: np.asarray(result.table.column(name).values)
+        for name in ("xmin", "xmax", "ymin", "ymax")
+    }
+    polygons = _band_polygons(result)
+    failures: list[str] = []
+    checked = 0
+    for frame, size_mm in WHITE_LABELS.get(row, []):
+        for x_value, y_value, label in zip(frame["x"], frame["y"], frame["label"], strict=True):
+            checked += 1
+            fontsize = size_mm * POINT_PER_MM
+            width_pt = metrics.strwidth(label, fontsize=fontsize, cex=1.0) * 72.0
+            height_pt = metrics.strheight(label, fontsize=fontsize, cex=1.0) * 72.0
+            half_w = width_pt / x_pt / 2.0
+            half_h = height_pt / y_pt / 2.0
+            x = float(x_value)
+            y = float(y_value)
+            offsets = (
+                (-half_w, -half_h),
+                (0.0, -half_h),
+                (half_w, -half_h),
+                (-half_w, 0.0),
+                (0.0, 0.0),
+                (half_w, 0.0),
+                (-half_w, half_h),
+                (0.0, half_h),
+                (half_w, half_h),
+            )
+            points = np.array([(x + dx, y + dy) for dx, dy in offsets], dtype=np.float64)
+            # 1) bbox 不出面板 xlim；2) 每个采样点都被「节点 ∪ 流量带」覆盖。
+            over_x = np.maximum(0.0, np.maximum(x_low - points[:, 0], points[:, 0] - x_high))
+            beyond = float(over_x.max()) * x_pt
+            covered = np.zeros(points.shape[0], dtype=bool)
+            for xmin, xmax, ymin, ymax in zip(
+                nodes["xmin"], nodes["xmax"], nodes["ymin"], nodes["ymax"], strict=True
+            ):
+                covered |= (
+                    (points[:, 0] >= xmin - tolerance)
+                    & (points[:, 0] <= xmax + tolerance)
+                    & (points[:, 1] >= ymin - tolerance)
+                    & (points[:, 1] <= ymax + tolerance)
+                )
+            for polygon in polygons:
+                covered |= _point_in_polygon(points, polygon)
+            blank = int(np.count_nonzero(~covered))
+            if beyond > 0.0 or blank:
+                failures.append(
+                    f"row {row} · {label!r}：{blank}/9 个采样点落在白页上，"
+                    f"最远越出面板 xlim {beyond:.2f} pt"
+                )
+    return failures, checked
+
+
 def check() -> dict[str, float]:
     """逐例复跑验收断言，返回实测数字（``main --check`` 打印）。"""
     numbers: dict[str, float] = {}
@@ -848,6 +971,8 @@ def check() -> dict[str, float]:
     worst_ratio = 0.0
     worst_ir = 0.0
     total_polygons = 0
+    label_failures: list[str] = []
+    label_checked = 0
     for row in ROWS:
         result = layout_for(row)
         figure, size = PLOTS[row]()
@@ -919,6 +1044,16 @@ def check() -> dict[str, float]:
         assert polygons == values.size, (row, polygons, values.size)
         assert counts.get("rect", 0) >= result.table.nrows
 
+        # 4) 标签可读性：白色内嵌标签的 bbox 采样点必须落在填充上、不出面板 xlim。
+        failures, checked = _label_gate(row, result, (panel_width, panel_height))
+        label_checked += checked
+        if failures:
+            for failure in failures:
+                print(f"label-gate: FAIL {failure}")
+            label_failures.extend(failures)
+        else:
+            print(f"label-gate: row {row} ok（{checked} 个白色内嵌标签）")
+
         print(
             f"row {row:3d}: nodes {result.table.nrows:2d} links {values.size:2d} "
             f"ir {len(payload):6d} B  y/h {y_error_pt:.3e} pt  port {port_error:.3e} pt  "
@@ -927,6 +1062,8 @@ def check() -> dict[str, float]:
             f"polygons {polygons}"
         )
 
+    assert not label_failures, f"标签可读性门禁红了 {len(label_failures)} 条：{label_failures}"
+    numbers["labels_checked"] = float(label_checked)
     numbers.update(
         {
             "rows": float(len(ROWS)),
@@ -940,14 +1077,16 @@ def check() -> dict[str, float]:
     return numbers
 
 
+def row_digests() -> dict[int, str]:
+    """逐例 IR 的 sha256（跨进程跑两次应逐字节相同；`--sha` 逐行打印）。"""
+    return {row: hashlib.sha256(encode(_scene(*PLOTS[row]()))).hexdigest() for row in ROWS}
+
+
 def digest() -> str:
-    """6 例 IR 的合并 sha256（跨进程跑两次应逐字节相同）。"""
+    """6 例 IR 的合并 sha256（由逐例摘要再哈希，保证与行序无关的可重算性）。"""
     hasher = hashlib.sha256()
-    for row in ROWS:
-        figure, size = PLOTS[row]()
-        payload = encode(_scene(figure, size))
-        hasher.update(f"{row}:{len(payload)}:".encode())
-        hasher.update(payload)
+    for row, value in row_digests().items():
+        hasher.update(f"{row}:{value}:".encode())
     return hasher.hexdigest()
 
 
@@ -973,7 +1112,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.sha:
-        print(f"sankey-ir-sha256: {digest()}")
+        digests = row_digests()
+        for row, value in digests.items():
+            print(f"sankey-ir-sha256: row {row} {value}")
+        print(f"sankey-ir-sha256: all {digest()}")
         return 0
     if args.check:
         numbers = check()
@@ -983,7 +1125,7 @@ def main(argv: list[str] | None = None) -> int:
                 "（门槛 0.1）；端口对齐 {worst_port_pt:.3e} pt；"
                 "带宽/计数偏差 {worst_ratio:.3e}（≤1e-12）；"
                 "最大单图 IR {worst_ir:.0f} B（预算 524288）；"
-                "polygon 组 {polygons:.0f}"
+                "polygon 组 {polygons:.0f}；白色内嵌标签 {labels_checked:.0f} 个全部落在填充上"
             ).format(**numbers)
         )
         return 0
