@@ -202,3 +202,46 @@ pixi run gate:pyodide                       # 544 条 case 在 CPython / Pyodide
 pixi run -e refs examples:sil1209:refs      # 重画 12 张 expected.svg（需 R 4.5.3）
 pixi run cases:matrix                       # 逐例渲染 + 像素对拍 + 重写 matrix.md
 ```
+
+## B2-TREEMAP · 矩形树布局（4 例，SIL-1217）
+
+代码 `src/ggcore/layout/treemap.py`（纯 numpy，逐条对齐 `treemapify` 2.5.x 的
+squarified 算法；排序 / 并列 / 嵌套口径见 `docs/notes/layout.md` §2），示例
+`examples/sil1209/layout_treemap.py`。4 例都只输出 `ColumnTable`，用现有
+`geom_rect` + `geom_text` 绘制，**内核零改动、不新增 geom / IR / 渲染器**。
+
+| 行 | 原例（R Graph Gallery / SRplot） | 函数 | 布局 | 验收 |
+| ---: | --- | --- | --- | --- |
+| 101 | Most basic treemap with R | `plot_101` | squarified，单层 8 tile | T3（几何 + 双渲染器） |
+| 102 | Treemap with subgroups | `plot_102` | squarified + `subgroup="continent"` | T3 |
+| 103 | Customize your R treemap | `plot_103` | `start="topright"`，`layout="scol"` | T3 |
+| 134 | treemap（SRplot） | `plot_134` | squarified + `subgroup="region"` | T3 |
+
+### 实测（`pixi run examples:sil1209:treemap:check`）
+
+| 行 | tile 数 | 面积误差 | 重叠面积 | 分组包含 | 单图 IR |
+| ---: | ---: | ---: | ---: | --- | ---: |
+| 101 | 8 | 4.822e-16 | 0 | yes | 2025 B |
+| 102 | 8 | 2.411e-16 | 0 | yes | 1805 B |
+| 103 | 6 | 1.542e-16 | 0 | yes | 1834 B |
+| 134 | 8 | 3.747e-16 | 0 | yes（仅浮点 3.838e-17） | 1773 B |
+
+门槛：面积误差 ≤ 0.5%、无重叠、子 tile 在分组矩形与 `[0, 1]` 内、单图 IR
+≤ 512 KiB。21 条单测在 `tests/test_layout_treemap.py`（金标准坐标、稳定降序、
+嵌套顺序、padding、四种 start、丢 NA / 非正值）。
+
+### 为什么是 T3
+
+计划 §5.3 写 T2（`r-treemapify`），但 `pixi.toml` 还没有 `refs-ext-layout`
+feature/environment；按计划 §2.1 的兜底条款退 T3，不降阈值。示例已带
+`--emit-data`（导出与 R 参考同源的 CSV），`refs-ext-layout` 落地后补
+`docs/cases/sil1209-treemap-*/expected.png` 即可，布局代码不用改。
+
+### 复现
+
+```bash
+pixi run test tests/test_layout_treemap.py       # 21 条单测
+pixi run examples:sil1209:treemap:check          # 4 例几何 + IR 预算
+pixi run examples:sil1209:treemap                # 写 examples/sil1209/out/*.svg|png
+pixi run examples:sil1209:treemap -- --emit-data .pixi/sil1209-data
+```

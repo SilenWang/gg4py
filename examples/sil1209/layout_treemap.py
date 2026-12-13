@@ -1,0 +1,461 @@
+"""SIL-1217 · B2-TREEMAP：4 例矩形树图（行 101 / 102 / 103 / 134）。
+
+布局在 ``src/ggcore/layout/treemap.py``（纯 numpy，口径对齐 R ``treemapify``），
+本文件只负责把 ``ColumnTable`` 交给现有的 ``geom_rect`` + ``geom_text`` 画出来，
+**不改内核、不新增 geom、不改注册表**。
+
+| 行号 | 函数 | 图形 | 布局 |
+| ---: | --- | --- | --- |
+| 101 | ``plot_101()`` | 最基础的矩形树图（单层） | squarified，7 个 tile |
+| 102 | ``plot_102()`` | 带分组的矩形树图（两级嵌套） | squarified + ``subgroup="continent"`` |
+| 103 | ``plot_103()`` | 自定义配色 / 起始角 / 数值标签 | squarified + ``start="topright"`` |
+| 134 | ``plot_134()`` | SRplot 风格：区域 → 条目两级 + 数值 | squarified 两级嵌套 |
+
+命令：
+
+```
+pixi run examples:sil1209:treemap                # 逐例写 out/<行号>-<slug>.{svg,png}
+pixi run examples:sil1209:treemap:check          # 几何 / 面积 / 不重叠 / IR 预算断言
+pixi run examples:sil1209:treemap -- --emit-data .pixi/sil1209-data
+```
+
+参考图口径：``refs-ext-layout``（``r-treemapify``）当前未在 ``pixi.toml`` 里解出，
+按计划 §2.1 退 **T3**——几何夹具 + 双渲染器门槛 + 本文的示例签收；T2 的入口与
+数据导出（``--emit-data``）已就位，等环境解出后可直接补参考 PNG，不改布局代码。
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import sys
+from pathlib import Path
+
+import numpy as np
+
+from ggcore.ir import encode
+from ggcore.layout import assemble_table
+from ggcore.layout.treemap import treemapify
+from ggcore.plot import (
+    aes,
+    coord_fixed,
+    geom_rect,
+    geom_text,
+    ggplot,
+    labs,
+    scale_fill_manual,
+    scale_x_continuous,
+    scale_y_continuous,
+    theme_void,
+)
+from ggcore.plotspec import build_scene
+from ggcore.theme import theme
+from ggio.frame import to_column_table
+
+SIZE_IN = (4.0, 4.0)
+ROWS = (101, 102, 103, 134)
+IR_LIMIT = 512 * 1024
+#: 验收门槛：面积误差 ≤ 0.5%（计划 §5.3）。
+AREA_TOL = 0.005
+
+SLUGS = {
+    101: "treemap-basic",
+    102: "treemap-subgroups",
+    103: "treemap-custom",
+    134: "treemap-srplot",
+}
+
+#: G20 口径的迷你数据集（国家 / 大洲 / GDP，单位：万亿美元）。
+G20 = {
+    "country": [
+        "China",
+        "United States",
+        "Japan",
+        "Germany",
+        "India",
+        "United Kingdom",
+        "France",
+        "Brazil",
+    ],
+    "continent": [
+        "Asia",
+        "North America",
+        "Asia",
+        "Europe",
+        "Asia",
+        "Europe",
+        "Europe",
+        "South America",
+    ],
+    "gdp": [19.9, 19.4, 5.1, 4.5, 3.5, 3.3, 3.0, 2.1],
+}
+
+DATA: dict[int, dict[str, list[object]]] = {
+    101: G20,
+    102: G20,
+    103: {
+        "sector": ["Energy", "Industry", "Transport", "Buildings", "Agriculture", "Other"],
+        "share": [31.0, 24.0, 18.0, 12.0, 9.0, 6.0],
+    },
+    134: {
+        "region": ["North", "North", "North", "South", "South", "East", "East", "West"],
+        "item": ["N-1", "N-2", "N-3", "S-1", "S-2", "E-1", "E-2", "W-1"],
+        "value": [18.0, 11.0, 7.0, 14.0, 6.0, 12.0, 8.0, 5.0],
+    },
+}
+
+PALETTES: dict[int, dict[str, str]] = {
+    101: {
+        "Asia": "#4e79a7",
+        "North America": "#f28e2b",
+        "Europe": "#59a14f",
+        "South America": "#e15759",
+    },
+    102: {
+        "Asia": "#4e79a7",
+        "North America": "#f28e2b",
+        "Europe": "#59a14f",
+        "South America": "#e15759",
+    },
+    103: {
+        "Energy": "#264653",
+        "Industry": "#2a9d8f",
+        "Transport": "#e9c46a",
+        "Buildings": "#f4a261",
+        "Agriculture": "#e76f51",
+        "Other": "#8d99ae",
+    },
+    134: {
+        "North": "#5b8ff9",
+        "South": "#5ad8a6",
+        "East": "#f6bd16",
+        "West": "#e8684a",
+    },
+}
+
+
+# ---------------------------------------------------------------------------
+# 布局：4 例各自返回一张 ColumnTable
+# ---------------------------------------------------------------------------
+
+
+def layout_101():
+    return treemapify(to_column_table(DATA[101]), "gdp")
+
+
+def layout_102():
+    return treemapify(to_column_table(DATA[102]), "gdp", subgroup="continent")
+
+
+def layout_103():
+    return treemapify(to_column_table(DATA[103]), "share", start="topright", layout="scol")
+
+
+def layout_134():
+    return treemapify(to_column_table(DATA[134]), "value", subgroup="region")
+
+
+LAYOUTS = {101: layout_101, 102: layout_102, 103: layout_103, 134: layout_134}
+
+
+# ---------------------------------------------------------------------------
+# 绘图
+# ---------------------------------------------------------------------------
+
+
+def _decorated(result, fill: str, label: str, value: str | None = None):
+    """在布局表上补中心点与标签列；不改变 rects 本身。"""
+    xmin = result.column("xmin").values
+    xmax = result.column("xmax").values
+    ymin = result.column("ymin").values
+    ymax = result.column("ymax").values
+    columns = {name: result.column(name) for name in result.names}
+    columns["cx"] = (xmin + xmax) / 2.0
+    columns["cy"] = (ymin + ymax) / 2.0
+    columns["fill_key"] = result.column(fill)
+    if value is None:
+        columns["lab"] = result.column(label)
+    else:
+        columns["lab"] = [
+            f"{name}\n{amount:g}"
+            for name, amount in zip(
+                result.column(label).values.tolist(),
+                result.column(value).values.tolist(),
+                strict=True,
+            )
+        ]
+    return assemble_table(columns)
+
+
+def _group_rects(result, levels: tuple[str, ...]):
+    """每一级分组的包围盒：子 tile 完全填满父矩形，所以 bbox 就是父矩形。"""
+    tables = []
+    xmin = result.column("xmin").values
+    xmax = result.column("xmax").values
+    ymin = result.column("ymin").values
+    ymax = result.column("ymax").values
+    keys = tuple(result.column(name).values for name in levels)
+    if not keys:
+        return tables
+    combinations = list(zip(*keys, strict=True))
+    order: dict[tuple[object, ...], None] = {}
+    for row in combinations:
+        order.setdefault(row, None)
+    bounds = []
+    for row in order:
+        mask = [item == row for item in combinations]
+        bounds.append(
+            (
+                float(xmin[mask].min()),
+                float(ymin[mask].min()),
+                float(xmax[mask].max()),
+                float(ymax[mask].max()),
+            )
+        )
+    columns = {f"group_{index}": [row[index] for row in order] for index in range(len(levels))}
+    columns["xmin"] = [rect[0] for rect in bounds]
+    columns["ymin"] = [rect[1] for rect in bounds]
+    columns["xmax"] = [rect[2] for rect in bounds]
+    columns["ymax"] = [rect[3] for rect in bounds]
+    tables.append(assemble_table(columns))
+    return tables
+
+
+def plot_101():
+    result = layout_101()
+    decorated = _decorated(result, "continent", "country")
+    return (
+        ggplot(
+            decorated,
+            aes(xmin="xmin", xmax="xmax", ymin="ymin", ymax="ymax", fill="fill_key"),
+        )
+        + geom_rect(colour="white", linewidth=0.8)
+        + geom_text(mapping=aes(x="cx", y="cy", label="lab"), size=2.6, colour="white")
+        + scale_fill_manual(values=PALETTES[101])
+        + scale_x_continuous(limits=(0.0, 1.0), expand=(0.0, 0.0))
+        + scale_y_continuous(limits=(0.0, 1.0), expand=(0.0, 0.0))
+        + coord_fixed()
+        + labs(title="Most basic treemap with R")
+        + theme_void(base_size=10)
+        + theme(**{"legend.position": "none"})
+    )
+
+
+def plot_102():
+    result = layout_102()
+    decorated = _decorated(result, "continent", "country")
+    borders = _group_rects(result, ("continent",))
+    figure = (
+        ggplot(
+            decorated,
+            aes(xmin="xmin", xmax="xmax", ymin="ymin", ymax="ymax", fill="fill_key"),
+        )
+        + geom_rect(colour="grey35", linewidth=0.3)
+        + geom_text(mapping=aes(x="cx", y="cy", label="lab"), size=2.4, colour="white")
+        + scale_fill_manual(values=PALETTES[102])
+        + scale_x_continuous(limits=(0.0, 1.0), expand=(0.0, 0.0))
+        + scale_y_continuous(limits=(0.0, 1.0), expand=(0.0, 0.0))
+        + coord_fixed()
+        + labs(title="Treemap with subgroups")
+        + theme_void(base_size=10)
+        + theme(**{"legend.position": "none"})
+    )
+    for groups in borders:
+        figure = figure + geom_rect(
+            data=groups,
+            mapping=aes(xmin="xmin", xmax="xmax", ymin="ymin", ymax="ymax"),
+            fill=None,
+            colour="white",
+            linewidth=1.4,
+            inherit_aes=False,
+        )
+    return figure
+
+
+def plot_103():
+    result = layout_103()
+    decorated = _decorated(result, "sector", "sector", value="share")
+    return (
+        ggplot(
+            decorated,
+            aes(xmin="xmin", xmax="xmax", ymin="ymin", ymax="ymax", fill="fill_key"),
+        )
+        + geom_rect(colour="white", linewidth=1.0)
+        + geom_text(mapping=aes(x="cx", y="cy", label="lab"), size=2.5, colour="white")
+        + scale_fill_manual(values=PALETTES[103])
+        + scale_x_continuous(limits=(0.0, 1.0), expand=(0.0, 0.0))
+        + scale_y_continuous(limits=(0.0, 1.0), expand=(0.0, 0.0))
+        + coord_fixed()
+        + labs(title="Customize your R treemap")
+        + theme_void(base_size=10)
+        + theme(**{"legend.position": "none"})
+    )
+
+
+def plot_134():
+    result = layout_134()
+    decorated = _decorated(result, "region", "item", value="value")
+    borders = _group_rects(result, ("region",))
+    figure = (
+        ggplot(
+            decorated,
+            aes(xmin="xmin", xmax="xmax", ymin="ymin", ymax="ymax", fill="fill_key"),
+        )
+        + geom_rect(colour="white", linewidth=0.8)
+        + geom_text(mapping=aes(x="cx", y="cy", label="lab"), size=2.3, colour="white")
+        + scale_fill_manual(values=PALETTES[134])
+        + scale_x_continuous(limits=(0.0, 1.0), expand=(0.0, 0.0))
+        + scale_y_continuous(limits=(0.0, 1.0), expand=(0.0, 0.0))
+        + coord_fixed()
+        + labs(title="treemap")
+        + theme_void(base_size=10)
+        + theme(**{"legend.position": "none"})
+    )
+    for groups in borders:
+        figure = figure + geom_rect(
+            data=groups,
+            mapping=aes(xmin="xmin", xmax="xmax", ymin="ymin", ymax="ymax"),
+            fill=None,
+            colour="white",
+            linewidth=1.4,
+            inherit_aes=False,
+        )
+    return figure
+
+
+PLOTS = {101: plot_101, 102: plot_102, 103: plot_103, 134: plot_134}
+
+
+# ---------------------------------------------------------------------------
+# 验收
+# ---------------------------------------------------------------------------
+
+
+def _rects(result):
+    return np.column_stack(
+        [result.column(name).values for name in ("xmin", "ymin", "xmax", "ymax")]
+    )
+
+
+AREA_COLUMN = {101: "gdp", 102: "gdp", 103: "share", 134: "value"}
+
+
+def _metrics(result, area_column: str):
+    rects = _rects(result)
+    areas = (rects[:, 2] - rects[:, 0]) * (rects[:, 3] - rects[:, 1])
+    weights = np.asarray(result.column(area_column).values, dtype=np.float64)
+    expected = weights / weights.sum()
+    area_error = float(np.max(np.abs(areas - expected) / expected))
+    overlap = 0.0
+    for i in range(rects.shape[0]):
+        for j in range(i + 1, rects.shape[0]):
+            dx = min(rects[i, 2], rects[j, 2]) - max(rects[i, 0], rects[j, 0])
+            dy = min(rects[i, 3], rects[j, 3]) - max(rects[i, 1], rects[j, 1])
+            overlap = max(overlap, max(0.0, dx) * max(0.0, dy))
+    inside = bool(
+        np.all(rects[:, 0] >= -1e-12)
+        and np.all(rects[:, 1] >= -1e-12)
+        and np.all(rects[:, 2] <= 1.0 + 1e-12)
+        and np.all(rects[:, 3] <= 1.0 + 1e-12)
+    )
+    return area_error, overlap, inside
+
+
+def _level_containment(result, levels: tuple[str, ...]) -> bool:
+    """子 tile 必须完全落在每一级分组的包围盒里。"""
+    rects = _rects(result)
+    for level in levels:
+        groups = result.column(level).values
+        for group in dict.fromkeys(groups.tolist()):
+            rows = groups == group
+            bounds = (
+                rects[rows, 0].min(),
+                rects[rows, 1].min(),
+                rects[rows, 2].max(),
+                rects[rows, 3].max(),
+            )
+            if (
+                np.any(rects[rows, 0] < bounds[0] - 1e-12)
+                or np.any(rects[rows, 1] < bounds[1] - 1e-12)
+                or np.any(rects[rows, 2] > bounds[2] + 1e-12)
+                or np.any(rects[rows, 3] > bounds[3] + 1e-12)
+            ):
+                return False
+    return True
+
+
+def check() -> int:
+    problems: list[str] = []
+    for row in ROWS:
+        result = LAYOUTS[row]()
+        area_error, overlap, inside = _metrics(result, AREA_COLUMN[row])
+        levels = tuple(name for name in ("continent", "region") if name in result.names)
+        nested_ok = _level_containment(result, levels)
+        scene = build_scene({"plot": PLOTS[row](), "size": list(SIZE_IN)})
+        size = len(encode(scene))
+        print(
+            f"row {row:>3}  tiles {result.nrows:>2}  "
+            f"area_err {area_error:.3e}  overlap {overlap:.3e}  "
+            f"inside {'yes' if inside else 'NO'}  nested {'ok' if nested_ok else 'NO'}  "
+            f"IR {size:>6} B"
+        )
+        if area_error > AREA_TOL:
+            problems.append(f"行 {row}: 面积误差 {area_error:.3e} > {AREA_TOL:.3f}")
+        if overlap > 1e-12:
+            problems.append(f"行 {row}: tile 重叠 {overlap:.3e}")
+        if not inside:
+            problems.append(f"行 {row}: 有 tile 跑出 [0, 1]")
+        if not nested_ok:
+            problems.append(f"行 {row}: 子 tile 跑出分组矩形")
+        if size > IR_LIMIT:
+            problems.append(f"行 {row}: IR {size} B > {IR_LIMIT} B")
+    if problems:
+        for problem in problems:
+            print(f"FAIL {problem}", file=sys.stderr)
+        return 1
+    print("ok: 4 例面积误差 ≤ 0.5%、无重叠、分组包含成立、单图 IR ≤ 512 KiB")
+    return 0
+
+
+def render(directory: Path) -> int:
+    from gg4py import ggsave
+
+    directory.mkdir(parents=True, exist_ok=True)
+    for row in ROWS:
+        for suffix in ("svg", "png"):
+            path = directory / f"{row:03d}-{SLUGS[row]}.{suffix}"
+            ggsave(PLOTS[row](), path, width=SIZE_IN[0], height=SIZE_IN[1])
+            print(f"row {row:>3} → {path}")
+    return 0
+
+
+def emit_data(directory: Path) -> int:
+    directory.mkdir(parents=True, exist_ok=True)
+    for row in ROWS:
+        columns = DATA[row]
+        names = list(columns)
+        path = directory / f"row-{row}.csv"
+        with path.open("w", newline="", encoding="utf-8") as handle:
+            writer = csv.writer(handle)
+            writer.writerow(names)
+            for index in range(len(columns[names[0]])):
+                writer.writerow([columns[name][index] for name in names])
+        print(f"wrote {path}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true")
+    parser.add_argument("--emit-data", type=Path, default=None, metavar="DIR")
+    parser.add_argument("--out", type=Path, default=Path("examples/sil1209/out"), metavar="DIR")
+    options = parser.parse_args(argv)
+    if options.emit_data is not None:
+        return emit_data(options.emit_data)
+    if options.check:
+        return check()
+    return render(options.out)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
