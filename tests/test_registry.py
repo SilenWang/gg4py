@@ -68,6 +68,12 @@ EXPECTED = {
         "freqpoly",
         # SIL-1214：图片背景（`annotation_raster` / `geom_image`）
         "image",
+        # SIL-1221：5 个独立 geom（bump / arc / pie / likert 家族）
+        "arc",
+        "bump",
+        "circle",
+        "likert",
+        "pie",
     ),
     "stat": (
         "identity",

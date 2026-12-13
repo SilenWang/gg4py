@@ -29,6 +29,7 @@ ggplot2 的 `geom_point()` / `theme_grey()` / `scale_x_log10()` 这类函数在�
 
 from __future__ import annotations
 
+import math
 import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
@@ -1040,6 +1041,62 @@ GEOM_SPECS: Mapping[str, GeomSpec] = MappingProxyType(
         # （`_image_layer_factory`），绘制交给 `ggcore.geom.image.ImageRenderer`。
         # 没有默认美学：图片不描边 / 不填充。
         "image": GeomSpec(("xmin", "xmax", "ymin", "ymax"), {}),
+        # SIL-1221（B2-GEOM）：5 个独立 geom（扩展包 / SRplot 的等价实现）。
+        # 按名字字母序插在末尾，既有 54 个名字的顺序不动。
+        # `geom_arc` 的 `start` / `end` 是弧度制的美学，给缺省列（可映射覆盖）。
+        "arc": GeomSpec(
+            ("x", "y", "r"),
+            {
+                "colour": "black",
+                "fill": None,
+                "linewidth": 0.5,
+                "linetype": 1,
+                "alpha": None,
+                "start": 0.0,
+                "end": 2.0 * math.pi,
+            },
+            non_missing_aes=("r",),
+        ),
+        "bump": GeomSpec(
+            ("x", "y"),
+            _LINE_DEFAULTS,
+            non_missing_aes=("linewidth", "colour", "linetype"),
+        ),
+        "circle": GeomSpec(
+            ("x", "y", "r"),
+            {
+                "colour": "black",
+                "fill": None,
+                "linewidth": 0.5,
+                "linetype": 1,
+                "alpha": None,
+            },
+            non_missing_aes=("r",),
+        ),
+        "likert": GeomSpec(
+            ("x", "y"),
+            {
+                "colour": None,
+                "fill": "grey20",
+                "linewidth": 0.5,
+                "linetype": 1,
+                "alpha": None,
+                "width": 0.9,
+            },
+            non_missing_aes=("x",),
+        ),
+        "pie": GeomSpec(
+            ("x", "y", "value"),
+            {
+                "colour": None,
+                "fill": "grey20",
+                "linewidth": 0.5,
+                "linetype": 1,
+                "alpha": None,
+            },
+            non_missing_aes=("value",),
+            optional_aes=("radius", "inner_radius", "sweep"),
+        ),
     }
 )
 

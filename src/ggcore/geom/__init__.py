@@ -18,6 +18,7 @@ geom.renderer_for("point").draw(geom_obj, build, panel, coord, theme, metrics)
 from __future__ import annotations
 
 from ggcore.geom.annotation import BlankRenderer, MapRenderer, RugRenderer
+from ggcore.geom.arc import ArcRenderer, CircleRenderer
 from ggcore.geom.bar import AreaRenderer, BarRenderer, HistogramRenderer
 from ggcore.geom.base import (
     GeomError,
@@ -27,6 +28,7 @@ from ggcore.geom.base import (
     table_strings,
 )
 from ggcore.geom.boxplot import BoxplotRenderer
+from ggcore.geom.bump import BumpRenderer
 from ggcore.geom.dist import (
     Bin2dRenderer,
     ContourFilledRenderer,
@@ -52,7 +54,9 @@ from ggcore.geom.interval import (
     LinerangeRenderer,
     PointrangeRenderer,
 )
+from ggcore.geom.likert import LikertRenderer
 from ggcore.geom.line import FreqpolyRenderer, LineRenderer, PathRenderer
+from ggcore.geom.pie import PieRenderer
 from ggcore.geom.point import PointRenderer
 from ggcore.geom.polygon import PolygonRenderer, RibbonRenderer, StepRenderer
 from ggcore.geom.rect import RasterRenderer, RectRenderer, TileRenderer
@@ -72,11 +76,14 @@ from ggcore.geom.text import LabelRenderer, TextRenderer
 __all__ = [
     "GEOM_RENDERERS",
     "AblineRenderer",
+    "ArcRenderer",
     "AreaRenderer",
     "BarRenderer",
     "Bin2dRenderer",
     "BlankRenderer",
     "BoxplotRenderer",
+    "BumpRenderer",
+    "CircleRenderer",
     "ColRenderer",
     "ContourFilledRenderer",
     "ContourRenderer",
@@ -99,10 +106,12 @@ __all__ = [
     "ImageRenderer",
     "JitterRenderer",
     "LabelRenderer",
+    "LikertRenderer",
     "LineRenderer",
     "LinerangeRenderer",
     "MapRenderer",
     "PathRenderer",
+    "PieRenderer",
     "PointRenderer",
     "PointrangeRenderer",
     "PolygonRenderer",
@@ -195,6 +204,12 @@ GEOM_RENDERERS: dict[str, GeomRenderer] = {
     "freqpoly": FreqpolyRenderer(),
     # SIL-1214：图片背景（`ggio` 读图 + `geom_image` 放置）。
     "image": ImageRenderer(),
+    # SIL-1221（B2-GEOM）：5 个独立 geom（字母序，既有名字的顺序不动）。
+    "arc": ArcRenderer(),
+    "bump": BumpRenderer(),
+    "circle": CircleRenderer(),
+    "likert": LikertRenderer(),
+    "pie": PieRenderer(),
 }
 
 
