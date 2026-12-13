@@ -2224,8 +2224,8 @@ def _break_axis_grobs(
     画在 y 轴线的外沿：每个内部段边界一对平行短线，颜色 / 线宽沿用该边的刻度
     样式（与轴线同色）。IR 与渲染器不改——`segments` 是既有图元。
     """
-    brk = getattr(params, "breaks", {}).get("y")
-    if brk is None or not brk.boundaries:
+    boundaries = params.break_boundaries("y")
+    if not boundaries:
         return []
     style = tick_paint(theme, y_side)
     if style is None:
@@ -2242,7 +2242,7 @@ def _break_axis_grobs(
     y0: list[float] = []
     x1: list[float] = []
     y1: list[float] = []
-    for boundary in brk.boundaries:
+    for boundary in boundaries:
         centre = box.y_cm + float(boundary) * box.height_cm
         for shift in (-offset, offset):
             x0.append(x - half_w)

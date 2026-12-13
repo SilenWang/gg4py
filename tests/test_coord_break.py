@@ -9,6 +9,7 @@ R `ggbreak` 的 PNG 对拍属于 T2；当前 `refs-ext-text` 环境未解出，�
 from __future__ import annotations
 
 import math
+from typing import Any
 
 import numpy as np
 import pytest
@@ -20,7 +21,12 @@ from ggcore.build import PlotBuild, build_plot
 from ggcore.components import Coord
 from ggcore.coord import BreakCoord, BreakMap, CoordError, coord_from_component
 from ggcore.data import Column, ColumnTable
-from ggcore.geom.scene import _break_axis_grobs, _theme_of, scene_from_build
+from ggcore.geom.scene import (
+    _BREAK_SLASH_HALF_HEIGHT_CM,
+    _break_axis_grobs,
+    _theme_of,
+    scene_from_build,
+)
 from ggcore.gtable import CellBox
 from ggcore.plot import ggplot
 
@@ -138,26 +144,54 @@ def test_axis_ticks_drop_values_inside_the_break_gap() -> None:
     assert all(0.0 <= position <= 1.0 for position in ticks.positions)
 
 
-def test_scene_draws_two_parallel_slashes_per_boundary() -> None:
-    build = build_plot(break_plot([(40.0, 60.0), (90.0, 95.0)]))
+def _slash_centres(build: PlotBuild, box: CellBox) -> tuple[Any, np.ndarray]:
+    """断口斜线的中心 y（cm）：每对平行线取均值再补回半高。"""
     params = panel(build)
-    theme = _theme_of(build)
-    box = CellBox(1, 1, 1, 1, 2.0, 3.0, 4.0, 10.0)
-    grobs = _break_axis_grobs(params, theme, {"left": box}, "left", 1)
+    grobs = _break_axis_grobs(params, _theme_of(build), {"left": box}, "left", 1)
     assert len(grobs) == 1
     grob = grobs[0]
-    assert grob.count == 4  # 2 个断口 × 2 条平行斜线
-    assert grob.name == "axis-y-break-1"
     ys = np.asarray([element.amount for element in grob.y0.elements], dtype=float)
-    xs = np.asarray([element.amount for element in grob.x0.elements], dtype=float)
-    assert xs[0] == pytest.approx(box.x_cm - 0.12)
-    # 边界 0.5 / 0.75（两段等分再断一次时是 1/3 + 1/3?）——只校验落在轴线段内。
-    assert np.all(ys > box.y_cm) and np.all(ys < box.y_cm + box.height_cm)
+    return grob, ys.reshape(-1, 2).mean(axis=1) + _BREAK_SLASH_HALF_HEIGHT_CM
+
+
+def test_scene_slashes_land_on_exact_break_boundaries() -> None:
+    """审计四处精确断言：单断口 0.5；两断口 1/3、2/3；reverse + free 的 2/3。"""
+    box = CellBox(1, 1, 1, 1, 2.0, 3.0, 4.0, 10.0)
+
+    def expected(boundary: float) -> float:
+        return box.y_cm + boundary * box.height_cm
+
+    # (1) 单断口：两段等宽，边界正好 0.5。
+    build = build_plot(break_plot([(40.0, 60.0)], expand=False))
+    grob, centres = _slash_centres(build, box)
+    assert grob.count == 2  # 1 个断口 × 2 条平行斜线
+    np.testing.assert_allclose(centres, [expected(0.5)])
+    np.testing.assert_allclose(panel(build).break_boundaries("y"), [0.5])
+
+    # (2)(3) 两个断口：三段等宽，边界 1/3 与 2/3。
+    build = build_plot(break_plot([(20.0, 40.0), (60.0, 80.0)], expand=False))
+    grob, centres = _slash_centres(build, box)
+    assert grob.count == 4
+    np.testing.assert_allclose(centres, [expected(1.0 / 3.0), expected(2.0 / 3.0)])
+    np.testing.assert_allclose(panel(build).break_boundaries("y"), [1.0 / 3.0, 2.0 / 3.0])
+
+    # (4) reverse + free：两段长度 20 / 40 → 断口在 1/3，翻转后屏幕位置 2/3。
+    build = build_plot(break_plot([(20.0, 60.0)], expand=False, scales="free", reverse="y"))
+    params = panel(build)
+    grob, centres = _slash_centres(build, box)
+    assert grob.count == 2
+    np.testing.assert_allclose(centres, [expected(2.0 / 3.0)])
+    np.testing.assert_allclose(params.break_boundaries("y"), [2.0 / 3.0])
+    # 轴 / 数据点与斜线必须落在同一位置：数据断口两端的 npc 也是 2/3。
+    np.testing.assert_allclose(params.npc("y", np.array([20.0, 60.0])), [2.0 / 3.0] * 2)
+    assert params.breaks["y"].boundaries == pytest.approx((1.0 / 3.0,))
+
+    # 场景里确实多了这个 segments 节点（2 条线），不是只存在于 grob 层。
     scene = scene_from_build(build)
     from ggcore import ir
 
     segments = [node for node in ir.walk(scene.root) if node.kind.value == "segments" and node.bufs]
-    assert any(buf["segments"].shape[0] == 4 for buf in (node.bufs for node in segments))
+    assert any(buf["segments"].shape[0] == 2 for buf in (node.bufs for node in segments))
 
 
 def test_break_is_opt_in_and_leaves_cartesian_untouched() -> None:

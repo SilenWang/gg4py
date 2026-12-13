@@ -150,7 +150,12 @@ def _example_dirs() -> list[Path]:
 
 
 def _example_assets() -> list[Result]:
-    """每个 `examples/<name>/` 必须有 plot.py + `<name>.png` + `<name>.svg`。"""
+    """单图示例目录的资产：`plot.py`（入选条件）+ `<name>.png` + `<name>.svg`。
+
+    `examples/<name>/` 只有带 `plot.py` 才按单图示例检查（见 `_example_dirs()`）；
+    `examples/sil1209/` 这类批次脚本目录没有 `plot.py`，不参与本检查，但它的
+    全部 `*.py` 仍会被 `_command_links()` 扫描。
+    """
     results: list[Result] = []
     for directory in _example_dirs():
         name = directory.name

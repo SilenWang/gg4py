@@ -611,8 +611,11 @@ class BreakMap:
             return False
         return any(low < value < high for low, high in self.gaps)
 
-    def map(self, values: Any) -> np.ndarray:
-        """映射空间数值 → 面板 npc；断口内是 NaN，范围外按首 / 尾段外推。"""
+    def map(self, values: Any, *, reverse: bool = False) -> np.ndarray:
+        """映射空间数值 → 面板 npc；断口内是 NaN，范围外按首 / 尾段外推。
+
+        `reverse=True` 时结果按 `1 - npc` 翻转，与 `screen_boundaries()` 同一口径。
+        """
         data = np.asarray(values, dtype=np.float64)
         out = np.full(data.shape, np.nan, dtype=np.float64)
         last = len(self.segments) - 1
@@ -627,7 +630,20 @@ class BreakMap:
                 mask = (data >= data_low) & (data <= data_high)
             slope = (npc_high - npc_low) / (data_high - data_low)
             out = np.where(mask, npc_low + (data - data_low) * slope, out)
+        if reverse:
+            # 与 `npc()` 的 `reverse` 同一套翻转；断口边界也走 `screen_boundaries()`。
+            out = 1.0 - out
         return out
+
+    def screen_boundaries(self, *, reverse: bool = False) -> tuple[float, ...]:
+        """断口边界在屏幕上的 npc（`reverse=True` 时按 `1 - boundary` 翻转）。
+
+        这是边界位置**唯一**的翻转处：`PanelParams.npc()` 与场景层的断口斜线都
+        以它为屏幕坐标，两边不各写一份翻转逻辑。
+        """
+        if reverse:
+            return tuple(sorted(1.0 - value for value in self.boundaries))
+        return self.boundaries
 
 
 @dataclass(frozen=True, slots=True)
@@ -796,11 +812,10 @@ class PanelParams:
             raise CoordError("coord_map 的映射是二维的：用 `transform_column()` / `project_xy()`")
         brk = self.breaks.get(axis)
         if brk is not None:
-            data = np.asarray(values, dtype=np.float64)
-            out = brk.map(data)
-            if self.reverse.get(axis, False):
-                out = 1.0 - out
-            return out
+            return brk.map(
+                np.asarray(values, dtype=np.float64),
+                reverse=bool(self.reverse.get(axis, False)),
+            )
         low, high = self._range_for(axis)
         span = float(high) - float(low)
         if span == 0:
@@ -830,6 +845,18 @@ class PanelParams:
                 )
             return float(px[0])
         return float(self.npc(axis, np.array([value], dtype=np.float64))[0])
+
+    def break_boundaries(self, axis: str) -> tuple[float, ...]:
+        """断轴的段边界（屏幕 npc，已含 `reverse`）；非断轴返回空元组。
+
+        场景层画断口斜线只读这里，不自己再翻一次 `reverse`——`BreakMap.map()`
+        与 `BreakMap.screen_boundaries()` 共用同一个翻转口径，轴刻度 / 数据点 /
+        断口斜线因此在 `reverse` 下也落在同一位置。
+        """
+        brk = self.breaks.get(axis)
+        if brk is None:
+            return ()
+        return brk.screen_boundaries(reverse=bool(self.reverse.get(axis, False)))
 
     def transform(self, column: Column, aesthetic: str = "x") -> Column:
         """位置列 → 面板 npc（一维坐标；极坐标请用 `transform_column()`）。
