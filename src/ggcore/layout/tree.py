@@ -27,9 +27,15 @@
 - ``"diagonal"``：与矩形同一套叶位 / 高度，但每条边是一根从子节点直接连到父节点的
   斜线（ggraph `geom_edge_diagonal` 的简化语义）。
 
-输出契约见 :class:`ggcore.layout.LayoutResult`：`nodes` 表每节点一行，`segments`
-表每行一个直线段（可直接喂 `geom_segment`）。圆形投影在 `nodes` 里额外给
-`angle`（度）与 `radius`（0..1），段表额外给 `angle` / `angleend`。
+输出契约复用 SIL-1215 在 `ggcore.layout` 立的骨架（`LayoutResult` +
+`assemble_table`），不另立结果类型：
+
+- :func:`tree_layout` 返回 :class:`ggcore.layout.LayoutResult`：`table` 是**段表**
+  （每行一个直线段，可直接喂 `geom_segment`），`order` 是**叶序**（原始叶号，
+  与 `hclust$order` 一致），`bounds` 是 `(xmin, ymin, xmax, ymax)`；
+- :func:`tree_nodes` 返回**节点表**（每节点一行：`node` / `parent` / `leaf` /
+  `height` / `is_leaf` / `leaf_order` / `x` / `y`；圆形另加 `angle` 度、`radius`
+  0..1）；下游 HEATMAP / EDGE 用这张表，段表只负责画分支。
 
     >>> linkage = np.array([[0, 1, 1.0], [2, 3, 2.0]])   # n = 3
     >>> tree = tree_from_linkage(linkage)
@@ -49,7 +55,8 @@ from typing import Any, Literal
 
 import numpy as np
 
-from ggcore.layout import LayoutResult, layout_table
+from ggcore.data import ColumnTable
+from ggcore.layout import LayoutResult, assemble_table
 
 __all__ = [
     "Projection",
@@ -392,15 +399,38 @@ def tree_layout(
     radius_pt: float = DEFAULT_RADIUS_PT,
     max_chord_error_pt: float = DEFAULT_MAX_CHORD_ERROR_PT,
 ) -> LayoutResult:
-    """把树摆成坐标表。`source` 可以是 :class:`Tree` 或 `(n−1)×3` linkage。"""
+    """把树摆成坐标表。`source` 可以是 :class:`Tree` 或 `(n−1)×3` linkage。
+
+    返回的 `LayoutResult.table` 是段表（每行一个 `geom_segment` 可画的直线段），
+    `order` 是叶序（原始叶号，`hclust$order` 口径），`bounds` 是
+    `(xmin, ymin, xmax, ymax)`。节点坐标用 :func:`tree_nodes`。
+    """
     tree = source if isinstance(source, Tree) else tree_from_linkage(source)
-    if projection not in _PROJECTIONS:
-        raise TreeError(f"未知投影 {projection!r}（支持：{', '.join(_PROJECTIONS)}）")
-    if projection == "rectangular":
-        return rectangular(tree)
-    if projection == "diagonal":
-        return diagonal(tree)
-    return circular(tree, radius_pt=radius_pt, max_chord_error_pt=max_chord_error_pt)
+    _check_projection(projection)
+    _nodes, segments, bounds = _geometry(
+        tree, projection, radius_pt=radius_pt, max_chord_error_pt=max_chord_error_pt
+    )
+    return LayoutResult(
+        table=assemble_table(segments),
+        bounds=bounds,
+        order=_leaf_order_tuple(tree),
+    )
+
+
+def tree_nodes(
+    source: Tree | Sequence[Sequence[float]] | np.ndarray,
+    *,
+    projection: Projection = "rectangular",
+    radius_pt: float = DEFAULT_RADIUS_PT,
+    max_chord_error_pt: float = DEFAULT_MAX_CHORD_ERROR_PT,
+) -> ColumnTable:
+    """节点坐标表：每节点一行；列见模块 docstring 与 `docs/notes/layout.md`。"""
+    tree = source if isinstance(source, Tree) else tree_from_linkage(source)
+    _check_projection(projection)
+    nodes, _segments, _bounds = _geometry(
+        tree, projection, radius_pt=radius_pt, max_chord_error_pt=max_chord_error_pt
+    )
+    return assemble_table(nodes)
 
 
 def tree_projections(
@@ -409,41 +439,27 @@ def tree_projections(
     radius_pt: float = DEFAULT_RADIUS_PT,
     max_chord_error_pt: float = DEFAULT_MAX_CHORD_ERROR_PT,
 ) -> dict[str, LayoutResult]:
-    """一次返回三种投影的坐标表（下游 HEATMAP / EDGE 可直接取用）。"""
+    """一次返回三种投影的段表（下游 HEATMAP / EDGE 可按需取节点表）。"""
     tree = source if isinstance(source, Tree) else tree_from_linkage(source)
     return {
-        "rectangular": rectangular(tree),
-        "circular": circular(tree, radius_pt=radius_pt, max_chord_error_pt=max_chord_error_pt),
-        "diagonal": diagonal(tree),
+        name: tree_layout(
+            tree,
+            projection=name,  # type: ignore[arg-type]
+            radius_pt=radius_pt,
+            max_chord_error_pt=max_chord_error_pt,
+        )
+        for name in _PROJECTIONS
     }
 
 
 def rectangular(tree: Tree) -> LayoutResult:
     """直角折线树：叶等距占 `[0, 1]`，内部节点 x 取子节点中点，y 是高度。"""
-    x = _slot_x(tree)
-    y = tree.height
-    nodes, segments = _rect_tables(tree, x, y, edge_kind="vertical", connector_kind="connector")
-    return LayoutResult(
-        kind="tree.rectangular",
-        nodes=nodes,
-        segments=segments,
-        bounds=(0.0, 1.0, 0.0, float(np.max(y))),
-        meta=_base_meta(tree, "rectangular"),
-    )
+    return tree_layout(tree, projection="rectangular")
 
 
 def diagonal(tree: Tree) -> LayoutResult:
     """斜向树：叶位 / 高度与矩形一致，但每条边是一根子→父的斜线。"""
-    x = _slot_x(tree)
-    y = tree.height
-    rows = _edge_rows(tree, x, y, "diagonal")
-    return LayoutResult(
-        kind="tree.diagonal",
-        nodes=_node_table(tree, x, y, None, None),
-        segments=layout_table(rows),
-        bounds=(0.0, 1.0, 0.0, float(np.max(y))),
-        meta=_base_meta(tree, "diagonal"),
-    )
+    return tree_layout(tree, projection="diagonal")
 
 
 def circular(
@@ -453,6 +469,172 @@ def circular(
     max_chord_error_pt: float = DEFAULT_MAX_CHORD_ERROR_PT,
 ) -> LayoutResult:
     """圆形树：叶等分圆周，半径 `1 − height/height_max`（叶外圈、根圆心）。"""
+    return tree_layout(
+        tree,
+        projection="circular",
+        radius_pt=radius_pt,
+        max_chord_error_pt=max_chord_error_pt,
+    )
+
+
+def _check_projection(projection: str) -> None:
+    if projection not in _PROJECTIONS:
+        raise TreeError(f"未知投影 {projection!r}（支持：{', '.join(_PROJECTIONS)}）")
+
+
+def _leaf_order_tuple(tree: Tree) -> tuple[int, ...]:
+    return tuple(int(leaf) for leaf in tree.leaf_order())
+
+
+def _geometry(
+    tree: Tree,
+    projection: str,
+    *,
+    radius_pt: float,
+    max_chord_error_pt: float,
+) -> tuple[dict[str, Any], dict[str, Any], tuple[float, float, float, float]]:
+    """一次算出 (节点表列, 段表列, bounds)；三种投影共用这套装配。"""
+    if projection == "circular":
+        return _circular_geometry(tree, radius_pt=radius_pt, max_chord_error_pt=max_chord_error_pt)
+    x = _slot_x(tree)
+    y = tree.height
+    nodes = _node_frame(tree, x, y, None, None)
+    if projection == "rectangular":
+        segments = _rect_segments(tree, x, y)
+    else:
+        segments = _edge_rows(tree, x, y, "diagonal")
+    height_max = float(np.max(y))
+    return nodes, segments, (0.0, 0.0, 1.0, height_max)
+
+
+# ---------------------------------------------------------------------------
+# 表装配
+# ---------------------------------------------------------------------------
+
+
+def _slot_x(tree: Tree) -> np.ndarray:
+    """叶占 n 个等宽槽位，内部节点取子节点中点（自底向上）。"""
+    n = tree.n_leaves
+    order = tree.leaf_order()
+    x = np.zeros(tree.n_nodes, dtype=np.float64)
+    for slot, leaf in enumerate(order):
+        x[leaf] = (slot + 0.5) / n
+    for node in range(n, tree.n_nodes):
+        left, right = tree.ordered_children(node)
+        x[node] = 0.5 * (x[left] + x[right])
+    return x
+
+
+def _node_frame(
+    tree: Tree,
+    x: np.ndarray,
+    y: np.ndarray,
+    angle: np.ndarray | None,
+    radius: np.ndarray | None,
+) -> dict[str, Any]:
+    n = tree.n_leaves
+    order = tree.leaf_order()
+    position = np.full(tree.n_nodes, -1, dtype=np.int64)
+    position[order] = np.arange(n)
+    leaf = np.full(tree.n_nodes, -1, dtype=np.int64)
+    leaf[:n] = np.arange(n)
+    columns: dict[str, Any] = {
+        "node": np.arange(tree.n_nodes, dtype=np.int64),
+        "parent": tree.parent(),
+        "leaf": leaf,
+        "height": tree.height,
+        "is_leaf": tree.is_leaf,
+        "leaf_order": position,
+        "x": x,
+        "y": y,
+    }
+    if angle is not None:
+        columns["angle"] = angle
+        columns["radius"] = radius
+    return columns
+
+
+def _edge_rows(tree: Tree, x: np.ndarray, y: np.ndarray, kind: str) -> dict[str, Any]:
+    rows: dict[str, list[Any]] = {
+        "node": [],
+        "child": [],
+        "kind": [],
+        "x": [],
+        "y": [],
+        "xend": [],
+        "yend": [],
+        "height": [],
+        "heightend": [],
+        "angle": [],
+        "angleend": [],
+    }
+    for node in range(tree.n_leaves, tree.n_nodes):
+        left, right = tree.ordered_children(node)
+        for child in (left, right):
+            rows["node"].append(int(node))
+            rows["child"].append(int(child))
+            rows["kind"].append(kind)
+            rows["x"].append(float(x[child]))
+            rows["y"].append(float(y[child]))
+            rows["xend"].append(float(x[node]))
+            rows["yend"].append(float(y[node]))
+            rows["height"].append(float(y[child]))
+            rows["heightend"].append(float(y[node]))
+            rows["angle"].append(0.0)
+            rows["angleend"].append(0.0)
+    return _finalize_rows(rows)
+
+
+def _rect_segments(tree: Tree, x: np.ndarray, y: np.ndarray) -> dict[str, Any]:
+    rows: dict[str, list[Any]] = {
+        "node": [],
+        "child": [],
+        "kind": [],
+        "x": [],
+        "y": [],
+        "xend": [],
+        "yend": [],
+        "height": [],
+        "heightend": [],
+        "angle": [],
+        "angleend": [],
+    }
+    for node in range(tree.n_leaves, tree.n_nodes):
+        left, right = tree.ordered_children(node)
+        for child in (left, right):
+            _append_segment(
+                rows,
+                kind="vertical",
+                node=int(node),
+                child=int(child),
+                x=float(x[child]),
+                y=float(y[child]),
+                xend=float(x[child]),
+                yend=float(y[node]),
+                height=float(y[child]),
+                heightend=float(y[node]),
+            )
+        _append_segment(
+            rows,
+            kind="connector",
+            node=int(node),
+            child=-1,
+            x=float(x[left]),
+            y=float(y[node]),
+            xend=float(x[right]),
+            yend=float(y[node]),
+            height=float(y[node]),
+            heightend=float(y[node]),
+        )
+    return _finalize_rows(rows)
+
+
+def _circular_geometry(
+    tree: Tree,
+    *,
+    radius_pt: float,
+    max_chord_error_pt: float,
+) -> tuple[dict[str, Any], dict[str, Any], tuple[float, float, float, float]]:
     if radius_pt <= 0:
         raise TreeError("radius_pt 必须为正")
     if not 0 < max_chord_error_pt < radius_pt:
@@ -492,151 +674,11 @@ def circular(
         radius_pt=radius_pt,
         max_chord_error_pt=max_chord_error_pt,
     )
-    nodes = _node_table(tree, x, y, angle, radius)
+    nodes = _node_frame(tree, x, y, angle, radius)
     all_x = np.concatenate([x, segments["x"], segments["xend"]])
     all_y = np.concatenate([y, segments["y"], segments["yend"]])
-    return LayoutResult(
-        kind="tree.circular",
-        nodes=nodes,
-        segments=layout_table(segments),
-        bounds=(float(all_x.min()), float(all_x.max()), float(all_y.min()), float(all_y.max())),
-        meta={
-            **_base_meta(tree, "circular"),
-            "angle_unit": "degree",
-            "radius_unit": "normalized",
-            "radius_pt": float(radius_pt),
-            "max_chord_error_pt": float(max_chord_error_pt),
-        },
-    )
-
-
-# ---------------------------------------------------------------------------
-# 表装配
-# ---------------------------------------------------------------------------
-
-
-def _slot_x(tree: Tree) -> np.ndarray:
-    """叶占 n 个等宽槽位，内部节点取子节点中点（自底向上）。"""
-    n = tree.n_leaves
-    order = tree.leaf_order()
-    x = np.zeros(tree.n_nodes, dtype=np.float64)
-    for slot, leaf in enumerate(order):
-        x[leaf] = (slot + 0.5) / n
-    for node in range(n, tree.n_nodes):
-        left, right = tree.ordered_children(node)
-        x[node] = 0.5 * (x[left] + x[right])
-    return x
-
-
-def _node_table(
-    tree: Tree,
-    x: np.ndarray,
-    y: np.ndarray,
-    angle: np.ndarray | None,
-    radius: np.ndarray | None,
-) -> Any:
-    n = tree.n_leaves
-    order = tree.leaf_order()
-    position = np.full(tree.n_nodes, -1, dtype=np.int64)
-    position[order] = np.arange(n)
-    leaf = np.full(tree.n_nodes, -1, dtype=np.int64)
-    leaf[:n] = np.arange(n)
-    columns: dict[str, Any] = {
-        "node": np.arange(tree.n_nodes, dtype=np.int64),
-        "parent": tree.parent(),
-        "leaf": leaf,
-        "height": tree.height,
-        "is_leaf": tree.is_leaf,
-        "leaf_order": position,
-        "x": x,
-        "y": y,
-    }
-    if angle is not None:
-        columns["angle"] = angle
-        columns["radius"] = radius
-    return layout_table(columns)
-
-
-def _edge_rows(tree: Tree, x: np.ndarray, y: np.ndarray, kind: str) -> dict[str, Any]:
-    rows: dict[str, list[Any]] = {
-        "node": [],
-        "child": [],
-        "kind": [],
-        "x": [],
-        "y": [],
-        "xend": [],
-        "yend": [],
-        "height": [],
-        "heightend": [],
-        "angle": [],
-        "angleend": [],
-    }
-    for node in range(tree.n_leaves, tree.n_nodes):
-        left, right = tree.ordered_children(node)
-        for child in (left, right):
-            rows["node"].append(int(node))
-            rows["child"].append(int(child))
-            rows["kind"].append(kind)
-            rows["x"].append(float(x[child]))
-            rows["y"].append(float(y[child]))
-            rows["xend"].append(float(x[node]))
-            rows["yend"].append(float(y[node]))
-            rows["height"].append(float(y[child]))
-            rows["heightend"].append(float(y[node]))
-            rows["angle"].append(0.0)
-            rows["angleend"].append(0.0)
-    return _finalize_rows(rows)
-
-
-def _rect_tables(
-    tree: Tree,
-    x: np.ndarray,
-    y: np.ndarray,
-    *,
-    edge_kind: str,
-    connector_kind: str,
-) -> tuple[Any, Any]:
-    rows: dict[str, list[Any]] = {
-        "node": [],
-        "child": [],
-        "kind": [],
-        "x": [],
-        "y": [],
-        "xend": [],
-        "yend": [],
-        "height": [],
-        "heightend": [],
-        "angle": [],
-        "angleend": [],
-    }
-    for node in range(tree.n_leaves, tree.n_nodes):
-        left, right = tree.ordered_children(node)
-        for child in (left, right):
-            _append_segment(
-                rows,
-                kind=edge_kind,
-                node=int(node),
-                child=int(child),
-                x=float(x[child]),
-                y=float(y[child]),
-                xend=float(x[child]),
-                yend=float(y[node]),
-                height=float(y[child]),
-                heightend=float(y[node]),
-            )
-        _append_segment(
-            rows,
-            kind=connector_kind,
-            node=int(node),
-            child=-1,
-            x=float(x[left]),
-            y=float(y[node]),
-            xend=float(x[right]),
-            yend=float(y[node]),
-            height=float(y[node]),
-            heightend=float(y[node]),
-        )
-    return _node_table(tree, x, y, None, None), layout_table(_finalize_rows(rows))
+    bounds = (float(all_x.min()), float(all_y.min()), float(all_x.max()), float(all_y.max()))
+    return nodes, segments, bounds
 
 
 def _circular_segments(
@@ -768,13 +810,3 @@ def _arc_samples(
         for i in range(count)
     ]
     return steps
-
-
-def _base_meta(tree: Tree, projection: str) -> dict[str, Any]:
-    return {
-        "projection": projection,
-        "n_leaves": int(tree.n_leaves),
-        "leaf_order": [int(leaf) for leaf in tree.leaf_order()],
-        "labels": list(tree.labels),
-        "height_max": float(np.max(tree.height)),
-    }

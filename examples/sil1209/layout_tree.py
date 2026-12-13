@@ -43,7 +43,8 @@ from ggcore.ir import encode
 from ggcore.layout.tree import (
     Tree,
     tree_from_linkage,
-    tree_projections,
+    tree_layout,
+    tree_nodes,
 )
 from ggcore.plot import (
     aes,
@@ -185,8 +186,8 @@ def _colour_of(node: int, homogeneous: np.ndarray) -> str:
     return MIXED if group < 0 else PALETTE[group % len(PALETTE)]
 
 
-def _segment_frame(result, tree: Tree, homogeneous: np.ndarray) -> dict:
-    segments = result.segments
+def _segment_frame(segments, tree: Tree, homogeneous: np.ndarray) -> dict:
+    segments = segments
     colours = []
     for row in range(segments.nrows):
         child = int(segments.column("child").values[row])
@@ -201,8 +202,7 @@ def _segment_frame(result, tree: Tree, homogeneous: np.ndarray) -> dict:
     }
 
 
-def _leaf_frame(result, tree: Tree, groups: np.ndarray, *, offset: float) -> dict:
-    nodes = result.nodes
+def _leaf_frame(nodes, tree: Tree, groups: np.ndarray, *, offset: float) -> dict:
     order = tree.leaf_order()
     leaf_colour = [PALETTE[int(groups[leaf]) % len(PALETTE)] for leaf in order]
     if "angle" in nodes:
@@ -235,10 +235,11 @@ def _leaf_frame(result, tree: Tree, groups: np.ndarray, *, offset: float) -> dic
 # ---------------------------------------------------------------------------
 
 
-def _rect_limits(
-    result, *, bottom: float = 0.18
-) -> tuple[tuple[float, float], tuple[float, float]]:
-    xmin, xmax, ymin, ymax = result.bounds
+def _rect_limits(nodes, *, bottom: float = 0.18) -> tuple[tuple[float, float], tuple[float, float]]:
+    x = nodes.column("x").values
+    y = nodes.column("y").values
+    xmin, xmax = float(np.min(x)), float(np.max(x))
+    ymin, ymax = float(np.min(y)), float(np.max(y))
     pad = 0.045 * (xmax - xmin)
     span = ymax - ymin
     return (xmin - pad, xmax + pad), (ymin - bottom * span, ymax + 0.04 * span)
@@ -279,9 +280,8 @@ def _label_layer(frame: dict, *, size: float = 2.0):
     )
 
 
-def _leaf_positions(result, tree: Tree, groups: np.ndarray) -> dict:
+def _leaf_positions(nodes, tree: Tree, groups: np.ndarray) -> dict:
     """叶端坐标（矩形 / 斜向是 y=0，圆形是外圈），供散点与高亮使用。"""
-    nodes = result.nodes
     order = tree.leaf_order()
     return {
         "x": nodes.column("x").values[order],
@@ -292,8 +292,15 @@ def _leaf_positions(result, tree: Tree, groups: np.ndarray) -> dict:
     }
 
 
+def _tables(tree: Tree, projection: str):
+    """共享骨架只有一个 `LayoutResult`（段表）；节点表单独取。"""
+    result = tree_layout(tree, projection=projection)  # type: ignore[arg-type]
+    return result.table, tree_nodes(tree, projection=projection)  # type: ignore[arg-type]
+
+
 def _rect_plot(
-    result,
+    segments,
+    nodes,
     tree: Tree,
     groups: np.ndarray,
     *,
@@ -301,17 +308,19 @@ def _rect_plot(
     bottom: float = 0.18,
 ) -> ggplot:
     homogeneous = _homogeneous(tree, groups)
-    segments = _segment_frame(result, tree, homogeneous)
-    labels = _leaf_frame(result, tree, groups, offset=0.06 * float(np.max(tree.height)))
-    plot = _base(segments, _rect_limits(result, bottom=bottom), linewidth=linewidth)
+    frame = _segment_frame(segments, tree, homogeneous)
+    labels = _leaf_frame(nodes, tree, groups, offset=0.06 * float(np.max(tree.height)))
+    plot = _base(frame, _rect_limits(nodes, bottom=bottom), linewidth=linewidth)
     return plot + _label_layer(labels)
 
 
-def _circular_plot(result, tree: Tree, groups: np.ndarray, *, linewidth: float = 0.45) -> ggplot:
+def _circular_plot(
+    segments, nodes, tree: Tree, groups: np.ndarray, *, linewidth: float = 0.45
+) -> ggplot:
     homogeneous = _homogeneous(tree, groups)
-    segments = _segment_frame(result, tree, homogeneous)
-    labels = _leaf_frame(result, tree, groups, offset=0.10)
-    plot = _base(segments, _circular_limits(), linewidth=linewidth, equal=True)
+    frame = _segment_frame(segments, tree, homogeneous)
+    labels = _leaf_frame(nodes, tree, groups, offset=0.10)
+    plot = _base(frame, _circular_limits(), linewidth=linewidth, equal=True)
     return plot + _label_layer(labels, size=2.2)
 
 
@@ -324,9 +333,9 @@ def plot_96() -> ggplot:
     """行 96 · 矩形树：叶端散点 + 4 个切分簇着色。"""
     tree = TREE
     groups = _cut_groups(tree, 4)
-    result = tree_projections(tree)["rectangular"]
-    plot = _rect_plot(result, tree, groups)
-    points = _leaf_positions(result, tree, groups)
+    segments, nodes = _tables(tree, "rectangular")
+    plot = _rect_plot(segments, nodes, tree, groups)
+    points = _leaf_positions(nodes, tree, groups)
     return plot + geom_point(
         data=to_column_table(points),
         mapping=aes(x="x", y="y", colour="colour"),
@@ -337,17 +346,17 @@ def plot_96() -> ggplot:
 def plot_97() -> ggplot:
     """行 97 · 分支按簇着色，线宽加大（dendextend 风格的 branch coloring）。"""
     groups = _cut_groups(TREE, 4)
-    result = tree_projections(TREE)["rectangular"]
-    return _rect_plot(result, TREE, groups, linewidth=0.8)
+    segments, nodes = _tables(TREE, "rectangular")
+    return _rect_plot(segments, nodes, TREE, groups, linewidth=0.8)
 
 
 def plot_98() -> ggplot:
     """行 98 · Interactive dendrogram 的静态首帧：高亮一个叶（R 版可 zoom / brush）。"""
     tree = TREE
     groups = _cut_groups(tree, 4)
-    result = tree_projections(tree)["rectangular"]
-    plot = _rect_plot(result, tree, groups)
-    positions = _leaf_positions(result, tree, groups)
+    segments, nodes = _tables(tree, "rectangular")
+    plot = _rect_plot(segments, nodes, tree, groups)
+    positions = _leaf_positions(nodes, tree, groups)
     leaf = int(tree.leaf_order()[2])
     position = int(tree.leaf_order().tolist().index(leaf))
     highlight = {
@@ -366,25 +375,25 @@ def plot_98() -> ggplot:
 def plot_99() -> ggplot:
     """行 99 · 圆形树：叶标签沿切线旋转。"""
     groups = _cut_groups(TREE, 4)
-    result = tree_projections(TREE)["circular"]
-    return _circular_plot(result, TREE, groups)
+    segments, nodes = _tables(TREE, "circular")
+    return _circular_plot(segments, nodes, TREE, groups)
 
 
 def plot_100() -> ggplot:
     """行 100 · 斜向树（`geom_edge_diagonal` 的简化语义）+ 着色分支。"""
     groups = _cut_groups(TREE, 4)
-    result = tree_projections(TREE)["diagonal"]
-    return _rect_plot(result, TREE, groups, linewidth=0.55)
+    segments, nodes = _tables(TREE, "diagonal")
+    return _rect_plot(segments, nodes, TREE, groups, linewidth=0.55)
 
 
 def plot_121() -> ggplot:
     """行 121 · SRplot 风格：矩形树 + 叶端一列簇色条（热图前置）。"""
     tree = TREE
     groups = _cut_groups(tree, 4)
-    result = tree_projections(tree)["rectangular"]
-    plot = _rect_plot(result, tree, groups, bottom=0.32)
+    segments, nodes = _tables(tree, "rectangular")
+    plot = _rect_plot(segments, nodes, tree, groups, bottom=0.32)
     order = tree.leaf_order()
-    x = result.nodes.column("x").values[order]
+    x = nodes.column("x").values[order]
     step = 1.0 / tree.n_leaves
     ymax = float(np.max(tree.height))
     strip = {

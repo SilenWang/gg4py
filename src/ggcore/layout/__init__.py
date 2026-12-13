@@ -1,143 +1,161 @@
-"""`ggcore.layout` — 布局层公共骨架（只做几何，不碰 IR / 设备）。
+"""布局算法公共出口（SIL-1209 第二批 A 族）。
 
-布局算法统一走同一套输出契约：一张**节点表**（每个节点一行：坐标、高度、是否
-叶、叶序位置）加一张**段表**（每行一个可画的直线段，交给现有 `geom_segment` /
-`geom_path` 绘制）。坐标一律是数据坐标（`x` / `y`），投影特有的字段（角度等）
-另加列，列的语义写在各个布局模块的 docstring 里。
+本包只放**与具体图形无关**的布局基础设施；每种布局各占一个模块
+（``treemap.py`` / ``venn.py`` / ``tree.py`` / …）。坐标契约、确定性与排序
+规则见 ``docs/notes/layout.md``。
 
-    from ggcore.layout import LayoutResult, layout_table
+骨架由 SIL-1215 先落、同批 TREE / TREEMAP / PACK / PAIRS / HEATMAP 共用，
+**只放三样东西**（不要再往这里堆通用工具，六路并行改同一个文件就是冲突源）：
 
-    result = LayoutResult(
-        kind="example",
-        nodes=layout_table({"x": xs, "y": ys}),
-        segments=layout_table({"x": x0, "y": y0, "xend": x1, "yend": y1}),
-    )
-
-设计约束（与计划 §5 一致）：
-
-- 只依赖标准库 + numpy；不 import pandas / 绘图库（`gate:imports` 白名单）；
-- 同一输入重复构建必须逐位相同（不依赖 dict 顺序 / 哈希种子），
-  :meth:`LayoutResult.digest` 给出可跨进程比较的 sha256；
-- 下游（HEATMAP / EDGE）只读表，不读布局算法内部状态。
-
-本文件与 `tessellate.py` 是先行任务共用的骨架：新增布局模块只往
-`ggcore.layout.<module>` 里加自己的函数，不要另立一套 `LayoutResult` /
-`ColumnTable`。
+- :class:`LayoutResult`：一次布局的返回值（坐标表 + 占用矩形 + 行序）；
+- :func:`assemble_table`：numpy 列 → :class:`ggcore.data.ColumnTable`；
+- :func:`tessellate`：三次 Bézier 链 → 折线点（弦高误差驱动采样数）。
 """
 
 from __future__ import annotations
 
-import hashlib
-import math
-from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
 
 from ggcore.data import Column, ColumnTable
 
-__all__ = ["Column", "ColumnTable", "LayoutResult", "layout_table"]
+__all__ = ["LayoutResult", "assemble_table", "tessellate"]
 
 
-def _column_of(values: Any) -> Column:
-    """按 numpy dtype 推断列类型：float64 / int / bool / str 四种。"""
-    array = np.asarray(values)
-    if array.ndim != 1:
-        raise ValueError(f"布局列必须是一维数组，实际是 {array.shape}")
+@dataclass(frozen=True, slots=True)
+class LayoutResult:
+    """一次布局的返回值。
+
+    Attributes
+    ----------
+    table:
+        布局产出的 :class:`~ggcore.data.ColumnTable`；每一行一个图元（tile /
+        多边形 / 文本锚点……），列名与现有 ``geom_*`` 对齐（``x`` / ``y`` /
+        ``xmin`` / ``xmax`` / ``ymin`` / ``ymax`` …）。
+    bounds:
+        本次布局占用的矩形 ``(xmin, ymin, xmax, ymax)``，单位与 ``table`` 相同。
+    order:
+        输出行在输入里的下标，按布局的**放置顺序**排列。输入行序与放置顺序
+        不同时（例如 squarify 降序排布），调用方靠它把标签 / 颜色映射回原行。
+    """
+
+    table: ColumnTable
+    bounds: tuple[float, float, float, float]
+    order: tuple[int, ...] = ()
+
+
+def _column_from_array(array: np.ndarray[Any, Any], name: str) -> Column:
+    """按 numpy dtype 建列；只覆盖布局会用到的标量类型。"""
     kind = array.dtype.kind
     if kind == "f":
-        return Column("float", array.astype(np.float64, copy=False))
+        mask = np.isnan(array)
+        if mask.any():
+            array = array.copy()
+            array[mask] = 0.0
+        return Column("float", array, na_mask=mask)
     if kind in ("i", "u"):
-        return Column("int", array.astype(np.float64, copy=False))
+        return Column("int", array.astype(np.float64))
     if kind == "b":
         return Column("bool", array)
-    if kind in ("U", "S", "O"):
-        return Column("str", array.astype(str, copy=False))
-    raise TypeError(f"布局列不支持 dtype={array.dtype!r}（只收 float / int / bool / str）")
+    if kind == "M":
+        ns = array.astype("datetime64[ns]")
+        mask = np.isnat(ns)
+        seconds = np.where(mask, 0, ns.view("i8")).astype(np.float64) / 1e9
+        return Column("datetime", seconds, na_mask=mask)
+    if kind == "m":
+        ns = array.astype("timedelta64[ns]")
+        mask = np.isnat(ns)
+        seconds = np.where(mask, 0, ns.view("i8")).astype(np.float64) / 1e9
+        return Column("timedelta", seconds, na_mask=mask)
+    if kind in ("U", "S"):
+        values = array.astype(str)
+        return Column("str", values, levels=tuple(str(level) for level in np.unique(values)))
+    raise TypeError(
+        f"列 {name!r} 的 dtype {array.dtype} 暂不支持；布局表只收数值 / bool / 字符串 / 日期时间列"
+    )
 
 
-def layout_table(
-    columns: Mapping[str, Any] | Iterable[tuple[str, Any]],
-    *,
-    nrows: int | None = None,
-) -> ColumnTable:
-    """由「列名 → numpy 数组」装配一张 :class:`ColumnTable`。
+def assemble_table(columns: Mapping[str, Any], *, nrows: int | None = None) -> ColumnTable:
+    """把 ``{列名: 一维数组或 Column}`` 装配成 :class:`~ggcore.data.ColumnTable`。
 
-    布局模块只产出 numpy 数组，统一在这里推断 `Column.kind`，避免每个布局模块
-    各写一套装配代码。
+    ``Column`` 原样收下；numpy 数组 / 序列按 dtype 推断列类型。所有列必须一样长
+    （或由 ``nrows`` 指定），否则 ``ColumnTable`` 自己会报错。
     """
-    pairs = list(columns.items()) if isinstance(columns, Mapping) else list(columns)
-    built = [(_check_name(name), _column_of(values)) for name, values in pairs]
-    return ColumnTable(built, nrows=nrows)
+    pairs: list[tuple[str, Column]] = []
+    for name, values in columns.items():
+        column = (
+            values if isinstance(values, Column) else _column_from_array(np.asarray(values), name)
+        )
+        pairs.append((name, column))
+    return ColumnTable(pairs, nrows=nrows)
 
 
-def _check_name(name: Any) -> str:
-    if not isinstance(name, str):
-        raise TypeError(f"列名必须是 str，收到 {type(name).__name__}")
-    return name
+def _cubic_point(control: np.ndarray[Any, Any], t: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
+    """一条三次 Bézier 在参数 ``t``（一维）处的点，返回 ``(len(t), 2)``。"""
+    u = 1.0 - t
+    return (
+        (u**3)[:, None] * control[0]
+        + (3.0 * u**2 * t)[:, None] * control[1]
+        + (3.0 * u * t**2)[:, None] * control[2]
+        + (t**3)[:, None] * control[3]
+    )
 
 
-@dataclass(frozen=True)
-class LayoutResult:
-    """一张布局结果：节点表 + 段表 + 元信息。
+def tessellate(
+    control: Any,
+    *,
+    closed: bool = False,
+    max_chord_error: float = 0.15,
+    min_segments: int = 16,
+    max_segments: int = 128,
+) -> np.ndarray[Any, Any]:
+    """把三次 Bézier 链离散成折线，返回 ``(n, 2)`` float64 点。
 
     Parameters
     ----------
-    kind:
-        布局名（`"tree.rectangular"` 这类点分名），供下游分派与日志使用。
-    nodes:
-        每个节点一行。约定列：`node`（节点 id）、`parent`（父 id，根为 -1）、
-        `leaf`（叶的原始编号，内部节点为 -1）、`height`、`is_leaf`、`x`、`y`。
-        投影特有的列（如 `angle`）由各布局追加并在 docstring 里写明。
-    segments:
-        每行一个直线段，约定列 `x` / `y` / `xend` / `yend`，可直接喂
-        `geom_segment`；`node` / `child` / `kind` 说明段属于哪条边。
-    bounds:
-        `(xmin, xmax, ymin, ymax)`，四元组，供下游设 scale limits。
-    meta:
-        可 JSON 序列化的附加信息（叶序、投影参数、圆半径等）。
+    control:
+        ``(k, 4, 2)``：k 段三次 Bézier（段尾即下段首）；或 ``(m, 2)``：
+        已经是折线，原样返回副本。
+    closed:
+        末点是否连回首点（闭合多边形 / 环）。
+    max_chord_error:
+        允许的最大弦高误差（与坐标同单位）；每段采样数按这个误差自适应加倍，
+        上限 ``max_segments``。
+
+    采样数由弧长与曲率决定，同一输入跨进程结果一致（无随机数、无哈希序）。
     """
+    points = np.asarray(control, dtype=np.float64)
+    if points.ndim == 2 and points.shape[1] == 2:
+        out = points.copy()
+        if closed and out.size:
+            out = np.vstack([out, out[0]])
+        return out
+    if points.ndim != 3 or points.shape[1:] != (4, 2):
+        raise ValueError(f"tessellate 需要 (k, 4, 2) 或 (m, 2) 的控制点，收到 {points.shape}")
+    if max_chord_error <= 0:
+        raise ValueError("max_chord_error 必须为正")
+    if min_segments < 1 or max_segments < min_segments:
+        raise ValueError("需要 1 <= min_segments <= max_segments")
 
-    kind: str
-    nodes: ColumnTable
-    segments: ColumnTable
-    bounds: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
-    meta: Mapping[str, Any] = field(default_factory=dict)
-
-    def digest(self) -> str:
-        """节点表 + 段表 + meta 的 sha256（跨进程 / 跨哈希种子可比）。"""
-        digest = hashlib.sha256()
-        for table in (self.nodes, self.segments):
-            for name in table.names:
-                column = table.column(name)
-                digest.update(name.encode("utf-8"))
-                digest.update(column.kind.encode("ascii"))
-                digest.update(np.ascontiguousarray(column.values).tobytes())
-                digest.update(np.ascontiguousarray(column.na_mask).tobytes())
-        digest.update(repr(_canonical(self.meta)).encode("utf-8"))
-        digest.update(repr(_canonical(self.bounds)).encode("ascii"))
-        return digest.hexdigest()
-
-    def __repr__(self) -> str:
-        return (
-            f"LayoutResult(kind={self.kind!r}, nodes={self.nodes.nrows}, "
-            f"segments={self.segments.nrows})"
-        )
-
-
-def _canonical(value: Any) -> Any:
-    """把 meta 递归成可比较 / 可哈希的元组（不写 JSON，见 `gate:ir-json`）。
-
-    浮点统一走 `repr`（最短往返表示），所以同一输入在不同进程里编码一致；
-    dict 按 key 排序，list / tuple 保序。
-    """
-    if isinstance(value, Mapping):
-        return tuple(sorted((str(key), _canonical(item)) for key, item in value.items()))
-    if isinstance(value, (list, tuple)):
-        return tuple(_canonical(item) for item in value)
-    if isinstance(value, float):
-        if math.isnan(value):
-            return "nan"
-        return repr(value)
-    return value
+    chunks: list[np.ndarray[Any, Any]] = []
+    for index, segment in enumerate(points):
+        segments = min_segments
+        # 折线近似：把参数区间对半，比较粗网格的中点与真实曲线点。
+        while True:
+            t = np.linspace(0.0, 1.0, segments + 1)
+            coarse = _cubic_point(segment, t)
+            fine = _cubic_point(segment, np.linspace(0.0, 1.0, 2 * segments + 1))
+            midpoints = (coarse[:-1] + coarse[1:]) / 2.0
+            error = float(np.max(np.linalg.norm(fine[1::2] - midpoints, axis=1)))
+            if error <= max_chord_error or segments >= max_segments:
+                break
+            segments *= 2
+        chunk = _cubic_point(segment, np.linspace(0.0, 1.0, segments + 1))
+        chunks.append(chunk if index == 0 else chunk[1:])
+    out = np.vstack(chunks)
+    if closed:
+        out = np.vstack([out, out[0]])
+    return out

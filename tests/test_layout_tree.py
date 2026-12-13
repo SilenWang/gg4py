@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -34,6 +35,7 @@ from ggcore.layout.tree import (
     tree_from_hclust,
     tree_from_linkage,
     tree_layout,
+    tree_nodes,
     tree_projections,
 )
 
@@ -166,22 +168,24 @@ def test_three_projections_table_contract() -> None:
     n = tree.n_leaves
     for name, result in results.items():
         assert isinstance(result, LayoutResult)
-        assert result.kind == f"tree.{name}"
-        assert result.nodes.nrows == 2 * n - 1
-        for column in ("node", "parent", "leaf", "height", "is_leaf", "leaf_order", "x", "y"):
-            assert column in result.nodes, (name, column)
+        # `table` 是段表；节点表走 `tree_nodes()`（共享骨架只有一个 LayoutResult）。
         for column in ("node", "child", "kind", "x", "y", "xend", "yend"):
-            assert column in result.segments, (name, column)
-        assert result.nodes.column("leaf_order").values[:n].min() >= 0
-        assert result.nodes.column("parent").values[-1] == -1
+            assert column in result.table, (name, column)
+        assert result.order == tuple(tree.leaf_order().tolist())
+        nodes = tree_nodes(tree, projection=name)  # type: ignore[arg-type]
+        assert nodes.nrows == 2 * n - 1
+        for column in ("node", "parent", "leaf", "height", "is_leaf", "leaf_order", "x", "y"):
+            assert column in nodes, (name, column)
+        assert nodes.column("leaf_order").values[:n].min() >= 0
+        assert nodes.column("parent").values[-1] == -1
 
-    assert results["rectangular"].segments.nrows == 3 * (n - 1)
-    assert results["diagonal"].segments.nrows == 2 * (n - 1)
+    assert results["rectangular"].table.nrows == 3 * (n - 1)
+    assert results["diagonal"].table.nrows == 2 * (n - 1)
 
 
 def test_leaf_slots_are_evenly_spaced() -> None:
     tree = _tree(_load("monotone")[1])
-    node_x = rectangular(tree).nodes.column("x").values
+    node_x = tree_nodes(tree, projection="rectangular").column("x").values
     order = tree.leaf_order()
     np.testing.assert_allclose(node_x[order], (np.arange(tree.n_leaves) + 0.5) / tree.n_leaves)
     for node in range(tree.n_leaves, tree.n_nodes):
@@ -193,10 +197,10 @@ def test_rectangular_segments_endpoints_within_0_1_pt() -> None:
     """矩形段端点在 4 in × 3 in 版面上换算成 pt 后误差 ≤ 0.1。"""
     tree = _tree(_load("monotone")[2])
     result = rectangular(tree)
-    nodes = result.nodes
+    nodes = tree_nodes(tree, projection="rectangular")
     x = nodes.column("x").values
     y = nodes.column("y").values
-    segments = result.segments
+    segments = result.table
     width_pt = 4.0 * 72.0
     height_pt = 3.0 * 72.0
     height_max = float(np.max(y))
@@ -228,9 +232,9 @@ def test_rectangular_segments_endpoints_within_0_1_pt() -> None:
 def test_circular_leaf_angles_evenly_spaced_within_0_05_degree() -> None:
     tree = _tree(_load("ties")[0])
     n = tree.n_leaves
-    result = circular(tree)
+    nodes = tree_nodes(tree, projection="circular")
     order = tree.leaf_order()
-    angles = result.nodes.column("angle").values[order]
+    angles = nodes.column("angle").values[order]
     expected = 360.0 * (np.arange(n) + 0.5) / n
     np.testing.assert_allclose(angles, expected, atol=1e-12)
     assert np.all(np.diff(angles) == pytest.approx(360.0 / n, abs=0.05))
@@ -238,8 +242,8 @@ def test_circular_leaf_angles_evenly_spaced_within_0_05_degree() -> None:
 
 def test_circular_internal_angle_is_span_midpoint() -> None:
     tree = _tree(_load("monotone")[3])
-    result = circular(tree)
-    angle = result.nodes.column("angle").values
+    nodes = tree_nodes(tree, projection="circular")
+    angle = nodes.column("angle").values
     n = tree.n_leaves
     lo = np.zeros(tree.n_nodes, dtype=np.float64)
     hi = np.zeros(tree.n_nodes, dtype=np.float64)
@@ -255,8 +259,7 @@ def test_circular_internal_angle_is_span_midpoint() -> None:
 
 def test_circular_nodes_lie_on_their_radius() -> None:
     tree = _tree(_load("monotone")[0])
-    result = circular(tree)
-    nodes = result.nodes
+    nodes = tree_nodes(tree, projection="circular")
     x = nodes.column("x").values
     y = nodes.column("y").values
     radii = nodes.column("radius").values
@@ -268,9 +271,8 @@ def test_circular_nodes_lie_on_their_radius() -> None:
 def test_circular_arc_tessellation_within_0_15_pt() -> None:
     tree = _tree(_load("monotone")[2])
     result = circular(tree, radius_pt=200.0, max_chord_error_pt=0.15)
-    segments = result.segments
-    radius_pt = float(result.meta["radius_pt"])
-    assert radius_pt == 200.0
+    segments = result.table
+    radius_pt = 200.0
     chunks = 0
     for row in range(segments.nrows):
         if segments.column("kind").values[row] != "arc":
@@ -286,7 +288,7 @@ def test_circular_arc_tessellation_within_0_15_pt() -> None:
 
     # 整个圆周的离散段数也要在合理范围（不靠无脑加密采样）。
     n = tree.n_leaves
-    assert result.segments.nrows < 3 * (n - 1) + 4096
+    assert result.table.nrows < 3 * (n - 1) + 4096
 
 
 def test_circular_rejects_bad_tessellation_parameters() -> None:
@@ -299,9 +301,10 @@ def test_circular_rejects_bad_tessellation_parameters() -> None:
 
 def test_tree_layout_dispatches_on_projection_name() -> None:
     tree = _tree(_load("monotone")[0])
-    assert tree_layout(tree, projection="rectangular").kind == "tree.rectangular"
-    assert tree_layout(tree, projection="circular").kind == "tree.circular"
-    assert tree_layout(tree, projection="diagonal").kind == "tree.diagonal"
+    n = tree.n_leaves
+    assert tree_layout(tree, projection="rectangular").table.nrows == 3 * (n - 1)
+    assert tree_layout(tree, projection="diagonal").table.nrows == 2 * (n - 1)
+    assert tree_layout(tree, projection="circular").table.nrows > 2 * (n - 1)
     with pytest.raises(TreeError):
         tree_layout(tree, projection="spiral")  # type: ignore[arg-type]
 
@@ -309,8 +312,8 @@ def test_tree_layout_dispatches_on_projection_name() -> None:
 def test_tree_layout_accepts_linkage_directly() -> None:
     case = _load("monotone")[0]
     linkage = _linkage_of(case)
-    assert tree_layout(linkage).kind == "tree.rectangular"
-    assert tree_layout(linkage, projection="circular").nodes.nrows == 2 * int(case["n"]) - 1
+    assert tree_layout(linkage).table.nrows == 3 * (int(case["n"]) - 1)
+    assert tree_nodes(linkage, projection="circular").nrows == 2 * int(case["n"]) - 1
 
 
 # ---------------------------------------------------------------------------
@@ -379,13 +382,27 @@ def test_invalid_hclust_merge_raises() -> None:
 # ---------------------------------------------------------------------------
 
 
+def _digest(result: LayoutResult) -> str:
+    """段表 + 叶序 + bounds 的 sha256（共享骨架不带 digest，测试里自己算）。"""
+    digest = hashlib.sha256()
+    for name in result.table.names:
+        column = result.table.column(name)
+        digest.update(name.encode("utf-8"))
+        digest.update(column.kind.encode("ascii"))
+        digest.update(np.ascontiguousarray(column.values).tobytes())
+        digest.update(np.ascontiguousarray(column.na_mask).tobytes())
+    digest.update(repr(result.order).encode("ascii"))
+    digest.update(repr(result.bounds).encode("ascii"))
+    return digest.hexdigest()
+
+
 def test_digest_is_stable_within_process() -> None:
     case = _load("monotone")[1]
     first = tree_projections(_tree(case))
     second = tree_projections(_tree(case))
     for name in first:
-        assert first[name].digest() == second[name].digest()
-    assert len({result.digest() for result in first.values()}) == 3
+        assert _digest(first[name]) == _digest(second[name])
+    assert len({_digest(result) for result in first.values()}) == 3
 
 
 def test_digest_is_stable_across_processes() -> None:
@@ -402,16 +419,31 @@ def _repo_root() -> Path:
 
 def _digest_in_subprocess(case_name: str, seed: str) -> str:
     code = f"""
+import hashlib
 import json
 from pathlib import Path
 import numpy as np
 from ggcore.layout.tree import tree_from_hclust, tree_projections
 
+
+def _digest(result):
+    digest = hashlib.sha256()
+    for name in result.table.names:
+        column = result.table.column(name)
+        digest.update(name.encode("utf-8"))
+        digest.update(column.kind.encode("ascii"))
+        digest.update(np.ascontiguousarray(column.values).tobytes())
+        digest.update(np.ascontiguousarray(column.na_mask).tobytes())
+    digest.update(repr(result.order).encode("ascii"))
+    digest.update(repr(result.bounds).encode("ascii"))
+    return digest.hexdigest()
+
+
 fixtures = Path({str(FIXTURES)!r})
 payload = json.loads((fixtures / "tree_hclust_monotone.json").read_text(encoding="utf-8"))
 case = next(case for case in payload["cases"] if case["name"] == {case_name!r})
 tree = tree_from_hclust(np.asarray(case["merge"]), np.asarray(case["height"]))
-print("|".join(sorted(result.digest() for result in tree_projections(tree).values())))
+print("|".join(_digest(result) for result in tree_projections(tree).values()))
 """
     env = {
         **os.environ,
