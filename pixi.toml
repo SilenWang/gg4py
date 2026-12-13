@@ -428,6 +428,15 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 # 产物落 .pixi/sil1231/dual/（并排图 + dual.json）。
 "examples:sil1231:dual" = { cmd = "PYTHONPATH=src python examples/sil1209/stream_dual_render.py", depends-on = ["viewer:build", "viewer:browsers"] }
 
+# --- SIL-1224 · B3-SANKEY：6 例桑基 / 冲积图（行 40/41/42/44/120/154）--------------
+# 布局在 `ggcore.layout.sankey`（最长路径分层 + 重心排序 + 流量带离散）；逐例写
+# out/<行号>-<slug>.svg|.png（不入库）。`-- --check` 复跑 T3 断言：节点 y/高度
+# ≤ 0.1 pt、流量带宽 = 计数比例（同一个 ky）、端口对齐、IR ≤ 512 KiB、场景多边形
+# 数 == 链路数、重心排序夹具（交叉 2 → 0）、白色内嵌标签的 bbox 采样点必须落在
+# 「节点 ∪ 流量带」内且不出面板 xlim；`-- --sha` 逐例打印 IR sha256，跨进程跑两次
+# 应逐字节相同。
+"examples:sil1209:sankey" = "PYTHONPATH=src python examples/sil1209/sankey.py"
+"examples:sil1209:sankey:check" = "PYTHONPATH=src python examples/sil1209/sankey.py --check"
 # --- SIL-1236 · B2 收口：33 例双渲染器门槛 + T2 参考图 ------------------------
 # 33 例是 `examples/sil1209/` 的示例，不是三文件 case，`viewer:parity` 的清单
 # 扫不到；判据复用同一条 `run_scene()`（涂色集合 / 包围盒 / 墨迹差）。
@@ -775,6 +784,9 @@ check = { depends-on = [
   "examples:sil1209:pack:check",
   # SIL-1219：散点矩阵的格子边界 / 共享范围 / 标注放得下。
   "examples:sil1209:pairs:check",
+  # SIL-1224：6 张桑基 / 冲积示例的 T3 断言（节点 y/高度、带宽比例、端口对齐、
+  # 重心排序夹具、标签可读性、单图 IR ≤ 512 KiB、场景 polygon 数 == 链路数）。
+  "examples:sil1209:sankey:check",
   # SIL-1236：B2 33 例收口——双渲染器报告与示例清单 / 计数 / 档位同源（静态层），
   # 以及 T2 参考值（treemapify / dendextend / pheatmap 产物已入库）的复算。
   "examples:parity:check",

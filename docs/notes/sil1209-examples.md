@@ -1062,6 +1062,78 @@ pixi run test -- tests/test_layout_edge.py
 pixi run gate:imports
 ```
 
+## B3-SANKEY · 桑基 / 冲积（6 例，SIL-1224）
+
+代码 `src/ggcore/layout/sankey.py`（最长路径分层 + 重心排序 + 全局 ky 流量带；
+口径见 `docs/notes/layout.md` §14），示例 `examples/sil1209/sankey.py`。6 例都只
+输出 `ColumnTable`，用现有 `geom_polygon`（流量带）/ `geom_rect`（节点）/
+`geom_text` 画，**内核零改动、不新增 geom / IR / 渲染器**。
+
+| 行 | 原例（R Graph Gallery / SRplot） | 函数 | 布局 | 验收 |
+| ---: | --- | --- | --- | --- |
+| 40 | Most basic Sankey Diagram（networkD3） | `plot_40` | 3 列 / 8 节点 / 12 链路，重心排序 | T3 |
+| 41 | Customize colors（networkD3） | `plot_41` | 同 40，自定义配色 | T3 |
+| 42 | Energy consumption（networkD3） | `plot_42` | 4 列 / 15 节点 / 24 链路，重心排序 | T3 |
+| 44 | Sankey bump chart（ggsankey + shadowtext） | `plot_44` | 5 年 × 6 队，`order="input"` 锁名次 + 八向 halo | T3 |
+| 120 | Alluvial plot（SRplot，推断 ggalluvial） | `plot_120` | Titanic Class × Sex × Survived，`weight="n"` | T3 |
+| 154 | sankey + dot plot（SRplot） | `plot_154` | 左冲积 + 右富集点图，`wrap_plots` 并排 | T3 |
+
+### 实测（`pixi run examples:sil1209:sankey:check`）
+
+| 行 | 节点 | 链路 | 单图 IR | 节点 y/高度偏差 | 端口对齐 | 带宽/计数偏差 | 交叉（输入→重心） |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 40 | 8 | 12 | 10 979 B | 2.725e-14 pt | 6.814e-15 pt | 8.674e-19 | 6 → 6 |
+| 41 | 8 | 12 | 10 984 B | 2.725e-14 pt | 6.814e-15 pt | 8.674e-19 | 6 → 6 |
+| 42 | 15 | 24 | 19 109 B | 1.682e-14 pt | 0 | 0 | 30 → 18 |
+| 44 | 30 | 24 | 25 532 B | 0 | 0 | 0 | 8 → 8（input） |
+| 120 | 8 | 12 | 14 614 B | 0 | 0 | 5.421e-20 | 7 → 7（input） |
+| 154 | 14 | 17 | 59 600 B | 0 | 0 | 0 | 23 → 23（input） |
+
+门槛：节点 y/高度 ≤ 0.1 pt、带宽 = `value·ky`（同一个 ky，≤1e-12）、端口对齐
+≤0.1 pt、单图 IR ≤ 512 KiB、场景 polygon 组 == 链路数（6 例合计 101 组）。
+另外一条是 2026-12-13 复审追加的**标签可读性门禁**：30 个白色内嵌标签（40/41 各
+5、42 15、120 2、154 3）的 bbox 9 个采样点必须落在「节点 ∪ 流量带」内、且不出面板
+`xlim`；halo / 深色字豁免。门禁先在 `f02dc80` 上红 2 条（40/41 的 `Transport`，
+越出 `xlim` 0.89 pt），修完 40/41 末列标签（外置深色字）后全绿。
+
+`--sha` 逐例 + 合并打印：合并摘要在 `PYTHONHASHSEED=0/12345/77` 三个进程里都是
+`b6f976df381473c4054cf80521db3a6d152547f8e069441d9e4b35726424bfff`；逐例摘要里
+42/44/120/154 与返工前逐字节相同（`0735536a…` / `a6205d83…` / `27109990…` /
+`ea44967e…`），只有 40/41 因标签外置变化。
+
+40/41 是 K₃,₂ 全连接（每个源 → 每个载能体各一条），3 次交叉在有序二分图里不可
+避免；`--check` 只断言「不增」，重心法的下降证据是夹具（2 → 0）与行 42
+（30 → 18）。120/154 用 `order="input"` 保留类别顺序，交叉数不参与下降断言。
+
+### 为什么是 T3（参考未入库）
+
+计划 §6.3 写 T2（`r-ggalluvial`），但 `pixi.toml` 没有 `refs-ext-layout`
+feature（归 SIL-1236 一次建）。按 2026-12-13 的裁决退 **T3**，两条证据腿的
+现状分开写清楚：
+
+- **几何 / 排序 / 带宽 = 已交付**：`tests/test_layout_sankey.py` 38 条单测（含
+  重心夹具、并列 tie-break、端口连续居中、往返构建逐字节相同）+ `--check` 的
+  逐例断言（节点 y/高度、端口对齐、带宽比例、IR 预算、场景 polygon 计数）；
+- **双渲染器 + 源站截图 = 待审计复跑**：本组 6 例不是 `docs/cases/` 下的 case，
+  `pixi run gate:pyodide` 只枚举 `docs/cases/*/plot.py`，**不覆盖**它们（与
+  PACK / VENN 同一处境）；PR 的完成评论给出 `viewer:parity:report:check` 的
+  静态结论，`--check` 另用「场景 polygon 组 == 链路数」做渲染腿冒烟。源站截图
+  人工签收的入口是 `out/<行号>-<slug>.png`（渲染命令见下）。
+
+行 44 的描边文字是八向 halo（8 个白色 `text` 垫底 + 实心字），与
+`examples/sil1209/eq_anno.py` 的 `plot_113` 同一口径；**没有**给 `text` 加
+stroke、没有改 IR。若视觉签收认为 halo 不够，由 leader 评估是否扩 IR。
+
+### 复现
+
+```bash
+pixi run examples:sil1209:sankey             # 逐例写 out/<行号>-<slug>.{svg,png}
+pixi run examples:sil1209:sankey -- --only 44
+pixi run examples:sil1209:sankey:check       # 6 例 T3 断言 + 实测数字
+pixi run examples:sil1209:sankey -- --sha    # 跨进程比 IR sha256
+pixi run test tests/test_layout_sankey.py    # 38 条单测
+```
+
 ## B3-THEME · 主题库子集（8 个主题，SIL-1233；行 54）
 
 对应 SIL-1196 158 行清单的行 54「Available theme for ggplot2」。8 个主题全部
