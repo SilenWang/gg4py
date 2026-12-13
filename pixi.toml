@@ -270,6 +270,16 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 "examples:sil1209:label" = "PYTHONPATH=src python examples/sil1209/layout_label.py"
 "examples:sil1209:label:check" = "PYTHONPATH=src python examples/sil1209/layout_label.py --check"
 
+# --- SIL-1229 · B3-RICH：4 例富文本 runs + 自适应字号（行 14/19/87/105） ----------
+# 解析在 `ggcore/rich.py`，落字在 `geom_text(rich = TRUE)`（opt-in，默认路径不动），
+# tile 字号自适应在 `layout/treemap.fit_labels()`。
+# `--check` 断言：逐例 run 落点 / run 累计 advance 与整段文本 ≤0.5%（兜底表与设备
+# 度量各一遍）/ 上下标 0.7× 与 ±0.502em / 行 105 省略号截断与字号区间 / 单图 IR
+# ≤512 KiB / 两次构建 sha256 一致 / 默认 geom_text 路径未被污染。
+# 产物逐例写 `examples/sil1209/out/<行号>-<slug>.{svg,png}`（不入库）。
+"examples:sil1209:rich" = "PYTHONPATH=src python examples/sil1209/rich.py"
+"examples:sil1209:rich:check" = "PYTHONPATH=src python examples/sil1209/rich.py --check"
+
 # --- SIL-1226 · B3-VORONOI：1 例 Voronoi 树图（行 136） -------------------------
 # 布局在 `ggcore.layout.voronoi`（Bowyer–Watson + 半平面裁剪 + 固定轮数 Lloyd）；
 # 示例只接 geom_polygon / geom_path / geom_text。`--check` 断言面积和 / 凸性 /
@@ -643,6 +653,8 @@ check = { depends-on = [
   # SIL-1228：7 例标签避让 / 沿路径文字——bbox 不重叠（1 pt 余量）与 glyph
   # 锚点 ≤0.5 pt 两条验收，逐例单图 IR < 100 KiB。
   "examples:sil1209:label:check",
+  # SIL-1229：4 例富文本的逐例断言 + 双度量 advance 误差 + 行 105 截断规则。
+  "examples:sil1209:rich:check",
   # SIL-1226：Voronoi 树图 1 例——单元面积和 = 父区域（≤0.5%）、凸性、种子包含、
   # 单图 IR ≤ 512 KiB、两次构建 sha256 一致。
   "examples:sil1209:voronoi:check",

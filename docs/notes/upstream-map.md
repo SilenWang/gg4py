@@ -77,7 +77,7 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 | `ggcore.geom.point` | `R/geom-point.R:5` | `GeomPoint` + `pch` 全表 | 已实现 | M1-7；pch 0..25 的 case 见 `docs/cases/` 与 `refs:viewer-cases` |
 | `ggcore.geom.line` | `R/geom-path.R:5`、`:123`、`R/geom-freqpoly.R` | `GeomPath` / `GeomLine` / `GeomFreqpoly` | 已实现 | M1-7 + SIL-866（`freqpoly` 与 `line` 同一条绘制路径） |
 | `ggcore.geom.smooth` | `R/geom-smooth.R` | `GeomSmooth` | 已实现 | M1-7；拟合内核见 `ggcore.loess`，`method` 的缺口归 `ggcore.stat` |
-| `ggcore.geom.text` | `R/geom-text.R:5` | `GeomText` / `GeomLabel` | 已实现 | M2-7；`parse = TRUE` 走 `ggcore.plotmath` |
+| `ggcore.geom.text` | `R/geom-text.R:5` | `GeomText` / `GeomLabel` | 已实现 | M2-7；`parse = TRUE` 走 `ggcore.plotmath`；`rich = TRUE` 走 `ggcore.rich` + `rich_text_grobs()`（SIL-1229，opt-in，默认路径不变） |
 | `ggcore.geom.polygon` | `R/geom-polygon.R:8`、`R/geom-ribbon.R:5`、`R/geom-path.R`（`GeomStep`） | `GeomPolygon` / `GeomRibbon` / `GeomStep` | 已实现 | M2-S2；`geom_area` 在 `ggcore.geom.bar`（上游 `GeomArea` 继承 `GeomRibbon`） |
 | `ggcore.geom.rect` | `R/geom-rect.R`、`R/geom-tile.R`、`R/geom-raster.R` | `GeomRect` / `GeomTile` / `GeomRaster` | 已实现 | M2-S2；`raster` 的位图编码见 `ggcore.png` |
 | `ggcore.geom.image` | `R/annotation.R`（`annotation_raster()` / `GeomRasterAnn`） | `geom_image()` / `annotation_raster()` 的位图放置 | 已实现 | SIL-1214；PNG IHDR / JPEG SOF 头部解析在这里（ggio 不能反向 import），`ggio.image.read_image()` 是文件入口；IR 走已有的 `raster` 节点 |
@@ -192,6 +192,7 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 | `ggcore.metrics.fallback` | — | 无 HarfBuzz 时的 `TableMetrics`（浏览器 / Pyodide） | 已实现 | 只做逐码点 advance + 粘着规则，不做上下文 shaping——与 `gate:pyodide` 的口径一致；`docs/notes/pyodide.md` |
 | `ggshape.harfbuzz` | — | HarfBuzz 形状后端（上游由 Cairo / grid 内部承担，无对应文件） | 已实现 | M0-7：在 `ggcore` 之外（X1 门禁不允许 `ggcore` import 它）；X5 与 CanvasKit 的 advance 对拍见 `gate:metrics` |
 | `ggcore.plotmath` | grid `plotmath`（`src/library/grid/R/plotmath.R`） | `parse()` / `layout()` / `MathText` 的最小子集 | 部分实现 | 缺口：只覆盖 `geom-text-with-expressions` 快照用到的语法（希腊字母、`+`/`-`/`*`/`^`/`[]`、`sqrt`），完整 plotmath 未移植；解析不了时退回普通文本（与 R 的 `parse_safe()` 同口径） |
+| `ggcore.rich` | —（扩展包 `ggtext` / `gridtext` 的 markdown 子集，非 ggplot2 核心） | `parse()` / `plain_text()` / `RichRun` | 部分实现 | SIL-1229：`**bold**` / `*italic*` / `` `code` `` / `<span style="color:…">` / `<sup>` / `<sub>`，一个 run 一个 `text` 节点（`geom_text(rich = TRUE)`，opt-in）；示例 `examples/sil1209/rich.py`（行 14/19/87/105），口径 `docs/notes/sil1209-examples.md` 的 B3-RICH。缺口：`code` 无等宽字族（受管字体没有 mono）、不支持多行 / `<br>`、未知标记按字面降级、无 `element_markdown()` 主题级接线，当前 T3 |
 
 ## 空间数据（sf）
 

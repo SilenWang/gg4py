@@ -22,18 +22,24 @@ Huizing & van Wijk 1999 的 squarified treemap）：
 ``padding > 0`` 时才在 tile 之间留缝，此时面积断言不再适用（面积已经让给缝）。
 
 坐标契约与验收口径见 ``docs/notes/layout.md``。
+
+另带一个**只读**的标签自适应字号钩子 :func:`fit_labels`（B3-RICH 行 105）：
+按 tile 内框从大到小找放得下的字号，最低字号仍放不下就按省略号截断，连省略号
+都放不下就隐藏。它只读 ``rects``、不参与坐标计算，所以默认布局输出与上游
+``treemapify`` 的逐位一致性不受影响。
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
 
 from ggcore.data import Column, ColumnTable
 
-__all__ = ["TreemapError", "squarify", "treemapify"]
+__all__ = ["FittedLabel", "TreemapError", "fit_labels", "squarify", "treemapify"]
 
 _LAYOUTS = ("squarified", "scol", "srow")
 _STARTS = ("bottomleft", "topleft", "topright", "bottomright")
@@ -311,3 +317,135 @@ def treemapify(
         ]
     )
     return ColumnTable(columns, nrows=int(row_index.size))
+
+
+# ---------------------------------------------------------------------------
+# 标签自适应字号 / 截断（B3-RICH 行 105）
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class FittedLabel:
+    """一个 tile 的标签排版结果（文本 + 字号 + 是否被截断 / 隐藏）。"""
+
+    text: str
+    size: float
+    truncated: bool = False
+    hidden: bool = False
+    width: float = 0.0
+    height: float = 0.0
+
+    @property
+    def visible(self) -> bool:
+        """是否要落字（被隐藏或截成空串时为 False）。"""
+        return (not self.hidden) and bool(self.text)
+
+
+def _size_candidates(max_size: float, min_size: float, step: float) -> list[float]:
+    """从 `max_size` 到 `min_size` 的确定性格点（含两端，向下取整后补 `min_size`）。"""
+    span = float(max_size) - float(min_size)
+    count = int(np.floor(span / float(step) + 1e-9))
+    sizes = [float(max_size) - index * float(step) for index in range(count + 1)]
+    if not sizes or sizes[-1] > float(min_size) + 1e-9:
+        sizes.append(float(min_size))
+    else:
+        sizes[-1] = float(min_size)
+    return sizes
+
+
+def _fits(
+    measure: Callable[[str, float], tuple[float, float]],
+    text: str,
+    size: float,
+    limit_w: float,
+    limit_h: float,
+) -> tuple[float, float] | None:
+    try:
+        width, height = measure(text, float(size))
+    except (TypeError, ValueError):  # pragma: no cover - 量不了就当放不下
+        return None
+    width = float(width)
+    height = float(height)
+    if not (np.isfinite(width) and np.isfinite(height)):
+        return None
+    if width <= limit_w + 1e-12 and height <= limit_h + 1e-12:
+        return width, height
+    return None
+
+
+def fit_labels(
+    rects: Any,
+    labels: Sequence[str],
+    *,
+    measure: Callable[[str, float], tuple[float, float]],
+    max_size: float,
+    min_size: float = 2.0,
+    step: float = 0.25,
+    inset: float = 0.05,
+    ellipsis: str = "…",
+) -> list[FittedLabel]:
+    """逐 tile 求「最大放得下的字号」，放不下时按省略号截断（行 105 的口径）。
+
+    纯几何函数：`rects` 是 ``(n, 4)`` 的 ``(xmin, ymin, xmax, ymax)``，``measure``
+    由调用方注入（``(文本, 字号) -> (宽, 高)``，单位与 `rects` 相同），所以本模块
+    仍然只依赖 numpy，不碰设备度量。规则（也就是行 105 签收的那条）：
+
+    1. 从 `max_size` 起按 `step` 降到 `min_size`，取第一个宽高都落进内框的字号
+       （内框 = 矩形按 `inset` 四边各缩进一次）；
+    2. `min_size` 也放不下 → 在 `min_size` 下从长到短试 ``text[:k] + ellipsis``，
+       取最长的放得下的；
+    3. 连省略号本身都放不下 → 隐藏（`hidden = True`，不落字）；
+    4. 空标签直接隐藏。
+
+    **不改 `treemapify()` 的任何坐标**：本函数只读 `rects`、不写回，默认布局路径
+    因此逐位不变（`examples:sil1209:treemap:check` 守着）。
+    """
+    rect_values = np.asarray(rects, dtype=np.float64)
+    if rect_values.ndim != 2 or rect_values.shape[1] != 4:
+        raise TreemapError(f"rects 必须是 (n, 4)，收到 {rect_values.shape}")
+    label_values = [str(label) if label is not None else "" for label in labels]
+    if len(label_values) != rect_values.shape[0]:
+        raise TreemapError(
+            f"labels 长度 {len(label_values)} 与 rects 行数 {rect_values.shape[0]} 不一致"
+        )
+    if not (np.isfinite(max_size) and np.isfinite(min_size) and np.isfinite(step)):
+        raise TreemapError("max_size / min_size / step 必须是有限数")
+    if max_size <= 0.0 or min_size <= 0.0 or min_size > max_size:
+        raise TreemapError(f"要求 0 < min_size <= max_size，收到 {min_size!r} / {max_size!r}")
+    if step <= 0.0:
+        raise TreemapError(f"step 必须为正，收到 {step!r}")
+    if not (0.0 <= float(inset) < 0.5):
+        raise TreemapError(f"inset 必须在 [0, 0.5) 内，收到 {inset!r}")
+
+    sizes = _size_candidates(float(max_size), float(min_size), float(step))
+    out: list[FittedLabel] = []
+    for (xmin, ymin, xmax, ymax), label in zip(rect_values, label_values, strict=True):
+        limit_w = float(xmax - xmin) * (1.0 - 2.0 * float(inset))
+        limit_h = float(ymax - ymin) * (1.0 - 2.0 * float(inset))
+        if not label or limit_w <= 0.0 or limit_h <= 0.0:
+            out.append(FittedLabel("", float(min_size), hidden=True))
+            continue
+        chosen: tuple[float, float, float] | None = None  # (size, width, height)
+        for size in sizes:
+            box = _fits(measure, label, size, limit_w, limit_h)
+            if box is not None:
+                chosen = (float(size), box[0], box[1])
+                break
+        if chosen is not None:
+            out.append(FittedLabel(label, chosen[0], False, False, chosen[1], chosen[2]))
+            continue
+        truncated: FittedLabel | None = None
+        for count in range(len(label) - 1, 0, -1):
+            candidate = label[:count].rstrip() + ellipsis
+            box = _fits(measure, candidate, float(min_size), limit_w, limit_h)
+            if box is not None:
+                truncated = FittedLabel(candidate, float(min_size), True, False, box[0], box[1])
+                break
+        if truncated is None:
+            box = _fits(measure, ellipsis, float(min_size), limit_w, limit_h)
+            if box is not None:
+                truncated = FittedLabel(ellipsis, float(min_size), True, False, box[0], box[1])
+        if truncated is None:
+            truncated = FittedLabel("", float(min_size), hidden=True)
+        out.append(truncated)
+    return out

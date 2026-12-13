@@ -572,6 +572,123 @@ pixi run pytest -q tests/test_layout_label.py tests/test_layout_textpath.py
 pixi run gate:imports                      # 布局包仍是 numpy-only
 ```
 
+## B3-RICH · 富文本 runs 与自适应字号（4 例，SIL-1229）
+
+代码 `examples/sil1209/rich.py`；解析在 `src/ggcore/rich.py`，落字在
+`ggcore.geom.text.rich_text_grobs()`（经 `geom_text(rich = TRUE)` 显式打开），
+tile 字号自适应在 `ggcore.layout.treemap.fit_labels()`。
+
+| 行 | 原例（R Graph Gallery） | 函数 | 图形 | 富文本 / 字号能力 | 档 |
+| ---: | --- | --- | --- | --- | :---: |
+| 14 | Ridgeline plot with inside plot and annotations | `plot_14` | 4 组山脊 + 顶部注解带 | 粗体 + 彩色 span + 上标 `R²` | T3 |
+| 19 | Line chart with small multiple | `plot_19` | 3 面板折线小多图 | 每面板一条富文本注解（上标 / 彩色 span） | T3 |
+| 87 | Waffle chart for evolution | `plot_87` | 10×10 华夫图 | 粗体类别 + 下标 `CO₂` | T3 |
+| 105 | Treemap with annotations, labels and colors | `plot_105` | 10 tile 矩形树图 | 自适应字号 + 省略号截断 + 粗体国名 | T3 |
+
+### 标记子集与降级
+
+`ggcore/rich.py` 只认计划 §6.8 列出的最小子集：
+
+| 标记 | 行为 |
+| --- | --- |
+| `**粗体**` / `<b>` / `<strong>` | `fontface = bold` |
+| `*斜体*` / `<i>` / `<em>` | `fontface = italic` |
+| `` `code` `` / `<code>` | 独立 run（**字族不变**，见下） |
+| `<span style="color: …">` | 只认 `color`；嵌套 span 内层覆盖外层 |
+| `<sup>` / `<sub>` | `0.7` 倍字号、基线 `±0.502em`（与 plotmath 的 `^` / `[` 同值） |
+
+**未知 / 未闭合的标记按字面降级**：`<foo>`、`<br>`、配对不上的开闭标记、
+空内容的 `****` 都原样留在 run 文本里，不抛异常、不吞字符；解析器还有 32 层
+嵌套上限与 10 万步工作量预算，病态输入（64 层 `<sup>`）在毫秒级返回字面文本。
+
+`code` 没有等宽字面可换——受管字体目录里没有 mono 族（`docs/notes/metrics-ledger.md`
+的字体清单），所以只把 code 切成独立 run，字族保持调用方的默认族，视觉与正文
+相同。这是**有意的降级**，不新增字体、不改度量。
+
+### 落字口径
+
+- **一个 run 一个 `text` 节点**：IR 的 `text` 节点一个节点一个字号 / 字面，
+  所以富文本是多个节点拼出来，不扩 IR（与 plotmath 同一路数）。
+- 横向：整块宽度 = 各 run 在 `字号 × cex` 下的 `strwidth` 之和，run 之间按
+  **累计 advance** 衔接；`hjust` 折在整块宽度上。
+- 纵向：`vjust` 折在整块高度（cap + descent + 上下标顶出来/压下去的那截）上；
+  每段用 `hjust = 0 / vjust = 0`（左边界 + 基线）落位，不同字号互不影响。
+- **opt-in**：只有 `geom_text(rich = TRUE)` 才走新 helper。默认路径一次都不调用
+  `rich_text_grobs()`（`tests/test_rich.py::test_default_geom_text_never_calls_the_rich_helper`
+  用 monkeypatch 守着），`rich = False` 与不传参数的 IR 逐字节相同。
+- 单行 / 无旋转 / 无 `check_overlap` / 无 `parse` 之外的情况整层回退普通文本，
+  不静默吞标记。多行富文本（`\n`）不在本轮范围。
+
+### 行 105 的标签截断规则（签收口径）
+
+`fit_labels(rects, labels, measure=…, max_size, min_size, step, inset)` 是
+`layout/treemap.py` 里的**只读**钩子，纯几何、`measure` 由调用方注入（示例用
+真实面板尺寸把英寸折成数据单位）：
+
+1. 从 `max_size` 按 `step` 降到 `min_size`，取第一个宽高都落进内框的字号；
+2. `min_size` 仍放不下 → 在最小字号下从长到短试 `前缀 + "…"`，取最长的放得下的；
+3. 连省略号本身都放不下 → 隐藏（不落字）；
+4. 空标签直接隐藏。
+
+它不读写 `treemapify()` 的坐标，默认布局输出与已合入的 `treemapify` **逐位一致**；
+`examples:sil1209:treemap:check` 仍是 4 例面积 / 不重叠 / 渲染 tile 数全绿。本组
+10 个 tile 的字号落在 **4.00–10.00 pt**，**3 个**标签触发省略号截断。
+
+### 实测（`pixi run examples:sil1209:rich:check`）
+
+| 行 | text 节点 | IR（兜底度量） | IR（设备度量） | run 累计 advance 误差（兜底 / 设备） |
+| ---: | ---: | ---: | ---: | ---: |
+| 14 | 15 | 13,035 B | 13,035 B | 0.0000% / 0.0000% |
+| 19 | 13 | 4,752 B | 4,752 B | 0.0000% / 0.0000% |
+| 87 | 10 | 4,411 B | 4,411 B | 0.0000% / 0.0000% |
+| 105 | 18 | 5,399 B | 5,399 B | 0.0000% / 0.0000% |
+
+- 上/下标探针：基线上移 **5.020 pt**（10 pt 字号的 0.502em，两套度量一致），
+  字号比 **0.7000**。
+- `geom_text` 默认路径探针：默认落字 `["**A**"]`（标记原样），`rich = TRUE`
+  落字 `["A"]`。
+- 逐例断言：行 14 必须有上标样本、行 19 面板数 = 3、行 87 必须有下标样本且
+  100 格、行 105 的可见标签必须落在 tile 内且字号在 `[4, 10]` pt；两次构建
+  sha256 一致，单图 IR 远低于 512 KiB。
+
+### 为什么是 T3，以及回退理由
+
+计划 §2.1 的 T2 需要 `refs-ext-text`（`r-ggtext` 等）出参考图。核对 main（`c052bcd`）
+后的 `pixi.toml`：**没有 `refs-ext-*` feature / environment**（`refs-ext-layout`
+也只在注释里被提到），仓库也没有预置 `r-ggtext` 的 solve-group。按计划 §2.1
+「解不出来时该组件自动退 T3，不阻塞整批」，本组**不改共享 lock、不新增
+feature**，直接按 T3 交付。回退不是降低阈值：T3 的三条证据腿都给齐：
+
+1. **逐例断言 + 双渲染器度量**：`--check` 对 4 例逐条断言（上表），并把同一份
+   标签在兜底表（浏览器 / 服务端）与设备 `ShaperMetrics`（PNG/SVG 真正画字用
+   的那份）下各量一遍，两条腿的 run 累计 advance 误差都 ≤0.5%；
+2. **几何夹具**：`tests/test_rich.py`（23 条）＋`tests/test_layout_treemap.py`
+   的 9 条 `fit_labels` 契约（最大字号、降级、截断、隐藏、非法入参、坐标不动）；
+3. **源站截图人工签收**：`--check` 结束会打印 4 个入口，渲染后按行对图：
+
+   | 行 | 源站图名 | 入口 |
+   | ---: | --- | --- |
+   | 14 | Ridgeline plot with inside plot and annotations | https://r-graph-gallery.com/ |
+   | 19 | Line chart with small multiple | https://r-graph-gallery.com/ |
+   | 87 | Waffle chart for evolution | https://r-graph-gallery.com/ |
+   | 105 | Treemap with annotations, labels and colors | https://r-graph-gallery.com/ |
+
+   源站没有公开的单图直链（`SIL-1209_mapping.csv` 的 `source` 列只写
+   `R Graph Gallery`），入口给的是画廊首页 + 图名，签收时按标题检索。
+
+### 已知差异（有意不同，人工签收时按此对照）
+
+- 粗体 / 斜体是近似：Arimo 只有一份 `Arimo-Italic-VF.ttf`，粗体与常规同文件
+  （`docs/notes/metrics-ledger.md` 记 0.13% / 0.86% 的字面差），本组不为此改度量；
+  run 累计 advance 与整段文本的差在实测里是 0，因为同一份字面的 advance 相同。
+- `code` 不是等宽（受管字体没有 mono 族，见上）。
+- 富文本只做单行，不做自动换行 / `<br>`；没有 `ggtext` 的 `element_markdown()`
+  那种主题级接线，只在 `geom_text` 图层上生效。
+- 行 105 的截断按字符而不是 grapheme cluster；标签里没有组合记号 / emoji。
+- 行 14 / 19 / 87 是**能力示例**（富文本落字、上下标、彩色 span），不是源站图
+  的逐像素复刻：数据与配色是自造的迷你数据集，签收看的是富文本形态与布局，不是
+  与源站逐点一致。
+
 ## B3-NETWORK · 网络布局（7 例，SIL-1225）
 
 代码 `examples/sil1209/layout_network.py`；布局在 `src/ggcore/layout/network.py`，
