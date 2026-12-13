@@ -23,6 +23,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 from functools import singledispatch
 from typing import Any
 
@@ -81,7 +82,11 @@ from ggcore.legend_draw import draw_key_text as draw_key_text
 from ggcore.legend_draw import draw_key_timeseries as draw_key_timeseries
 from ggcore.legend_draw import draw_key_vline as draw_key_vline
 from ggcore.legend_draw import draw_key_vpath as draw_key_vpath
+from ggcore.scales import NewScale
 from ggcore.scales import label_math as label_math
+from ggcore.scales import new_scale as new_scale
+from ggcore.scales import new_scale_colour as new_scale_colour
+from ggcore.scales import new_scale_fill as new_scale_fill
 from ggcore.scales import scale_type as scale_type
 from ggcore.theme import merge_theme, theme_get
 from ggcore.theme import theme_replace as theme_replace
@@ -146,6 +151,12 @@ class ggplot:
         self.position: Position | None = position
         #: `annotation_*()` 的集合（M2-S2）：不参与图层流水线，scene 的轴阶段绘制。
         self.annotations: list[Any] = list(annotations or [])
+        #: `+ new_scale_colour()` 的代次计数与历史 `(代次, 美学)`（SIL-1232）。
+        #: 图层在加入时记下当时的代次（`Layer.scale_key`），流水线再按历史把
+        #: 它解析成「这一层的美学属于哪一代标度」。不调用 `new_scale_*()` 时
+        #: 两者都为空，图层 `scale_key == ""`，走原路径。
+        self.scale_key_gen: int = 0
+        self.scale_key_history: list[tuple[int, str]] = []
 
     # -- 克隆 ---------------------------------------------------------------
 
@@ -163,7 +174,17 @@ class ggplot:
         clone.labels = dict(self.labels)
         clone.position = self.position
         clone.annotations = list(self.annotations)
+        clone.scale_key_gen = self.scale_key_gen
+        clone.scale_key_history = list(self.scale_key_history)
         return clone
+
+    def active_scale_key(self, aesthetic: str) -> str:
+        """该美学当前那一代标度的后缀（`""` 是原路径，`"@1"` 是第 1 次 new_scale）。"""
+        name = "colour" if aesthetic == "color" else aesthetic
+        for generation, item in reversed(self.scale_key_history):
+            if item == name:
+                return f"@{generation}"
+        return ""
 
     def __add__(self, component: Any) -> Any:
         return gg_add(self, component)
@@ -274,6 +295,11 @@ def _add_component(component: Any, plot: ggplot) -> ggplot:
 @_add_component.register(Layer)
 def _add_layer(component: Layer, plot: ggplot) -> ggplot:
     new = plot.clone()
+    # SIL-1232：`+ new_scale_*()` 之后加入的图层记下当时的代次；解析成具体
+    # 美学 → 标度 key 由 `ggcore.build.layer_scale_keys()` 做。没有 new_scale
+    # 时 `scale_key_gen == 0`，图层原样加入（对象共享、`scale_key` 为空）。
+    if new.scale_key_gen and not component.scale_key:
+        component = replace(component, scale_key=str(new.scale_key_gen))
     new.layers.append(component)
     # `geom_sf()` 的返回值带 `coord_sf(default = TRUE)`（R/geom-sf.R）：
     # 当前坐标还是默认 cartesian 时自动换成 coord_sf；用户之后显式加 coord_*
@@ -303,7 +329,19 @@ def _add_layer_group(component: LayerGroup, plot: ggplot) -> ggplot:
 @_add_component.register(Scale)
 def _add_scale(component: Scale, plot: ggplot) -> ggplot:
     new = plot.clone()
-    new.scales[component.key] = component
+    # SIL-1232：`new_scale_colour()` 之后再写的 `scale_colour_*()` 配置的是新
+    # 一代色阶（键 `colour@<代>`），不会覆盖之前那一套。
+    suffix = plot.active_scale_key(component.key)
+    new.scales[component.key + suffix] = component
+    return new
+
+
+@_add_component.register(NewScale)
+def _add_new_scale(component: NewScale, plot: ggplot) -> ggplot:
+    """`p + new_scale_colour()`：给后续图层另起一代标度（不碰已有图层）。"""
+    new = plot.clone()
+    new.scale_key_gen += 1
+    new.scale_key_history.append((new.scale_key_gen, component.aesthetic))
     return new
 
 
@@ -464,6 +502,9 @@ def _export_registry_entries() -> list[str]:
         "gg_add",
         "plot_gtable",
         "guides",
+        "new_scale",
+        "new_scale_colour",
+        "new_scale_fill",
         "coord_munch",
         "sec_axis",
         "dup_axis",

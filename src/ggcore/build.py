@@ -374,6 +374,31 @@ def _resolve_mapping(plot: ggplot, layer: Layer) -> Aes:
     return as_aes(merged)
 
 
+def layer_scale_keys(plot: Any, layer: Layer) -> Mapping[str, str]:
+    """这一层每个美学属于哪一代标度（SIL-1232）：`{}` = 原路径。
+
+    图层在 `+` 时记下了当时的 `Layer.scale_key`（代次）。这里按 plot 的
+    `scale_key_history`（`(代次, 美学)`）取「该美学在 <= 这个代次里最新的一条」：
+    同一层里 `colour` 与 `fill` 可以分属不同代（中间插过 `new_scale_fill()`）。
+    没有调用 `new_scale_*()` 时返回空映射，`train / map / transform` 都拿
+    `key=""`，与 M1-4 的路径完全一致。
+    """
+    history = getattr(plot, "scale_key_history", None) or ()
+    raw = getattr(layer, "scale_key", "") or ""
+    if not history or not raw:
+        return MappingProxyType({})
+    try:
+        generation = int(raw)
+    except (TypeError, ValueError):
+        return MappingProxyType({})
+    keys: dict[str, str] = {}
+    for item in history:
+        gen, aesthetic = int(item[0]), str(item[1])
+        if gen <= generation:
+            keys[aesthetic] = str(gen)
+    return MappingProxyType(keys)
+
+
 def compute_aesthetics(
     plot: ggplot,
     layer: Layer,
@@ -463,7 +488,11 @@ def compute_aesthetics(
     )
 
 
-def transform_scales(scales: ScaleSet, aesthetics: Aesthetics) -> Aesthetics:
+def transform_scales(
+    scales: ScaleSet,
+    aesthetics: Aesthetics,
+    keys: Mapping[str, str] | None = None,
+) -> Aesthetics:
     """阶段 1 与「第一次位置训练」之间：位置数据先做变换。
 
     上游 `build_ggplot()` 在 `compute_aesthetics()` 之后、`train_position()`
@@ -473,7 +502,12 @@ def transform_scales(scales: ScaleSet, aesthetics: Aesthetics) -> Aesthetics:
     """
     if aesthetics.table.nrows == 0:
         return aesthetics
-    return replace(aesthetics, table=scales.transform_table(aesthetics.table))
+    table = (
+        scales.transform_table(aesthetics.table, keys)
+        if keys
+        else scales.transform_table(aesthetics.table)
+    )
+    return replace(aesthetics, table=table)
 
 
 def map_position(scales: ScaleSet, aesthetics: Aesthetics) -> Aesthetics:
@@ -504,9 +538,16 @@ def _as_column(value: Any) -> Column:
     return value if isinstance(value, Column) else _column_from_values(value)
 
 
-def _train(scales: ScaleSet, table: ColumnTable) -> None:
+def _train(scales: ScaleSet, table: ColumnTable, keys: Mapping[str, str] | None = None) -> None:
+    keys = keys or {}
     for name, column in _items(table):
-        scales.train(column, name)
+        key = keys.get(name, "")
+        # 没有多色阶时不传 key：`tests/test_build.py` 的鸭子类型 ScaleSet
+        # （只实现老的 `train(values, aesthetic)`）不能被多出来的参数打断。
+        if key:
+            scales.train(column, name, key)
+        else:
+            scales.train(column, name)
 
 
 # ---------------------------------------------------------------------------
@@ -689,14 +730,20 @@ def _resolve_position(position: Position) -> Any:
 # ---------------------------------------------------------------------------
 
 
-def map_scales(scales: ScaleSet, positioned: ColumnTable) -> ColumnTable:
+def map_scales(
+    scales: ScaleSet,
+    positioned: ColumnTable,
+    keys: Mapping[str, str] | None = None,
+) -> ColumnTable:
     """阶段 5：逐列过 `ScaleSet.map`（连续位置 = trans 空间 + oob censor；
     离散位置 → 1..n；colour / fill / size / alpha / shape = 调色板 / rescale）。"""
     if positioned.nrows == 0:
         return _EMPTY
+    keys = keys or {}
     columns: list[tuple[str, Column]] = []
     for name, column in _items(positioned):
-        mapped = scales.map(column, name)
+        key = keys.get(name, "")
+        mapped = scales.map(column, name, key) if key else scales.map(column, name)
         columns.append(
             (name, mapped if isinstance(mapped, Column) else _column_from_values(mapped))
         )
@@ -964,6 +1011,9 @@ class LayerBuild:
     #: `fill` 是由**标度**映射来的填充对象（`scale_fill_manual(values = <FillSpec>)`）。
     #: 这时 `params["fill"]` 是摊开的逐行值，但它**仍然是映射**，图例照建（SIL-833）。
     mapped_fill: bool = False
+    #: 这一层每个美学实际用的标度代次（SIL-1232）：`{}` 是原路径；非空时
+    #: 形如 `{"colour": "1"}`，图例按它把「同一美学的另一代标度」分开建。
+    scale_keys: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
 
     @property
     def stages(self) -> Mapping[str, ColumnTable]:
@@ -1120,9 +1170,14 @@ def _compute_stages(
     return _Stages(index, layer, aesthetics, statistic, mapped, positioned)
 
 
-def _assemble(stages: _Stages, scales: ScaleSet, theme: Any = None) -> LayerBuild:
-    layer = _layer_fill_specs(stages, scales)
-    scaled = map_scales(scales, stages.positioned)
+def _assemble(
+    stages: _Stages,
+    scales: ScaleSet,
+    theme: Any = None,
+    keys: Mapping[str, str] | None = None,
+) -> LayerBuild:
+    layer = _layer_fill_specs(stages, scales, keys)
+    scaled = map_scales(scales, stages.positioned, keys)
     data = finish(layer, scaled, stages.index, theme)
     return LayerBuild(
         index=stages.index,
@@ -1142,10 +1197,13 @@ def _assemble(stages: _Stages, scales: ScaleSet, theme: Any = None) -> LayerBuil
         geom_object=stages.layer.geom,
         show_legend=stages.layer.show_legend,
         mapped_fill=layer.params.get("fill") is not stages.layer.params.get("fill"),
+        scale_keys=keys or MappingProxyType({}),
     )
 
 
-def _layer_fill_specs(stages: _Stages, scales: ScaleSet) -> Layer:
+def _layer_fill_specs(
+    stages: _Stages, scales: ScaleSet, keys: Mapping[str, str] | None = None
+) -> Layer:
     """`scale_fill_manual(values = <填 FillSpec>)` → 逐行的填充值列表。
 
     R 的映射结果可以是渐变 / 图案对象，IR 的数据列没有 object kind，所以这里按
@@ -1158,7 +1216,7 @@ def _layer_fill_specs(stages: _Stages, scales: ScaleSet) -> Layer:
     """
 
     layer = stages.layer
-    scale = scales.scale("fill")
+    scale = scales.scale("fill", (keys or {}).get("fill", ""))
     if scale is None or not getattr(scale, "has_fill_specs", False):
         return layer
     if "fill" not in stages.positioned:
@@ -1242,6 +1300,7 @@ def _transform_panels(
     scales: PanelScales,
     aesthetics: Aesthetics,
     panels: np.ndarray,
+    keys: Mapping[str, str] | None = None,
 ) -> Aesthetics:
     if aesthetics.table.nrows == 0:
         return aesthetics
@@ -1249,7 +1308,7 @@ def _transform_panels(
     order: list[np.ndarray] = []
     for panel, rows in _panel_slices(panels):
         subset = replace(aesthetics, table=_slice_table(aesthetics.table, rows))
-        pieces.append(transform_scales(scales.for_panel(panel), subset).table)
+        pieces.append(transform_scales(scales.for_panel(panel), subset, keys).table)
         order.append(rows)
     return replace(
         aesthetics,
@@ -1317,6 +1376,7 @@ def _compute_panel_stages(
 def _map_scales_panels(
     scales: PanelScales,
     positioned: ColumnTable,
+    keys: Mapping[str, str] | None = None,
 ) -> tuple[ColumnTable, dict[int, ColumnTable]]:
     """阶段 5 按面板映射，再按原行序拼回；同时留下每面板的 scaled 表。"""
     if positioned.nrows == 0:
@@ -1327,7 +1387,7 @@ def _map_scales_panels(
     per_panel: dict[int, ColumnTable] = {}
     for panel, rows in _panel_slices(panel_ids):
         subset = _slice_table(positioned, rows)
-        mapped = map_scales(scales.for_panel(panel), subset)
+        mapped = map_scales(scales.for_panel(panel), subset, keys)
         pieces.append(mapped)
         order.append(rows)
         per_panel[panel] = mapped
@@ -1356,15 +1416,16 @@ def build_layer(
         scales = ScaleSet(plot.scales)
     aesthetics = compute_aesthetics(plot, layer, index)
     raw_table = aesthetics.table
-    aesthetics = transform_scales(scales, aesthetics)
-    _train(scales, aesthetics.table)
+    keys = layer_scale_keys(plot, layer)
+    aesthetics = transform_scales(scales, aesthetics, keys)
+    _train(scales, aesthetics.table, keys)
     aesthetics = map_position(scales, aesthetics)
     stages = _compute_stages(aesthetics, layer, index, raw_table, scales)
     # 上游 compute_position 之后再 train 一次：这一次的数据已经包含 geom setup
     # 派生的坐标列（xmin/xmax/ymin/ymax），连续标度要靠它才能把柱子的锚点收进
     # 范围（否则 stage 5 的 oob 会把锚点 censor 成 NA）。
-    _train(scales, stages.positioned)
-    return _assemble(stages, scales, plot.theme)
+    _train(scales, stages.positioned, keys)
+    return _assemble(stages, scales, plot.theme, keys)
 
 
 def build_plot(plot: ggplot) -> PlotBuild:
@@ -1389,12 +1450,16 @@ def build_plot(plot: ggplot) -> PlotBuild:
     scales = ScaleSet(plot.scales)
     coord = coord_from_component(plot.coordinates)
     raw = [compute_aesthetics(plot, layer, index) for index, layer in enumerate(plot.layers)]
+    keys = [layer_scale_keys(plot, layer) for layer in plot.layers]
     # 位置标度映射前的美学表：geom 的 `setup_params()` 用它判断离散位置
     # （R 的 `is_mapped_discrete()`，M1-7 的横向 geom）。
     raw_tables = [aesthetics.table for aesthetics in raw]
-    raw = [transform_scales(scales, aesthetics) for aesthetics in raw]
-    for aesthetics in raw:
-        _train(scales, aesthetics.table)
+    raw = [
+        transform_scales(scales, aesthetics, layer_keys)
+        for aesthetics, layer_keys in zip(raw, keys, strict=True)
+    ]
+    for aesthetics, layer_keys in zip(raw, keys, strict=True):
+        _train(scales, aesthetics.table, layer_keys)
     mapped = [map_position(scales, aesthetics) for aesthetics in raw]
     stages = [
         _compute_stages(aesthetics, layer, index, raw_tables[index], scales, coord=coord)
@@ -1403,9 +1468,12 @@ def build_plot(plot: ggplot) -> PlotBuild:
     # 第二段训练用 position 之后的数据（含 xmin/xmax/ymin/ymax），见 build_layer。
     # 上游在这之前调 `layout$reset_scales()`（分箱位置标度切到 after_stat 语义）。
     scales.reset()
-    for staged in stages:
-        _train(scales, staged.positioned)
-    builds = tuple(_assemble(staged, scales, plot.theme) for staged in stages)
+    for staged, layer_keys in zip(stages, keys, strict=True):
+        _train(scales, staged.positioned, layer_keys)
+    builds = tuple(
+        _assemble(staged, scales, plot.theme, layer_keys)
+        for staged, layer_keys in zip(stages, keys, strict=True)
+    )
     scaled = tuple(build.scaled for build in builds)
     panel_params = coord.panel_params(scales, layers=scaled)
     panel_params = panel_params.with_counts(
@@ -1504,14 +1572,15 @@ def _build_plot_facets(plot: ggplot, facet: FacetBase) -> PlotBuild:
         for index, layer in enumerate(layers)
     ]
     raw_tables = [aesthetics.table for aesthetics in raw]
+    keys = [layer_scale_keys(plot, layer) for layer in layers]
     raw = [
-        _transform_panels(scales, aesthetics, maps[index].panels)
+        _transform_panels(scales, aesthetics, maps[index].panels, keys[index])
         for index, aesthetics in enumerate(raw)
     ]
     # 第一段训练：所有层、所有面板都先训练，再统一 map_position。
     for index, aesthetics in enumerate(raw):
         for panel, rows in _panel_slices(maps[index].panels):
-            _train(scales.for_panel(panel), _slice_table(aesthetics.table, rows))
+            _train(scales.for_panel(panel), _slice_table(aesthetics.table, rows), keys[index])
     mapped = [
         _map_position_panels(scales, aesthetics, maps[index].panels)
         for index, aesthetics in enumerate(raw)
@@ -1527,15 +1596,15 @@ def _build_plot_facets(plot: ggplot, facet: FacetBase) -> PlotBuild:
     # `layout$reset_scales()`（分箱位置标度把 map 切到 after_stat 语义）。
     for panel in layout.panel_ids:
         scales.for_panel(panel).reset()
-    for staged in stages:
+    for staged, layer_keys in zip(stages, keys, strict=True):
         panel_ids = _panel_ids_of(staged.positioned)
         for panel, rows in _panel_slices(panel_ids):
-            _train(scales.for_panel(panel), _slice_table(staged.positioned, rows))
+            _train(scales.for_panel(panel), _slice_table(staged.positioned, rows), layer_keys)
 
     builds: list[LayerBuild] = []
     scaled_by_panel: list[dict[int, ColumnTable]] = []
-    for staged in stages:
-        scaled, per_panel = _map_scales_panels(scales, staged.positioned)
+    for staged, layer_keys in zip(stages, keys, strict=True):
+        scaled, per_panel = _map_scales_panels(scales, staged.positioned, layer_keys)
         data = finish(staged.layer, scaled, staged.index, plot.theme)
         builds.append(
             LayerBuild(
@@ -1555,6 +1624,7 @@ def _build_plot_facets(plot: ggplot, facet: FacetBase) -> PlotBuild:
                 params=staged.layer.params,
                 geom_object=staged.layer.geom,
                 show_legend=staged.layer.show_legend,
+                scale_keys=layer_keys,
             )
         )
         scaled_by_panel.append(per_panel)
