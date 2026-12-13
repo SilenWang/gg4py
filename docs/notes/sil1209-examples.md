@@ -682,6 +682,92 @@ pixi run test tests/test_geom_signif.py
 pixi run gate:imports                      # 内核仍只依赖 numpy
 ```
 
+## B3-GEOM · 图案填充 + 雷达图（4 例，SIL-1234）
+
+代码 `examples/sil1209/geom_1234.py`；每例一个 `plot_<行号>()`。图案走
+`ggcore.fills` 的 `TilePattern`（不新增 IR 类型、不改两个渲染器）；雷达只画
+顶点 / 轴 / 网格 / 多边形。
+
+| 行 | 原例（来源） | 函数 | 组件 | 档 | 产物 |
+| ---: | --- | --- | --- | --- | --- |
+| 23 | Area chart with gradient（R Graph Gallery） | `plot_23` | `geom_area_pattern(pattern="gradient")` | T3 | `out/023-area-gradient.*` |
+| 111 | Black and white barchart with textures（R Graph Gallery） | `plot_111` | `geom_bar_pattern`（stripe / crosshatch / circle） | T3 | `out/111-bar-textures.*` |
+| 118 | Radar chart with ggradar（R Graph Gallery） | `plot_118` | `geom_radar`（3 组 × 4 轴） | T3 | `out/118-radar-ggradar.*` |
+| 133 | radar chart（SRplot） | `plot_133` | `geom_radar`（3 组 × 6 轴，填充面积） | T3 | `out/133-radar-srplot.*` |
+
+### 为什么整组走 T3
+
+仓库还没有 `refs-ext-geom`（计划 §2.1 列的 `r-ggpattern` / `r-ggradar`）：
+`r-ggradar` 不在 CRAN / conda-forge（只有 GitHub），`r-ggpattern` 虽然可解，但
+单为 2 例图案另起一条 R 环境会把 `pixi.lock` 拖进本任务不必要的大改动。按
+§2.1 的兜底条款整组退 **T3**：几何不变量 + 双渲染器门槛 + 源站截图人工签收。
+
+### 几何实测（`pixi run examples:sil1234:check`）
+
+| 行 | IR | 条目 |
+| ---: | ---: | --- |
+| 23 | 4 848 B | gradient 起点 `white` / 终点 `red`，自下而上 |
+| 111 | 26 239 B | 5 个柱节点都吃到 `TilePattern`；tile 尺寸 / 原点 / 内容 bbox 偏差 ≤ 0.1 pt |
+| 118 | 9 962 B | 角度误差 0.000000°（门槛 0.05°），顶点误差 0.000019 pt（门槛 0.1 pt） |
+| 133 | 12 622 B | 角度误差 0.000013°，顶点误差 0.000013 pt |
+
+4 例单图 IR 都 ≤ 512 KiB；同进程两次构建 sha256 一致。tile 的尺寸 / 原点等于
+**整层 bbox**（与 SIL-833 的 `pattern()` 口径一致），内容首节点是铺满 bbox 的
+底色矩形；条纹 / 圆点 / 方阵都裁在 bbox 内。
+
+### 双渲染器实测（`pixi run examples:sil1234:dual`）
+
+同一份 IR → skia SVG → resvg（72 dpi）与查看器 DOM SVG → Chromium，288×288 px：
+
+| 行 | 图级像素差 | 墨迹对称差 | 最佳整数平移后 | 平移量 | bbox 偏移 | 重心偏移 |
+| ---: | ---: | ---: | ---: | :---: | ---: | ---: |
+| 23 | 1.1334% | 1.1188% | 0.9163% | (0, −1) | 4 pt | 0.260 pt |
+| 111 | 2.7230% | 2.2871% | 1.9109% | (0, −1) | 4 pt | 2.282 pt |
+| 118 | 1.5185% | 1.2406% | 0.9995% | (+1, −1) | 4 pt | 0.688 pt |
+| 133 | 0.7937% | 0.5076% | 0.3870% | (+1, −1) | 4 pt | 0.344 pt |
+
+这组数字对运行环境敏感（Chromium 构建、系统字体、resvg 版本），量级稳定但
+小数位不可逐位复现，复跑以 `examples:sil1234:dual` 的实际输出为准。审计复跑
+（2026-12-14，chromium-headless-shell 156.0.8078.4）四例墨迹差
+0.8234% / 1.6975% / 0.8138% / 0.3074%，最佳整数平移后
+0.5606% / 1.2948% / 0.5654% / 0.2038%，同样是「文字 + 图案相位」量级。
+
+行 23 / 118 / 133 的残差集中在标题文字（skia 轮廓 vs Chromium 字体基线）与
+抗锯齿；行 111 的 2.29% 主要是**图案相位差**：`docs/notes/ir.md` §6.1 记录的
+resvg / Chromium `<pattern>` 整数像素步进，在 ±1 px 平移后降到 1.91%。按
+SIL-1234 的约束**不为对齐改渲染器**，只把这条差异记在这里并在 dual 脚本里用
+「最佳整数平移」量化。
+
+### 与 ggpattern 的有意差异
+
+1. `pattern = "gradient"` 不落 `TilePattern`：IR 的 `pattern.content` 只收纯色
+   （`ir/nodes.py` 的 `TilePattern` 校验），R 的 gradient 图案在网格里是
+   「pattern 内容塞一层 linearGradient」，本仓库没有这条嵌套。语义等价映射成
+   `LinearGradient`（从下到上 `pattern_fill` → `pattern_fill2`），裁剪面相同。
+2. 图例 key 仍是纯色块（`draw_key_polygon`），雷达 key 画一个迷你菱形雷达；
+   图例只能表达「哪一组」，不能表达纹理 / 轴标签。
+3. `pattern_spacing` 的 snpc 分母是**整层 bbox 的短边**（R 是每个 grob 的 bbox）；
+   一层一个 bbox 是 `TilePattern` 的既有口径（SIL-833）。
+4. 雷达不画多轴文字（变量名、0% / 50% / 100% 标注）：按任务边界留给 B3-RICH
+   （SIL-1229）；需要时用 `geom_text()` 叠。
+
+### 复现
+
+```bash
+pixi run examples:sil1234                 # 逐例写 out/<行号>-<slug>.{svg,png}
+pixi run examples:sil1234 -- --check      # tile / 角度 / 顶点 / IR 预算 / 确定性
+pixi run examples:sil1234:dual            # T3 双渲染器 + 并排图（要 Chromium）
+pytest -q tests/test_geom_pattern.py tests/test_geom_radar.py
+```
+
+源站截图人工签收：行 23 见 <https://r-graph-gallery.com/357-area-chart-with-gradient.html>，
+行 111 见 <https://r-graph-gallery.com/368-black-and-white-barchart.html>，
+行 118 见 <https://r-graph-gallery.com/web-radar-chart-with-R.html>，
+行 133 见 SRplot「radar chart」（`plot_basic_radar_chart_plot_052_en`）。签收点：
+渐变方向（白底 → 红顶）、五个柱的纹理与疏密、雷达的轴序（bill_length →
+bill_depth → flipper_length → body_mass，自正上方顺时针）、网格圈数（3 圈 /
+4 圈）与面积透明度。
+
 ## B3-STREAM · 河流图 geom_stream（2 例，SIL-1231）
 
 代码 `src/ggcore/geom/stream.py`（居中堆叠 + 归一化高斯核回归的平滑基线，离散成

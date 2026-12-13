@@ -74,6 +74,11 @@ EXPECTED = {
         "circle",
         "likert",
         "pie",
+        # SIL-1234：图案填充 3 个 + 雷达
+        "area_pattern",
+        "bar_pattern",
+        "tile_pattern",
+        "radar",
         # SIL-1231：河流图（居中堆叠 + 平滑基线的 geom，不是 position）
         "stream",
     ),
