@@ -288,6 +288,16 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 # 复跑几何断言（不重叠 / 端点 / 两种输入一致）、IR ≤ 512 KiB 与构建确定性并打印数字。
 "examples:sil1209:network:check" = "PYTHONPATH=src python examples/sil1209/layout_network.py --check"
 
+# --- SIL-1231 · B3-STREAM：2 例河流图（行 22 / 25，居中堆叠 + 平滑基线）-------------
+# geom 在 `ggcore/geom/stream.py`；逐例写 out/<行号>-<slug>.svg|png。
+# `-- --check` 追加几何断言（对称 / 相接 / 覆盖数据范围 / 基线采样偏差 ≤ 0.15 pt）、
+# IR ≤ 512 KiB 与构建确定性。
+"examples:sil1231" = "PYTHONPATH=src python examples/sil1209/geom_stream.py"
+"examples:sil1231:check" = "PYTHONPATH=src python examples/sil1209/geom_stream.py --check"
+# T3 的双渲染器腿：同一份 IR 走 resvg（skia SVG）与 Chromium（查看器 DOM SVG），
+# 产物落 .pixi/sil1231/dual/（并排图 + dual.json）。
+"examples:sil1231:dual" = { cmd = "PYTHONPATH=src python examples/sil1209/stream_dual_render.py", depends-on = ["viewer:build", "viewer:browsers"] }
+
 # X2: weekly diff of upstream R/ against the pinned ggplot2 commit.
 "upstream:diff" = "python tools/upstream_diff.py"
 
@@ -603,6 +613,9 @@ check = { depends-on = [
   # SIL-1228：7 例标签避让 / 沿路径文字——bbox 不重叠（1 pt 余量）与 glyph
   # 锚点 ≤0.5 pt 两条验收，逐例单图 IR < 100 KiB。
   "examples:sil1209:label:check",
+  # SIL-1231：2 例河流图的对称性 / 相接 / 覆盖数据范围 / 基线采样偏差 ≤ 0.15 pt，
+  # 加单图 IR ≤ 512 KiB 与构建确定性。
+  "examples:sil1231:check",
   "gate:imports",
   "gate:contourpy-lazy",
   "gate:ir-json",

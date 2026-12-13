@@ -615,3 +615,37 @@ pixi run bench:layout-network              # 10k/50k FR ≤ 1.5 s（3 次取最�
 
 性能实测（本机）：FR 10k 节点 / 50k 边 1.10 s；circle 10k 81 ms；layered
 10k/50k 349 ms。门槛与实测同 `docs/notes/layout.md` §11.5。
+
+## B3-STREAM · 河流图 geom_stream（2 例，SIL-1231）
+
+代码 `src/ggcore/geom/stream.py`（居中堆叠 + 归一化高斯核回归的平滑基线，离散成
+每条带一个 `polygon`）；示例 `examples/sil1209/geom_stream.py`。语义、参数口径与
+和 `geom_area` + `position_stack` 的差别见 `docs/notes/stream.md`。
+
+| 行 | 原例 | 函数 | 验收 |
+| ---: | --- | --- | --- |
+| 22 | Chris Claremont's X-Men comics exploration with streamcharts | `plot_22` | T3（几何 + 双渲染器；`r-ggstream` 解不出，理由见 stream.md §4.1） |
+| 25 | Stacked line chart with inline labels | `plot_25` | T3（同上；带内标签用 `geom_text` 摆在带中心） |
+
+### 实测（`pixi run examples:sil1231 -- --check`）
+
+| 行 | 组数 | 网格点 | 顶点/带 | 基线采样偏差 | 单图 IR |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 22 | 8 | 256 | 512 | 0.0129 pt | 53 774 B |
+| 25 | 5 | 256 | 512 | 0.0016 pt | 35 798 B |
+
+门槛：基线采样偏差 ≤ 0.15 pt（计划 §6.10）、单图 IR ≤ 512 KiB、同进程两次构建
+sha256 一致；另断言 `mirror` 对称（`top + bottom == 0`）、相邻带严格相接、无负带宽、
+折线盖住整个数据范围。
+
+### 两例的降级说明
+
+- 行 22 的原图用 ggstream 的 `geom_stream_label` 摆角色名；本组件没有这个 API，
+  示例里不放标签（图例关掉），属**有意不同**。
+- 行 25 的「inline labels」在 R 里是 `geom_text` 叠在堆叠面积上；这里同样用
+  `geom_text`，位置由 `stream_bands()` 的带中心算出并夹在版心内。
+
+```bash
+pixi run examples:sil1231                  # 逐例写 .pixi/sil1231/<行号>-<slug>.svg|.png
+pixi run examples:sil1231 -- --check       # 几何断言 + IR 预算 + 确定性
+```

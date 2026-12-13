@@ -71,6 +71,7 @@ from ggcore.geom.segment import (
 from ggcore.geom.sf import SfRenderer
 from ggcore.geom.smooth import SmoothRenderer
 from ggcore.geom.stat2d import BUILD_ONLY_RENDERERS
+from ggcore.geom.stream import StreamRenderer
 from ggcore.geom.text import LabelRenderer, TextRenderer
 
 __all__ = [
@@ -126,6 +127,7 @@ __all__ = [
     "SmoothRenderer",
     "SpokeRenderer",
     "StepRenderer",
+    "StreamRenderer",
     "TextRenderer",
     "TileRenderer",
     "ViolinRenderer",
@@ -210,6 +212,8 @@ GEOM_RENDERERS: dict[str, GeomRenderer] = {
     "circle": CircleRenderer(),
     "likert": LikertRenderer(),
     "pie": PieRenderer(),
+    # SIL-1231（B3-STREAM）：居中堆叠 + 平滑基线的河流图。
+    "stream": StreamRenderer(),
 }
 
 
