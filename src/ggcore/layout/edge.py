@@ -13,7 +13,7 @@ hierarchical edge bundling（2006）：
 3. **捆绑强度**：把控制点 ``P_i`` 与端点直弦上的同位点 ``L_i`` 混合，
    ``B_i = strength·P_i + (1 − strength)·L_i``。``strength = 0`` 是直线弦，
    ``strength = 1`` 完全沿层级路径走；默认 ``0.85`` 与 D3 ``curveBundle`` 的
-   ``beta`` 默认一致（见 ``docs/notes/layout.md`` §9）；
+   ``beta`` 默认一致（见 ``docs/notes/layout.md`` §12）；
 4. **离散**：``B_i`` 之间用向心 Catmull-Rom 转三次 Bézier，再交给
    :func:`ggcore.layout.tessellate` 按弦高误差 ``≤ 0.15 pt`` 采样成折线。
 
@@ -37,10 +37,11 @@ hierarchical edge bundling（2006）：
   ``max_control_error_pt`` / ``max_chord_error_pt`` / ``min_node_clearance_pt`` /
   ``max_path_radius_pt``）与计数。
 
-**行 39 的沿曲线标签是已知 TODO**：真正的逐 glyph 沿路径排版要等
-B3-LABEL-AVOID 的 ``layout/textpath.py``（SIL-1228）。本模块先用
+**行 39 的沿曲线标签仍是已知 TODO**：B3-LABEL-AVOID 的
+``layout/textpath.py``（SIL-1228）已在 main，但本组件还没有接线。本模块先用
 :func:`edge_label_anchors` 给中点锚点 + 切线角，示例用 ``geom_text(angle=)``
-旋转**整段**标签，属于有意降级；等 textpath 合入后把锚点换成逐 glyph 采样。
+旋转**整段**标签，属于有意降级；后续把锚点交给 ``textpath_layout()`` 做逐
+glyph 采样即可。
 
 numpy-only：只 import 标准库 + numpy + 同包的 ``tree``。
 """
@@ -628,7 +629,7 @@ def edge_label_anchors(result: LayoutResult, *, t: float = 0.5) -> ColumnTable:
 
     ``t = 0.5`` 是中点。角度折到 ``(-90°, 90°]``，保证文字不会上下颠倒。返回
     列 ``edge`` / ``x`` / ``y`` / ``angle`` / ``label``。真正的逐 glyph 沿曲线
-    排版在 B3-LABEL-AVOID 的 ``textpath`` 合入前是 TODO（见模块 docstring）。
+    排版在 B3-LABEL-AVOID 的 ``textpath`` 接线前是 TODO（见模块 docstring）。
     """
     if not 0.0 <= t <= 1.0:
         raise EdgeBundleError(f"t 必须在 0..1 之间，收到 {t!r}")

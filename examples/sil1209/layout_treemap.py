@@ -1,4 +1,9 @@
-"""SIL-1217 · B2-TREEMAP：4 例矩形树图（行 101 / 102 / 103 / 134）。
+"""SIL-1217 · B2-TREEMAP：5 例矩形树图（行 101 / 102 / 103 / 104 / 134）。
+
+行 104 是 SIL-1227（``B3-INTERACTIVE``）的静态首帧：源站 ``Interactive Treemap
+in R``（R Graph Gallery #237，``treemap`` + ``d3treeR``）是一张 d3 交互图，
+**交互本身不在本轮范围**；这里只取它的数据、Set2 配色与 group → subgroup 两层
+嵌套，用同一套 ``treemapify()`` 布局画成静态首帧。
 
 布局在 ``src/ggcore/layout/treemap.py``（纯 numpy，口径对齐 R ``treemapify``），
 本文件只负责把 ``ColumnTable`` 交给现有的 ``geom_rect`` + ``geom_text`` 画出来，
@@ -9,6 +14,7 @@
 | 101 | ``plot_101()`` | 最基础的矩形树图（单层） | squarified，8 个 tile |
 | 102 | ``plot_102()`` | 带分组的矩形树图（两级嵌套） | squarified + ``subgroup="continent"`` |
 | 103 | ``plot_103()`` | 自定义配色 / 起始角 / 数值标签 | squarified + ``start="topright"`` |
+| 104 | ``plot_104()`` | 交互示例的静态首帧 | squarified + ``subgroup="group"`` |
 | 134 | ``plot_134()`` | SRplot 风格：区域 → 条目两级 + 数值 | squarified 两级嵌套 |
 
 命令：
@@ -35,6 +41,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ggcore.data import Column
 from ggcore.ir import encode
 from ggcore.layout import assemble_table
 from ggcore.layout.treemap import treemapify
@@ -55,7 +62,7 @@ from ggcore.theme import theme
 from ggio.frame import to_column_table
 
 SIZE_IN = (4.0, 4.0)
-ROWS = (101, 102, 103, 134)
+ROWS = (101, 102, 103, 104, 134)
 IR_LIMIT = 512 * 1024
 #: 验收门槛：面积误差 ≤ 0.5%（计划 §5.3）。
 AREA_TOL = 0.005
@@ -64,6 +71,7 @@ SLUGS = {
     101: "treemap-basic",
     102: "treemap-subgroups",
     103: "treemap-custom",
+    104: "treemap-interactive",
     134: "treemap-srplot",
 }
 
@@ -99,6 +107,14 @@ DATA: dict[int, dict[str, list[object]]] = {
         "sector": ["Energy", "Industry", "Transport", "Buildings", "Agriculture", "Other"],
         "share": [31.0, 24.0, 18.0, 12.0, 9.0, 6.0],
     },
+    # 行 104：R Graph Gallery #237 的数据原样搬过来（group-1 四个、group-2 两个、
+    # group-3 三个 subgroup，值 13/5/22/12/11/7/3/1/23）。源站的 subgroup 编号
+    # 在每组里重新开始，所以「subgroup-1」会重复出现——分组键是 (group, subgroup)。
+    104: {
+        "group": ["group-1"] * 4 + ["group-2"] * 2 + ["group-3"] * 3,
+        "subgroup": [f"subgroup-{index}" for index in (1, 2, 3, 4, 1, 2, 1, 2, 3)],
+        "value": [13.0, 5.0, 22.0, 12.0, 11.0, 7.0, 3.0, 1.0, 23.0],
+    },
     134: {
         "region": ["North", "North", "North", "South", "South", "East", "East", "West"],
         "item": ["N-1", "N-2", "N-3", "S-1", "S-2", "E-1", "E-2", "W-1"],
@@ -133,11 +149,26 @@ PALETTES: dict[int, dict[str, str]] = {
         "East": "#f6bd16",
         "West": "#e8684a",
     },
+    # 行 104：源站 ``palette = "Set2"`` + ``type = "index"``。组色是 Set2 的三个
+    # 基色（#66C2A5 / #FC8D62 / #8DA0CB），组内色阶是 ``treemap`` 从基色派生的
+    # 子树色；9 个值原样取自 d3tree2 导出的 JSON（不是重新插值猜的）。键是
+    # ``group/subgroup``：subgroup 编号跨组重复，只有拼上组名才能唯一映射。
+    104: {
+        "group-1/subgroup-1": "#4baf7f",
+        "group-1/subgroup-2": "#4baf8a",
+        "group-1/subgroup-3": "#4baf95",
+        "group-1/subgroup-4": "#4bafa0",
+        "group-2/subgroup-1": "#e34f3c",
+        "group-2/subgroup-2": "#e3873c",
+        "group-3/subgroup-1": "#7493b7",
+        "group-3/subgroup-2": "#7488b7",
+        "group-3/subgroup-3": "#747db7",
+    },
 }
 
 
 # ---------------------------------------------------------------------------
-# 布局：4 例各自返回一张 ColumnTable
+# 布局：5 例各自返回一张 ColumnTable
 # ---------------------------------------------------------------------------
 
 
@@ -157,7 +188,32 @@ def layout_134():
     return treemapify(to_column_table(DATA[134]), "value", subgroup="region")
 
 
-LAYOUTS = {101: layout_101, 102: layout_102, 103: layout_103, 134: layout_134}
+def layout_104():
+    """静态首帧：group → subgroup 两层。
+
+    源站的 subgroup 编号在每组里重新开始，所以额外拼一列
+    ``tile = "group/subgroup"`` 当配色键（数据列本身不动）。
+    """
+    data = DATA[104]
+    frame = to_column_table(
+        {
+            **data,
+            "tile": [
+                f"{group}/{subgroup}"
+                for group, subgroup in zip(data["group"], data["subgroup"], strict=True)
+            ],
+        }
+    )
+    return treemapify(frame, "value", subgroup="group")
+
+
+LAYOUTS = {
+    101: layout_101,
+    102: layout_102,
+    103: layout_103,
+    104: layout_104,
+    134: layout_134,
+}
 
 
 # ---------------------------------------------------------------------------
@@ -165,8 +221,19 @@ LAYOUTS = {101: layout_101, 102: layout_102, 103: layout_103, 134: layout_134}
 # ---------------------------------------------------------------------------
 
 
-def _decorated(result, fill: str, label: str, value: str | None = None):
-    """在布局表上补中心点与标签列；不改变 rects 本身。"""
+def _decorated(
+    result,
+    fill: str,
+    label: str,
+    value: str | None = None,
+    *,
+    min_side: float | None = None,
+):
+    """在布局表上补中心点与标签列；不改变 rects 本身。
+
+    ``min_side`` 非空时只保留短边 ≥ 该值（npc 单位）的行——行 104 用它把
+    放不下字的 tile 从**文字层**里剔掉（tile 本身仍照常画），免得标签越界。
+    """
     xmin = result.column("xmin").values
     xmax = result.column("xmax").values
     ymin = result.column("ymin").values
@@ -186,7 +253,33 @@ def _decorated(result, fill: str, label: str, value: str | None = None):
                 strict=True,
             )
         ]
+    if min_side is not None:
+        keep = np.minimum(xmax - xmin, ymax - ymin) >= min_side
+        if not keep.all():
+            for name, column in columns.items():
+                if isinstance(column, Column):
+                    columns[name] = Column(
+                        column.kind,
+                        column.values[keep],
+                        levels=column.levels,
+                        na_mask=column.na_mask[keep],
+                    )
+                else:
+                    columns[name] = np.asarray(column)[keep]
     return assemble_table(columns)
+
+
+def _corner_labels(groups):
+    """把分组包围盒收缩成左上角锚点：嵌套关系的文字标注用。"""
+    xmin = groups.column("xmin").values
+    ymax = groups.column("ymax").values
+    return assemble_table(
+        {
+            "x": xmin + 0.025,
+            "y": ymax - 0.015,
+            "lab": groups.column("group_0"),
+        }
+    )
 
 
 def _group_rects(result, levels: tuple[str, ...]):
@@ -325,7 +418,56 @@ def plot_134():
     return figure
 
 
-PLOTS = {101: plot_101, 102: plot_102, 103: plot_103, 134: plot_134}
+def plot_104():
+    result = layout_104()
+    decorated = _decorated(result, "tile", "subgroup", value="value")
+    # 源站最小的 subgroup-2 只有 1/97 的面积，字放不下；treemap 也省略放不下的
+    # 标签。这里把短边 < 0.12 npc 的 tile 从文字层剔掉，tile 本身照画。
+    labels = _decorated(result, "tile", "subgroup", value="value", min_side=0.12)
+    borders = _group_rects(result, ("group",))
+    figure = (
+        ggplot(
+            decorated,
+            aes(xmin="xmin", xmax="xmax", ymin="ymin", ymax="ymax", fill="fill_key"),
+        )
+        + geom_rect(colour="white", linewidth=0.6)
+        + geom_text(
+            data=labels,
+            mapping=aes(x="cx", y="cy", label="lab"),
+            size=2.2,
+            colour="white",
+            inherit_aes=False,
+        )
+        + scale_fill_manual(values=PALETTES[104])
+        + scale_x_continuous(limits=(0.0, 1.0), expand=(0.0, 0.0))
+        + scale_y_continuous(limits=(0.0, 1.0), expand=(0.0, 0.0))
+        + coord_fixed()
+        + labs(title="Interactive Treemap in R")
+        + theme_void(base_size=10)
+        + theme(**{"legend.position": "none"})
+    )
+    for groups in borders:
+        figure = figure + geom_rect(
+            data=groups,
+            mapping=aes(xmin="xmin", xmax="xmax", ymin="ymin", ymax="ymax"),
+            fill=None,
+            colour="white",
+            linewidth=1.4,
+            inherit_aes=False,
+        )
+        figure = figure + geom_text(
+            data=_corner_labels(groups),
+            mapping=aes(x="x", y="y", label="lab"),
+            size=1.9,
+            colour="white",
+            hjust=0.0,
+            vjust=1.0,
+            inherit_aes=False,
+        )
+    return figure
+
+
+PLOTS = {101: plot_101, 102: plot_102, 103: plot_103, 104: plot_104, 134: plot_134}
 
 
 # ---------------------------------------------------------------------------
@@ -339,7 +481,7 @@ def _rects(result):
     )
 
 
-AREA_COLUMN = {101: "gdp", 102: "gdp", 103: "share", 134: "value"}
+AREA_COLUMN = {101: "gdp", 102: "gdp", 103: "share", 104: "value", 134: "value"}
 
 
 def _metrics(result, area_column: str):
@@ -387,7 +529,13 @@ def _level_containment(result, levels: tuple[str, ...]) -> bool:
     return True
 
 
-FILL_COLUMN = {101: "continent", 102: "continent", 103: "sector", 134: "region"}
+FILL_COLUMN = {
+    101: "continent",
+    102: "continent",
+    103: "sector",
+    104: "tile",
+    134: "region",
+}
 
 
 def _rendered_tiles(row: int, result) -> dict[str, tuple[int, int]]:
@@ -415,7 +563,7 @@ def check() -> int:
     for row in ROWS:
         result = LAYOUTS[row]()
         area_error, overlap, inside = _metrics(result, AREA_COLUMN[row])
-        levels = tuple(name for name in ("continent", "region") if name in result.names)
+        levels = tuple(name for name in ("continent", "region", "group") if name in result.names)
         nested_ok = _level_containment(result, levels)
         rendered = _rendered_tiles(row, result)
         drawn = sum(actual for _expected, actual in rendered.values())
@@ -450,7 +598,7 @@ def check() -> int:
             print(f"FAIL {problem}", file=sys.stderr)
         return 1
     print(
-        "ok: 4 例面积误差 ≤ 0.5%、无重叠、分组包含成立、渲染 tile 数 == 布局行数、单图 IR ≤ 512 KiB"
+        "ok: 5 例面积误差 ≤ 0.5%、无重叠、分组包含成立、渲染 tile 数 == 布局行数、单图 IR ≤ 512 KiB"
     )
     return 0
 

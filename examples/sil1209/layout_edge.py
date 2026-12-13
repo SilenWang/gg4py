@@ -6,12 +6,12 @@
 | ---: | --- | --- |
 | 37 | `plot_37()` | 基础层次边捆绑：树 + 单色半透明捆绑边 |
 | 38 | `plot_38()` | 定制：按来源簇着色、按权重加粗、叶端节点圆 |
-| 39 | `plot_39()` | 给边加标签：中点锚点 + 切线角（沿曲线排版的 `textpath` 尚待 B3-LABEL-AVOID） |
+| 39 | `plot_39()` | 给边加标签：中点锚点 + 切线角（沿曲线排版的 `textpath` 待接入） |
 
 布局全部走 :mod:`ggcore.layout.edge`（纯 numpy，输出 pt 坐标的长表折线），
 绘制只用现有 `geom_path` / `geom_segment` / `geom_point` / `geom_text`；
 **没有新增 IR 图元，也没有改任何渲染器**。捆绑强度用默认 0.85（D3
-`curveBundle` 的 `beta` 默认，依据见 `docs/notes/layout.md` §9）。
+`curveBundle` 的 `beta` 默认，依据见 `docs/notes/layout.md` §12）。
 
 数据：24 个叶分 4 簇，每簇 6 个；树是固定高度的手工 balanced linkage，边权
 由叶号确定性地生成（没有随机数），因此同输入跨进程输出逐字节一致。
@@ -299,8 +299,8 @@ def plot_38() -> ggplot:
 def plot_39() -> ggplot:
     """行 39 · Add labels：中点锚点 + 切线角。
 
-    TODO(SIL-1228)：真正的沿曲线文字要等 B3-LABEL-AVOID 的 ``textpath``
-    （路径弧长采样 + 逐 glyph 旋转）；这里只把**整段**标签按切线角旋转，是
+    TODO(SIL-1228)：B3-LABEL-AVOID 的 ``textpath``（路径弧长采样 + 逐 glyph
+    旋转）已经合入，但本示例还没接线；这里只把**整段**标签按切线角旋转，是
     有意降级，不是最终口径。
     """
     result = LAYOUTS[39]
