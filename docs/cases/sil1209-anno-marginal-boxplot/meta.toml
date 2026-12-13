@@ -1,0 +1,7 @@
+family = "annotation"
+features = ["gtable", "theme-void"]
+ci = true
+title = "annotation：散点 + 顶部箱线 + 右侧直方图（SIL-1212 行 148）"
+source = "svglite:ggplot2 4.0.3 (R 4.5.3, svglite 2.2.2)"
+tolerance = { png = 0.02 }
+notes = "顶部箱线是四分位手搭（geom_rect + geom_segment），因为 coord_flip 对 geom_boxplot 不可用；分位按 quantile(type=7)/numpy 默认，1.5×IQR 须线。"

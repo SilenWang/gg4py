@@ -1,0 +1,7 @@
+family = "annotation"
+features = ["annotation-text", "theme-minimal"]
+ci = true
+title = "annotation：条件高亮折线（SIL-1212 行 18）"
+source = "svglite:ggplot2 4.0.3 (R 4.5.3, svglite 2.2.2)"
+tolerance = { png = 0.02 }
+notes = "10 条灰底线 + 1 条高亮线 + annotate(text)；标注字号 3 mm、fontface=bold。"
