@@ -720,3 +720,140 @@ pixi run examples:sil1209:pairs:check    # 几何 / 共享范围 / 标注放得�
 pixi run test                            # tests/test_layout_pairs.py
 pixi run gate:imports                    # 布局包仍是 numpy-only
 ```
+
+## 9. `B3-NETWORK`：网络布局 FR / KK / circle / layered（SIL-1225，7 例；SIL-1196 行 46–52）
+
+代码：`src/ggcore/layout/network.py`；示例：`examples/sil1209/layout_network.py`。
+本组件只做纯 numpy 数值：输入节点 / 边，输出 `LayoutResult`；节点走
+`geom_point`、边走 `geom_segment`、标签走 `geom_text`，**没有新增注册名、
+没有改 IR / 渲染器**，既有 549 例基线零位移（见 §9.7 的证据）。
+
+### 9.1 输入与输出契约
+
+```python
+graph = network_graph(nodes, edges, weights=None, sizes=None, layers=None)
+result = network_layout(graph, layout="fr", node_radius=None)
+```
+
+- `nodes`：标签序列（转字符串；重复标签报错）。`None` 时从边推导：整数边取
+  `0..max`，字符串边取 `sorted` 后的唯一标签。
+- `edges`：`(E, 2)`；元素可以是节点下标或标签，不能混用。自环与重边**保留**。
+- `weights`：非负有限；缺省全 1。`sizes`：正的有限；用于默认半径
+  `0.5·√(size / max(size))`（最大值对应 0.5）。
+- `layers`：`layered` 的显式层号（非负整数）；其余布局只把它原样输出到
+  `layer` 列，不参与坐标。
+- 主表列：`x` / `y` / `label` / `size` / `radius` / `degree`（`layered` 多
+  `layer`）。附加图层：`edges`（`x` / `y` / `xend` / `yend` / `weight` /
+  `from` / `to`；自环已剔除）、`labels` 和 `self_loops`。
+- `degree` 与 igraph 一致：自环在端点上计两次、重边各算一条。
+- `LayoutResult.order` 只在 `layered` 里给出放置顺序（按层、层内 rank）；
+  FR / KK / circle 的行序就是输入下标。
+
+**坐标**：布局先在单位间距空间里算，然后按包围盒把位置与半径**同除**一个
+因子，归一化到 `[-0.5, 0.5]`。半径比值在归一化前后不变，所以
+「中心距 ≥ 两半径之和」的契约与画布尺寸无关。
+
+**不重叠**：`separate=True`（默认）时跑一次空间网格检查，取所有可能相交点对
+的最大需求比 `(r_i + r_j) / dist` 作为放大因子，**一次性整体等比放大**
+（位置 ×factor、半径不动）。等比放大不改变布局形状，但一次就消除全部穿透；
+残余穿透 ≤1e-6（实测 `max_overlap = 0`）。半径显式给定时，`node_radius` 与
+面板宽度的换算写在示例里：`radius = size_mm / 2 × (72/25.4) / panel_width_pt`，
+所以布局断言与「画出来两圆不重叠」是同一套口径。
+
+### 9.2 初值、迭代轮数与收敛判据
+
+| 布局 | 初值 | 默认轮数 | 收敛判据 |
+| --- | --- | --- | --- |
+| FR | 行主序网格，间距 1，整体居中（`grid_positions()`） | 小图（n ≤ `EXACT_PAIR_LIMIT = 512`）50 轮；大图 20 轮（`LARGE_ITERATIONS`） | 连续 3 轮最大位移 < 1e-3 个长度单位就提前退出 |
+| KK | 同一份网格 | 50 轮（`DEFAULT_ITERATIONS`） | 连续 3 轮最大位移 < 1e-9（stress majorization 已基本不动） |
+| circle | 圆周，12 点方向起逆时针，相邻弦长 = 1 | 0 | 解析解 |
+| layered | 最长路径分层 + 层内输入序 | 4 轮重心上下扫描（下 / 上交替） | 固定扫描轮数；没有连续判据 |
+
+- **FR 力模型**：斥力 `k² / d`、边吸引 `d² / k`（`k = 1`），温度从 2 线性降到
+  0，每轮位移按 `min(|F|, T)` 截断。小图精确 O(n²)；大图用**等距抽样的 64 个
+  斥力源**（每个源代表 `n / 64` 个节点）近似远场，再加空间网格上截断半径 1.5
+  的近场精确斥力，避免抽样远场漏掉局部导致塌缩。抽样点由
+  `np.linspace(0, n-1, 64).round()` 唯一化，没有随机数。
+- **KK**：全 1 权重走 BFS 最短路，带权走逐源 Dijkstra（邻接表按
+  `(下标, 权重)` 排序，浮点累加顺序与输入边序无关）。节点数上限
+  `KK_MAX_NODES = 1000`（n×n 最短路矩阵的内存），超过显式报 `NetworkError`
+  并提示改用 `fr` / `layered` / `circle`，不静默降级。
+- **并列 tie-break**：网格初值按输入下标排；FR / KK 的力按边序累加，但
+  `network_layout` 内部先把边按 `(min(u,v), max(u,v), weight)` 排序，所以
+  **边的输入顺序不影响结果**；`layered` 的重心排序键是
+  `(重心值, 输入下标)`，同层全连接时所有重心相等 → 层内保持输入顺序。
+- **收敛只影响提前退出**，不影响确定性：同一输入在同一份 numpy 上跑到同一轮。
+  大图的 20 轮是固定上限，不是「跑到收敛」。
+
+### 9.3 退化输入的行为
+
+| 输入 | FR | KK | circle | layered |
+| --- | --- | --- | --- | --- |
+| **孤立点** | 正常参与斥力 | 不进应力计算；布局后按输入下标摆在主图外圈（半径 = 主图最大半径 + 1） | 正常入圆 | 与无边节点一起留在第 0 层 |
+| **自环** | 忽略（不产生力）；`degree` +2；只进 `self_loops` 图层 | 同左 | 同左 | 同左；不算层内邻居 |
+| **重边** | 吸引力按条数累加 | 最短路取最小权重；同权重没有影响 | 无影响 | 同向重边只算一次邻居关系 |
+| **同层全连接** | 不涉及 | 不涉及 | 不涉及 | 重心全部并列 → 按输入下标稳定排序，层内保持输入顺序 |
+| **环（有向）** | 力模型不关心方向 | 距离按无向图算 | 无影响 | 迭代 DFS 标记回边并丢弃，再按 DAG 最长路径分层（确定解） |
+| **空图 / 单点** | 空表 / 原点 | 空表 / 原点 | 空表 / 原点 | 空表 / 原点 |
+
+### 9.4 与上游 / 参考图的口径（T2 → T3）
+
+行 46–52 的上游是 R Graph Gallery 的 igraph 示例（`layout_with_fr()` /
+`layout_with_kk()` / `layout_in_circle()` / `layout_with_sugiyama()` 一类）。
+**位置本身不可逐点对齐**：力导向 / 应力解依赖初值、温度调度与浮点路径，
+不同实现之间只承诺「同一族的形状」。
+
+- T2 需要 `refs-ext` 里的 `r-igraph` / `r-ggraph` 产出 PNG 再按 2% / 1% 对拍；
+  仓库当前的 `refs` 环境只有 `r-sf` / `r-aplot`（`pixi.lock` 里没有
+  `r-igraph` / `r-ggraph`），`refs-ext-layout` 尚未落地（SIL-1236 在推进）。
+- 所以 7 例按计划 §2.1 退 **T3**：数值断言（不重叠 / 端点一致 / 跨进程
+  sha256）+ 双渲染器门槛 + 人工视觉签收（`examples/sil1209/out/*.svg|png`）。
+  没有新增 `docs/cases` 基线（7 例不是 `docs/cases/*/plot.py`，`gate:pyodide`
+  不枚举它们）。
+- `refs-ext-layout` 解出 `r-igraph` 后，把行 46 的四个面板与行 47–52 的
+  `expected.png` 补进来，再按 2% / 1% 打开 T2；位置差异仍只做 T3 签收。
+
+### 9.5 性能（10k 节点 / 50k 边 ≤ 1.5 s）
+
+`pixi run bench:layout-network`（`benchmarks/test_layout_network.py`，3 次取
+最好、不进 CI）：
+
+| 项 | 实测（本机 linux-64 / CPython 3.12.16 / numpy 2.5.4） | 门槛 |
+| --- | ---: | ---: |
+| FR 10k 节点 / 49,993 边，完整 `network_layout()`（20 轮） | **1.10 s** | ≤ 1.5 s |
+| circle 10k | 81 ms | ≤ 1.5 s |
+| layered 10k / 50k | 349 ms | ≤ 1.5 s |
+| `circle_positions(10k)` | 0.2 ms | — |
+| `layered_positions(10k, 50k)` | 224 ms | — |
+
+大图 FR 的 O(n·m) 抽样路径与 §9.2 一致；小图精确路径实测：200 节点 68 ms、
+512 节点 536 ms（均含分离与装表）。性能门槛不挂进 `check`：数字随 runner 抖动
+（与 `bench:layout-pack` 同口径）。
+
+### 9.6 边不穿过无关节点（软断言）
+
+`edge_crossings(pos, edges, radii)` 逐边算「点到线段距离」，统计穿过无关节点
+圆的边数；`audit_network(result)` 把它和最小中心距 / 最大穿透一起打包给示例
+`--check` 用。这是**软断言**：力导向布局不能保证 0（行 46 layered 的
+`0 → 6`、`2 → 8` 这类跨层长边会压过同列节点，实测 2 条），示例只打印不判红；
+硬断言只有「不重叠 / 端点一致 / 跨进程 sha256」。
+
+### 9.7 验收与复跑
+
+```bash
+pixi run test                          # 含 tests/test_layout_network.py（54 条）
+pixi run examples:sil1209:network      # 写 out/<行号>-<slug>.{svg,png}
+pixi run examples:sil1209:network:check  # IR ≤ 512 KiB + 不重叠 + 两种输入一致
+pixi run bench:layout-network          # 10k / 50k 性能门槛（3 次取最好）
+pixi run snapshots:check               # 311/311，既有 549 例零位移
+pixi run lint                          # ruff check / format
+```
+
+示例不新增 `docs/cases` 基线（7 例不是 `docs/cases/*/plot.py`），双渲染器门槛
+（`viewer:parity:report:check:measure`）不枚举它们；本组的双渲染证据由 7 例的
+SVG/PNG 人工签收与本文件的坐标契约承担。
+
+示例实测（`--check` 输出）：7 例 11 个面板的 IR 4.1–5.1 KiB（门槛 512 KiB），
+最小中心距/半径和 12.5–30.3（门槛 ≥ 1 − 1e-6），最大穿透 0，边穿点
+0 / 0 / 0 / 2（行 46 四个布局）其余 0；同进程两次构建 IR 字节相同。
+跨进程 sha256 由 `tests/test_layout_network.py` 真起两个子进程覆盖四种布局。

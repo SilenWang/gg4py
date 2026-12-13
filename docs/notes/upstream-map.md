@@ -168,6 +168,7 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 | `ggcore.layout.venn` | — | `venn_layout()` / `chow_ruskey_layout()` / `flower_layout()` / `upset_layout()` | 部分实现 | SIL-1215：2–3 集合解析解、4 集合椭圆迭代、>4 集合转 UpSet、Chow-Ruskey 矩形划分、花瓣图；缺口：T2（r-VennDiagram / r-UpSetR）参考图未接入（`refs` 环境没有这两个包），当前 T3 口径见 `docs/notes/layout.md` |
 | `ggcore.layout.pack` | packcircles 的 front-chain（Wang et al. 2006）、`d3.pack` 的层级半径口径 | `pack_circles()` / `pack_hierarchy()` / `relax_overlaps()` / `PackNode` / `PackResult` | 已实现 | SIL-1218：几何（包含 / 非祖先不重叠 / 半径比）/ 跨进程确定性 / 性能在 `tests/test_layout_pack.py`（25 条）与 `pixi run bench:layout-pack`；8 例见 `examples/sil1209/layout_pack.py`，口径 `docs/notes/layout.md` §7。缺口：T2（r-packcircles）参考图未接入，当前 T3 |
 | `ggcore.layout.treemap` | —（扩展包 `treemapify` 的 squarified 布局） | `treemapify()` / `squarify()` / `TreemapError` | 已实现 | SIL-1217：矩形树图划分（降序稳定 + `worst_ar` + 三级嵌套 + padding / 四种 start）；示例 `examples/sil1209/layout_treemap.py`（行 101/102/103/134），口径 `docs/notes/layout.md` §2。缺口：T2 参考图未接入，当前 T3 |
+| `ggcore.layout.network` | —（扩展包 `igraph` / `ggraph` 的网络布局语义） | `network_layout()` / `network_graph()` / `fruchterman_reingold()` / `kamada_kawai()` / `circle_positions()` / `layered_positions()` / `NetworkGraph` | 已实现 | SIL-1225：FR / KK / circle / layered 四种确定性布局，输出 `LayoutResult`（节点表 + `edges` / `labels` / `self_loops`）；7 例见 `examples/sil1209/layout_network.py`（行 46–52），口径 `docs/notes/layout.md` §9，`tests/test_layout_network.py` 54 条 + `pixi run bench:layout-network`。缺口：T2（r-igraph / r-ggraph）参考图未接入，当前 T3 |
 
 ## 文本度量与排版
 

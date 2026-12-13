@@ -461,3 +461,48 @@ pixi run bench:layout-pack                # 1k ≤ 1.2 s、5k 只要求不崩
 
 性能实测（本机）：1k 圆 0.72 s（空载 0.56 s）、5k 圆 ≈ 10.7 s；口径与门槛写在
 `docs/notes/layout.md` §7.4。**性能门槛不挂进 `check`**：数字随 runner 抖动。
+
+## B3-NETWORK · 网络布局（7 例，SIL-1225）
+
+代码 `examples/sil1209/layout_network.py`；布局在 `src/ggcore/layout/network.py`，
+坐标契约、初值 / 轮数 / 收敛判据 / 退化输入与 T3 口径写在
+`docs/notes/layout.md` §9。逐例一个 `plot_<行号>()`，行号即 SIL-1196 158 行
+清单的 `seq`。
+
+| 行 | 原例（R Graph Gallery） | 函数 | 布局 | 档 | 产物 | 说明 |
+| ---: | --- | --- | --- | --- | --- | --- |
+| 46 | Network graph layouts with R and igraph | `plot_46` | FR / KK / circle / layered | T3 | `out/046-network-four-layouts.*` | 同一张网络的 2×2 四布局 |
+| 47 | Network chart with R and igraph: chart parameters | `plot_47` | FR | T3 | `out/047-network-chart-parameters.*` | 节点配色 / 大小 / 标签 |
+| 48 | Map variable to node and links feature | `plot_48` | FR | T3 | `out/048-network-node-link-features.*` | 边权映射到线宽 |
+| 49 | Clustering result visualization with network diagram | `plot_49` | FR | T3 | `out/049-network-clustering.*` | 固定 4 社团着色，跨社团边变细 |
+| 50 | Network with node size based on edge number | `plot_50` | FR | T3 | `out/050-network-degree-size.*` | 节点面积 ∝ 度数 |
+| 51 | Network chart with R and igraph from any type of input | `plot_51` | FR | T3 | `out/051-network-any-input.*` | 边表 vs 邻接矩阵，同一布局 |
+| 52 | Interactive network chart with R | `plot_52` | FR | T3 | `out/052-network-interactive-first-frame.*` | 只画静态首帧，交互不在范围 |
+
+### 为什么整组走 T3
+
+位置本身不能与源站逐点对齐（力导向 / 应力解不唯一），T2 需要
+`r-igraph` / `r-ggraph` 的 `expected.png` 按 2% / 1% 对拍；仓库当前的
+`refs` 环境没有这两个包，`refs-ext-layout` 尚未落地。按计划 §2.1 退 **T3**：
+
+- 几何不变量是数值断言：不重叠（中心距 ≥ 两半径和 − 1e-6）、边端点与节点
+  坐标一致、同进程两次构建 IR 字节相同；`--check` 逐面板断言并打印数字，
+  `tests/test_layout_network.py` 另有 54 条单测（含跨进程 sha256）；
+- 节点半径与绘制尺寸同口径：示例把 `geom_point(size = s_mm)` 按面板宽度换算成
+  布局单位再传给 `node_radius`，所以「布局说不重叠」与「画出来不重叠」一致；
+- 这 7 例不是 `docs/cases/*/plot.py`，不新增 case 基线，`snapshots:check`
+  仍是 311/311；视觉签收看 `out/*.svg|png`；
+- 边穿点是**软断言**（行 46 的 layered 有 2 条跨层长边压过同列节点），
+  只打印不判红；`refs-ext-layout` 解出后补 T2 的 PNG 2% / 1%。
+
+### 复现
+
+```bash
+pixi run examples:sil1209:network          # 逐例写 out/<行号>-<slug>.{svg,png}
+pixi run examples:sil1209:network -- --only 46
+pixi run examples:sil1209:network:check    # IR ≤ 512 KiB + 不重叠 + 两种输入一致
+pixi run bench:layout-network              # 10k/50k FR ≤ 1.5 s（3 次取最好）
+```
+
+性能实测（本机）：FR 10k 节点 / 50k 边 1.10 s；circle 10k 81 ms；layered
+10k/50k 349 ms。门槛与实测同 `docs/notes/layout.md` §9.5。
