@@ -251,3 +251,136 @@ case（R 4.5.3 生成，`pixi run -e refs refs:tree`），
   从同一张表插值；不要重新算叶序。
 - **交互首帧（SIL-1216 行 98）**：`tree_layout(tree)` 的静态坐标就是首帧；zoom /
   brush 属于下游交互层，不在布局层。
+
+## 5. `B2-HEATMAP`：聚类热图（SIL-1220，1 例）
+
+代码：`src/ggcore/layout/heatmap.py`；示例：`examples/sil1209/layout_heatmap.py`
+（行 124 `Cluster, heatmap`，SRplot / pheatmap）。坐标表复用 §1 的
+`LayoutResult` 骨架，**不新增 IR 图元，也不改 `registry.py` 与两个渲染器**。
+
+### 5.1 输入与坐标契约
+
+`heatmap_layout(matrix, ...)` 的输出单位是 **pt**（设计尺寸下的点），原点在
+矩阵本体左下角：本体占 `(0, 0) − (body_width, body_height)`，行按 `row_order`
+自上而下、列按 `col_order` 自左向右。
+
+| 参数 | 语义 | pheatmap 对应 |
+| --- | --- | --- |
+| `row_tree` / `col_tree` | `Tree` 或 `(n−1)×3` linkage；`None` = 不聚类 | `cluster_rows/cols` |
+| `cutree_rows/cols` | 切 `k` 簇 | `cutree_rows/cols` |
+| `cutree_rows_h/cols_h` | 按高度切（R `cutree(h=)`） | 无（pheatmap 只暴露 k） |
+| `gaps_row` / `gaps_col` | 未聚类时的缝隙位置 | `gaps_row/gaps_col` |
+| `row_annotation` / `col_annotation` | `{名称: 每行/列一个值}` | `annotation_row/col` |
+| `body_width/height`、`cell_size` | 版面尺寸，或按正方形格子反推 | `cellwidth/cellheight` |
+| `gap_pt`（4）、`track_thickness`（10）、`track_gap`（2）、`track_offset`（3） | 版面常数 | `unit(4/10/2/3, "bigpts")` |
+
+**顺序的唯一来源是 §4 的 `Tree.leaf_order()`**（R `hclust$order`）。本模块不做
+距离计算、不做 linkage 更新，也不写第二套聚类；示例里的 complete linkage 只是
+造数据用（pheatmap 默认 `clustering_method = "complete"`）。
+
+### 5.2 切分：`cutree(k / h)` 的语义（按 R 4.5.3 对齐）
+
+`cutree(tree, k=..., h=...)` 逐位对齐 R 4.5.3 `stats::cutree` 与
+`hclust-utils.c`：
+
+1. **保留哪几行合并**：`k` 簇 = 保留前 `n − k` 行（`hclust` 的行序就是高度
+   升序，所以等价于「在某个高度处切」）；`k = 1` 全 1，`k = n` 全单点。
+2. **簇号编号**：C 代码在填结果时按 **原始观测号 `1..n`** 扫描（不是
+   `tree$order` 树序！），第一次遇到的簇依次编号 1、2、3……所以簇号由「簇内最小
+   的原始叶号」决定。`tests/test_layout_heatmap.py` 用 R 夹具逐位守这一条。
+3. **`h` 换算**：`k = n + 1 − which.max(height > h)`，等价于
+   `k = n − #{height ≤ h}`；高度**恰好等于** `h` 的合并算进低的一侧。`h` 小于
+   最小高度得 `k = n`，大于等于最大高度得 `k = 1`。
+   - R-devel 在换算前给 `h` 加 `1e-8`（注释写的是 S+6 的 `k(h+)` 口径）；
+     **本仓钉的是 R 4.5.3，没有这个 epsilon**，夹具也来自 4.5.3，所以这里不加。
+   - `h` 换算要求高度单调不减（R 的 `is.unsorted()` 检查）；centroid / median
+     这类会倒挂的方法请直接用 `k`。
+4. **pheatmap 的调用方式**是 `cutree(tree, k)` 位置参数，本仓用关键字
+   `k=` / `h=`，两者只能给一个。
+
+### 5.3 缝隙（gaps）与「占位语义」
+
+`pheatmap::find_gaps()`：
+
+```r
+v <- cutree(tree, k)[tree$order]
+which((v[-1] - v[-length(v)]) != 0)
+```
+
+即**叶序上相邻两格簇号变化处**，位置是 1-based 的第 i 与 i+1 格之间。切分
+**不重排**行列（pheatmap 的 `mat = mat[tree$order, ]` 只用叶序），簇在叶序上
+本来就是连续块，所以缝隙恰好落在块边界上。
+
+缝隙**吃掉的是真实的版面空间**，不是叠一条白线：
+
+```
+cell   = (总宽 − 缝隙数 × gap_pt) / n
+start_k = (k−1)·cell + gap_pt·#{缝隙 < k}        # 第 k 格左/上边界
+```
+
+所以本体总宽恒为 `n·cell + #{缝隙}·gap_pt`（默认 `gap_pt = 4`，即 pheatmap 的
+`unit(4, "bigpts")`）。两条与 pheatmap 对齐的边界规则：
+
+- 聚类时显式 `gaps_row/gaps_col` **不生效**：pheatmap 的聚类分支会把它置 NULL，
+  再用 `cutree` 结果覆盖；本模块同样只在「未聚类」时使用显式 `gaps_*`。
+- 未聚类时 `cutree_*` **被忽略**（pheatmap 的 cutree 分支只在聚类时为真）。
+
+### 5.4 注释轨道
+
+- 列轨道在矩阵**上方**、行轨道在矩阵**左侧**（pheatmap 的 `annot_col` 在
+  t=3、`annot_row` 在 l=2）；离矩阵最近的是传入 mapping 的第一条，向外依次
+  间隔 `track_gap`。矩阵边到第一条轨道近边 `track_offset`，轨道厚度
+  `track_thickness`。
+- **每一格的轴边界与对应 tile 的列/行宽共用同一个边界函数**（`_cell_starts`），
+  所以轨道边界与 tile 边界在浮点上逐位相等（实测 0，验收门槛 0.1 pt）。
+- 轨道类型：数值列按 **continuous**（`value` 是原值），其余按 **discrete**
+  （`level` 是离散标签本身；`value` 是按 `sorted(unique)` 定的 level 下标）。缺失值进
+  `value` 的 `na_mask`、`level` 为空串，颜色由调用方给（pheatmap `na_col`）。
+- 轨道名不画：pheatmap 的 `annotation_names_*` 是装饰项，调用方按需补 ``text``
+  节点；布局只给坐标。
+
+### 5.5 树
+
+复用 §4 的 rectangular 投影段表，只做一次仿射映射（不重算叶序）：
+
+- 列树在**注释轨道之上**（pheatmap 的 t=2 在 t=3 上），根在上、叶端贴着轨道块；
+  高度缩到 `height / (height_max × 1.05)`（pheatmap 的 `1.05` 留头，根不贴边）。
+- 行树在矩阵**左侧**：高度沿 −x 生长（叶端在右、贴着行轨道），叶位沿 y 自上而下。
+- 叶端 x（列）/ y（行）落在对应 tile 中心，实测偏差 0 pt（门槛 0.1 pt）。
+
+### 5.6 验收口径与 T2 兜底
+
+`tests/test_layout_heatmap.py` 的数字断言：
+
+- `cutree(k)` / `cutree(h)` / `find_gaps` 与 R 4.5.3 夹具逐位一致
+  （`tests/fixtures/heatmap_cutree.json`，5 个 case：块结构、整数格点并列、
+  n=4 手可核、转置（列方向）、ward.D2）；
+- tile 矩形与 `find_coordinates()` 解析式的偏差 ≤ **0.1 pt**（实测 ≤1e-9）；
+- 每个 tile 恰好 `cell_w × cell_h`；
+- 缝隙吃掉恰好 `gap_pt`（≤ 0.1 pt）；
+- 注释轨道边界与 tile 列/行宽偏差 ≤ **0.1 pt**（实测 0）；
+- 树端与 tile 中心偏差 ≤ 0.1 pt（实测 0）；
+- `bounds` 覆盖全部表、`cell_size` 给正方形格子、NA 不丢行列。
+
+**T2 兜底**：计划 §5.6 的 T2 参考是 `r-pheatmap`，需要 `refs-ext` 环境；
+本仓 `pixi.toml` 只有 `refs`（`r-base` + `jsonlite` 等），**没有 `refs-ext`，
+也没有 `r-pheatmap`**，所以拿不到 pheatmap 自己的 PNG 参考（2% / 1%）。按计划
+§2.1 的兜底条款走 **T3**，两条证据腿的现状分开写清楚：
+
+- **权威夹具 + 几何断言 = 已交付**：cutree/缝隙夹具由 base R 4.5.3 生成，
+  tile / 轨道边界 / 树端的数值断言见上；
+- **双渲染器 + 源站截图 = 待 B2 收口**：行 124 还没有 `docs/cases` 条目，
+  双渲染器（parity）复跑与源站截图人工签收要等 `refs-ext-layout`
+  （`refs-ext` 环境 + parity 复跑）。
+
+**不改验收阈值**；`refs-ext` 落地后补两档 PNG（2% / 1%），并把上面待收口的
+两条证据腿补上。
+
+复跑：
+
+```bash
+pixi run test -- tests/test_layout_heatmap.py   # cutree / 几何 / 轨道对齐
+pixi run examples:sil1209:heatmap:check         # IR ≤ 512 KiB + 轨道↔tile ≤ 0.1 pt
+pixi run -e refs refs:heatmap                   # 重生成 cutree 夹具（需 R 4.5.3）
+pixi run examples:sil1209                       # 重画画廊（含热图）
+```
