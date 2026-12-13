@@ -349,6 +349,8 @@ pixi run examples:sil1209:heatmap                  # 只写 out/124-sil1209-heat
 pixi run examples:sil1209:heatmap:check            # IR ≤ 512 KiB + 轨道↔tile ≤ 0.1 pt
 pixi run -e refs refs:heatmap                     # 重生成 cutree 夹具（需 R 4.5.3）
 pixi run test -- tests/test_layout_heatmap.py      # cutree / 几何 / 轨道对齐
+```
+
 ## B2-GEOM · 独立 geom：bump / arc / pie / likert（8 例，SIL-1221）
 
 计划 §5.7。代码 `examples/sil1209/geom_1221.py`（每例一个 `plot_<行号>()`），
@@ -678,6 +680,8 @@ pixi run examples:sil1209:signif            # 逐例写 out/<行号>-<slug>.{svg
 pixi run examples:sil1209:signif:check      # 端点 ≤0.1 pt / 文案 / IR 预算 / 确定性
 pixi run test tests/test_geom_signif.py
 pixi run gate:imports                      # 内核仍只依赖 numpy
+```
+
 ## B3-STREAM · 河流图 geom_stream（2 例，SIL-1231）
 
 代码 `src/ggcore/geom/stream.py`（居中堆叠 + 归一化高斯核回归的平滑基线，离散成
