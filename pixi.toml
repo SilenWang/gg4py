@@ -243,6 +243,13 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 # `--check` 断言单图 IR ≤ 512 KiB 与「注释轨道边界 == 对应 tile 列/行宽 ≤ 0.1 pt」。
 "examples:sil1209:heatmap" = "PYTHONPATH=src python examples/sil1209/layout_heatmap.py"
 "examples:sil1209:heatmap:check" = "PYTHONPATH=src python examples/sil1209/layout_heatmap.py --check"
+# --- SIL-1218 · B2-PACK：圆装箱布局 8 例（行 88–94、157）---------------------
+# 布局在 `ggcore.layout.pack`，示例只把 `PackResult` 转成 geom_polygon / geom_text
+# 的几何列；逐例产物写 `examples/sil1209/out/<行号>-<slug>.{svg,png}`（不入库）。
+"examples:sil1209:pack" = "PYTHONPATH=src python examples/sil1209/layout_pack.py"
+# 几何门槛：8 例 IR ≤ 512 KiB + 包含于根圆 / 非祖先不重叠 / 半径比 ∝ √value。
+# 与 `examples:sil1209:check` 同口径，跑 IR 编码不落盘，所以能进 CI。
+"examples:sil1209:pack:check" = "PYTHONPATH=src python examples/sil1209/layout_pack.py --check"
 
 # --- SIL-1221 · B2-GEOM：8 例独立 geom（likert / bump / 圆 / 弧 / 饼图） --------------
 # 逐例写 out/<行号>-<slug>.svg|.png；`-- --check` 追加几何断言、IR 预算与构建确定性。
@@ -434,6 +441,10 @@ test = "pytest -q"
 lint = "ruff check . && ruff format --check ."
 # Benchmark baseline: `pytest benchmarks` with pytest-benchmark autosave.
 bench = "pytest benchmarks -q --benchmark-autosave"
+# SIL-1218（计划 §5.4）：圆装箱性能门槛。1k 圆 ≤ 1 s 留 20% 余量 → 断言 1.2 s
+# （3 次取最好，吸收 runner 抖动）；5k 圆只要求不崩、不卡死。不挂进 `check`：
+# 性能数字随机器走，当 CI 门禁只会让红绿取决于 runner（同 `pyodide:timing`）。
+"bench:layout-pack" = "pytest benchmarks/test_layout_pack.py -q"
 
 # --- 发布（0.1.0 起）--------------------------------------------------------
 # 唯一事实源是 `src/ggcore/__init__.py` 的 `__version__`：pixi 工作区版本、
@@ -543,6 +554,9 @@ check = { depends-on = [
   "examples:sil1209:tree:check",
   # SIL-1220：聚类热图的 IR 预算 + 轨道/tile 边界 ≤ 0.1 pt（cutree 在 pytest 里）。
   "examples:sil1209:heatmap:check",
+  # SIL-1218：8 张圆装箱示例的 IR ≤ 512 KiB + 包含 / 不重叠 / 半径比三断言。
+  # 性能门槛不在这里（`bench:layout-pack`）：那是随机器抖动的数字，不进 CI。
+  "examples:sil1209:pack:check",
   "gate:imports",
   "gate:contourpy-lazy",
   "gate:ir-json",

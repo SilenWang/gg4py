@@ -164,6 +164,7 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 | `ggcore.layout.heatmap` | — | `heatmap_layout()` / `cutree()` / `find_gaps()` / `HeatmapLayout` | 已实现 | SIL-1220：pheatmap 兼容的行列顺序、切分与注释轨道，T3 口径见 `docs/notes/layout.md` §5 |
 | `ggcore.layout.tree` | — | `tree_layout()` / `tree_nodes()` / `hclust` 兼容叶序 | 已实现 | SIL-1216：矩形 / 圆形 / 斜向三种投影，T3 口径见 `docs/notes/layout.md` §4 |
 | `ggcore.layout.venn` | — | `venn_layout()` / `chow_ruskey_layout()` / `flower_layout()` / `upset_layout()` | 部分实现 | SIL-1215：2–3 集合解析解、4 集合椭圆迭代、>4 集合转 UpSet、Chow-Ruskey 矩形划分、花瓣图；缺口：T2（r-VennDiagram / r-UpSetR）参考图未接入（`refs` 环境没有这两个包），当前 T3 口径见 `docs/notes/layout.md` |
+| `ggcore.layout.pack` | packcircles 的 front-chain（Wang et al. 2006）、`d3.pack` 的层级半径口径 | `pack_circles()` / `pack_hierarchy()` / `relax_overlaps()` / `PackNode` / `PackResult` | 已实现 | SIL-1218：几何（包含 / 非祖先不重叠 / 半径比）/ 跨进程确定性 / 性能在 `tests/test_layout_pack.py`（25 条）与 `pixi run bench:layout-pack`；8 例见 `examples/sil1209/layout_pack.py`，口径 `docs/notes/layout.md` §7。缺口：T2（r-packcircles）参考图未接入，当前 T3 |
 
 ## 文本度量与排版
 

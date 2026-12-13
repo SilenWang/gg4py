@@ -13,6 +13,10 @@
 - :func:`assemble_table`：numpy 列 → :class:`ggcore.data.ColumnTable`
   （:func:`column_table` 是同一函数的兼容别名）；
 - :func:`tessellate`：三次 Bézier 链 → 折线点（弦高误差驱动采样数）。
+
+具体组件（PACK 等）的公开名也从这里导出——但只在文件末尾加 import，不把工具
+搬进来（SIL-1218 与 SIL-1215/1216 并行改过这个文件，冲突按「骨架留 main、
+导出各自追加」处理）。
 """
 
 from __future__ import annotations
@@ -24,8 +28,27 @@ from typing import Any
 import numpy as np
 
 from ggcore.data import Column, ColumnTable
+from ggcore.layout.pack import (
+    DEFAULT_RELAX_ROUNDS,
+    PackNode,
+    PackResult,
+    pack_circles,
+    pack_hierarchy,
+    relax_overlaps,
+)
 
-__all__ = ["LayoutResult", "assemble_table", "column_table", "tessellate"]
+__all__ = [
+    "DEFAULT_RELAX_ROUNDS",
+    "LayoutResult",
+    "PackNode",
+    "PackResult",
+    "assemble_table",
+    "column_table",
+    "pack_circles",
+    "pack_hierarchy",
+    "relax_overlaps",
+    "tessellate",
+]
 
 
 @dataclass(frozen=True, slots=True)
