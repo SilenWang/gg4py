@@ -1,9 +1,9 @@
 # 两条渲染腿的语义对拍（skia SVG × 浏览器 DOM SVG）
 
-- 时间：2026-11-25T14:05:11Z
+- 时间：2026-12-13T11:17:25Z
 - 复现：`pixi run viewer:parity:report`
-- 案例清单：532 条（`ci = true` 且三文件齐备）· 指纹 `sha256:7c5217b8154c5a79`
-- 结论：pass 513 / fail 19 / error 0 / 共 532；最大像素差 0.000%（阈值 0.5%，均值 ≤ 1%）
+- 案例清单：536 条（`ci = true` 且三文件齐备）· 指纹 `sha256:035f347f6d096bc0`
+- 结论：pass 517 / fail 19 / error 0 / 共 536；最大像素差 0.000%（阈值 0.5%，均值 ≤ 1%）
 - 校验：`pixi run viewer:parity:report:check` —— 清单漂移、计数、失败名单任一处与实测对不上即红；手改本文件任何数字都会失败。
 - 同一份 IR 分别走 `SkiaSvgDevice`（字形轮廓、`<path>`，见 `docs/notes/device.md`）与查看器的 DOM SVG；两侧文字都轮廓化后比三层：颜色集合（完全相等）、墨迹包围盒（≤ 1 pt）与重心（≤ 1 pt）、墨迹差（≤ 0.5%）。
 
@@ -191,6 +191,10 @@
 | `scale-size-area` | `scale` | 3/3 | 0.000% | 1 pt | 0.34 pt | 0.029% | ✅ pass |
 | `scale-x-log10` | `scale` | 2/2 | 0.000% | 0 pt | 0.10 pt | 0.010% | ✅ pass |
 | `scale-y-log10` | `scale` | 2/2 | 0.000% | 0 pt | 0.07 pt | 0.009% | ✅ pass |
+| `sil1209-anno-highlight-line` | `annotation` | 6/6 | 0.000% | 0 pt | 0.02 pt | 0.005% | ✅ pass |
+| `sil1209-anno-marginal-boxplot` | `annotation` | 6/6 | 0.000% | 0 pt | 0.19 pt | 0.037% | ✅ pass |
+| `sil1209-anno-marginal-density` | `annotation` | 6/6 | 0.000% | 0 pt | 0.15 pt | 0.039% | ✅ pass |
+| `sil1209-anno-marginal-heatmap` | `annotation` | 6/6 | 0.000% | 0 pt | 0.00 pt | 0.000% | ✅ pass |
 | `stat-area-align` | `geom-area` | 3/3 | 0.000% | 0 pt | 0.00 pt | 0.000% | ✅ pass |
 | `stat-boxplot-stat` | `geom-boxplot` | 3/3 | 0.000% | 0 pt | 0.04 pt | 0.003% | ✅ pass |
 | `stat-connect-line` | `geom-line` | 2/2 | 0.000% | 0 pt | 0.00 pt | 0.000% | ✅ pass |
@@ -228,7 +232,7 @@
 | `upstream-aes-stat-count-width` | `geom-bar` | 5/5 | 0.000% | 0 pt | 0.01 pt | 0.002% | ✅ pass |
 | `upstream-aes-stat-identity` | `geom-bar` | 5/5 | 0.000% | 0 pt | 0.00 pt | 0.001% | ✅ pass |
 | `upstream-aes-stat-identity-width` | `geom-bar` | 5/5 | 0.000% | 0 pt | 0.01 pt | 0.001% | ✅ pass |
-| `upstream-annotate-segment-transform` | `annotate` | 4/4 | 0.000% | 0 pt | 0.06 pt | 0.001% | ✅ pass |
+| `upstream-annotate-segment-transform` | `annotate` | 4/4 | 0.000% | 0 pt | 0.07 pt | 0.001% | ✅ pass |
 | `upstream-annotate-utah` | `annotate` | 5/5 | 0.000% | 0 pt | 0.86 pt | 0.003% | ✅ pass |
 | `upstream-coord-cartesian-clip-off` | `coord` | 3/3 | 0.000% | 0 pt | 0.00 pt | 0.000% | ✅ pass |
 | `upstream-coord-cartesian-clip-on` | `coord` | 3/3 | 0.000% | 0 pt | 0.00 pt | 0.000% | ✅ pass |
@@ -637,14 +641,14 @@
 ```json
 {
   "signature": "viewer-parity/2",
-  "generated_at": "2026-11-25T14:05:11Z",
+  "generated_at": "2026-12-13T11:17:25Z",
   "command": "pixi run viewer:parity:report",
   "inventory": {
-    "cases": 532,
-    "sha256": "7c5217b8154c5a79a826c51842e3efbda1bd47911eb92b20da14448a95601913"
+    "cases": 536,
+    "sha256": "035f347f6d096bc094f0681c5fca90995d4bd46ecfadb103b9faf18692601da5"
   },
   "counts": {
-    "pass": 513,
+    "pass": 517,
     "fail": 19,
     "error": 0
   },
