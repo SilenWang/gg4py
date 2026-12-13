@@ -203,11 +203,11 @@ pixi run -e refs examples:sil1209:refs      # 重画 12 张 expected.svg（需 R
 pixi run cases:matrix                       # 逐例渲染 + 像素对拍 + 重写 matrix.md
 ```
 
-## B2-TREEMAP · 矩形树布局（4 例，SIL-1217）
+## B2-TREEMAP · 矩形树布局（5 例，SIL-1217；行 104 由 SIL-1227 补首帧）
 
 代码 `src/ggcore/layout/treemap.py`（纯 numpy，逐条对齐 `treemapify` 2.5.x 的
 squarified 算法；排序 / 并列 / 嵌套口径见 `docs/notes/layout.md` §2），示例
-`examples/sil1209/layout_treemap.py`。4 例都只输出 `ColumnTable`，用现有
+`examples/sil1209/layout_treemap.py`。5 例都只输出 `ColumnTable`，用现有
 `geom_rect` + `geom_text` 绘制，**内核零改动、不新增 geom / IR / 渲染器**。
 
 | 行 | 原例（R Graph Gallery / SRplot） | 函数 | 布局 | 验收 |
@@ -215,6 +215,7 @@ squarified 算法；排序 / 并列 / 嵌套口径见 `docs/notes/layout.md` §2
 | 101 | Most basic treemap with R | `plot_101` | squarified，单层 8 tile | T3（几何 + 渲染断言；parity 待 B2 收口） |
 | 102 | Treemap with subgroups | `plot_102` | squarified + `subgroup="continent"` | T3 |
 | 103 | Customize your R treemap | `plot_103` | `start="topright"`，`layout="scol"` | T3 |
+| 104 | Interactive Treemap in R（**静态首帧**） | `plot_104` | squarified + `subgroup="group"` | T3（交互不在本轮范围） |
 | 134 | treemap（SRplot） | `plot_134` | squarified + `subgroup="region"` | T3 |
 
 ### 实测（`pixi run examples:sil1209:treemap:check`）
@@ -224,11 +225,34 @@ squarified 算法；排序 / 并列 / 嵌套口径见 `docs/notes/layout.md` §2
 | 101 | 8 | 8/8 | 4.822e-16 | 0 | yes | 2025 B |
 | 102 | 8 | 8/8 | 2.411e-16 | 0 | yes | 1805 B |
 | 103 | 6 | 6/6 | 5.782e-16 | 0 | yes | 1834 B |
+| 104 | 9 | 9/9 | 5.048e-16 | 0（仅浮点 5.338e-17） | yes | 2706 B |
 | 134 | 8 | 8/8 | 3.747e-16 | 0 | yes（仅浮点 3.838e-17） | 1773 B |
 
 门槛：面积误差 ≤ 0.5%、无重叠、子 tile 在分组矩形与 `[0, 1]` 内、单图 IR
 ≤ 512 KiB。24 条单测在 `tests/test_layout_treemap.py`（金标准坐标、稳定降序、
 嵌套顺序、padding、四种 start、丢 NA / 非正值）。
+
+### 行 104：交互示例的静态首帧（SIL-1227）
+
+源站 [Interactive Treemap in R](https://r-graph-gallery.com/237-interactive-treemap)
+（#237）用 `treemap` + `d3treeR` 画一张可点击 zoom 的 d3 图：`group` 三个、
+`subgroup` 九个（13/5/22/12/11/7/3/1/23），`palette = "Set2"`、`type = "index"`。
+**交互本身不在本轮范围**（计划 §6.6 / §9 的「4 例交互只画静态首帧」），这里只取
+它的**数据、配色与嵌套结构**：
+
+- 数据：9 行原样进 `DATA[104]`；`subgroup` 编号跨组重新开始，所以配色键是
+  `tile = "group/subgroup"`（布局列本身不改）。
+- 配色：组基色是 Set2 的 `#66C2A5` / `#FC8D62` / `#8DA0CB`；9 个 tile 的色阶取自
+  d3tree2 导出的 widget JSON（`#4BAF7F`…`#747DB7`），不是按基色重新插值猜的。
+- 嵌套：`subgroup="group"` 两层，分组包围盒用白色边线；组名标在分组左上角。
+- 最小 tile（value = 1、3 与 value = 5 的扁条）短边 < 0.12 npc，文字层省略
+  （tile 照画）——源站 treemap 对放不下的标签同样省略，这里只是把规则写死。
+
+双渲染器证据用 `pixi run examples:sil1209:treemap:dual` 复跑：同一份 IR 分别走
+`SkiaSvgDevice → resvg` 与浏览器查看器 → Chromium，两张 288 × 288 PNG 并排拼成
+`out/dual/side-by-side.png`，并打印墨迹包围盒 / 重心差与二值墨迹对称差。入库的
+证据图在 `examples/sil1209/evidence/`；几何断言数字只认
+`examples:sil1209:treemap:check`。
 
 ### 为什么是 T3（参考未入库）
 
@@ -251,7 +275,7 @@ feature/environment；按计划 §2.1 的兜底条款退 T3，不降阈值。**�
 
 ```bash
 pixi run test tests/test_layout_treemap.py       # 24 条单测
-pixi run examples:sil1209:treemap:check          # 4 例几何 + IR 预算
+pixi run examples:sil1209:treemap:check          # 5 例几何 + IR 预算
 pixi run examples:sil1209:treemap                # 写 examples/sil1209/out/*.svg|png
 pixi run examples:sil1209:treemap -- --emit-data .pixi/sil1209-data
 ```

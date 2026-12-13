@@ -28,10 +28,11 @@
 VENN 用）；`layer(name)` 取附加图层。新组件不要再往 `__init__.py` 加通用工具，
 各写各的模块。
 
-## 2. `B2-TREEMAP`：squarified 矩形树（SIL-1217，4 例）
+## 2. `B2-TREEMAP`：squarified 矩形树（SIL-1217，5 例；行 104 由 SIL-1227 补首帧）
 
 代码：`src/ggcore/layout/treemap.py`；示例：`examples/sil1209/layout_treemap.py`
-（行 101 / 102 / 103 / 134）。
+（行 101 / 102 / 103 / 134，以及 SIL-1227 的行 104 交互示例静态首帧——同一套
+`treemapify()`，只取源站的数据 / 配色 / 嵌套，交互不在本轮范围）。
 
 ### 2.1 算法（逐条对齐 `treemapify` 2.5.x）
 
@@ -106,22 +107,23 @@ VENN 用）；`layer(name)` 取附加图层。新组件不要再往 `__init__.py
 
 ### 2.4 验收口径
 
-| 维度 | 门槛 | 实测（4 例，`pixi run examples:sil1209:treemap:check`） |
+| 维度 | 门槛 | 实测（5 例，`pixi run examples:sil1209:treemap:check`） |
 | --- | --- | --- |
-| 面积误差 | ≤ 0.5% | 最大 `5.782e-16`（行 103，镜像后 clip），其余 `≤ 4.822e-16` |
-| 不重叠 | 重叠面积 = 0 | `0.000e+00`，行 134 仅浮点 `3.838e-17` |
-| 包含 | 子 tile 在分组矩形内、全部在 `[0, 1]` | 4 例全 `yes` |
+| 面积误差 | ≤ 0.5% | 最大 `5.782e-16`（行 103，镜像后 clip），其余 `≤ 5.048e-16` |
+| 不重叠 | 重叠面积 = 0 | `0.000e+00`，行 104/134 仅浮点 `5.338e-17` / `3.838e-17` |
+| 包含 | 子 tile 在分组矩形内、全部在 `[0, 1]` | 5 例全 `yes` |
 | 分区顺序 | 降序 + 稳定；嵌套按首次出现成块 | 单测 `tests/test_layout_treemap.py` 钉死金标准 |
-| 单图 IR | ≤ 512 KiB | 1773 / 1805 / 2025 / 1834 B |
-| 渲染 tile 数 | == 布局行数 | 8/8、8/8、6/6、8/8（`--check` 从渲染 SVG 数调色板 fill） |
+| 单图 IR | ≤ 512 KiB | 1773 / 1805 / 1834 / 2025 / 2706 B |
+| 渲染 tile 数 | == 布局行数 | 8/8、8/8、6/6、9/9、8/8（`--check` 从渲染 SVG 数调色板 fill） |
 | numpy-only | `gate:imports` 通过 | 见 PR 复跑命令 |
 
 对拍等级：计划 §5.3 写 **T2（`r-treemapify`）**。当前 `pixi.toml` 还没有
 `refs-ext-layout` feature，按计划 §2.1「解不出来时该组件自动退 T3」交付：
 上面四条几何不变量 + 「渲染 tile 数 == 布局行数」断言 + 示例视觉签收，**不降
-阈值**；**双渲染器 parity 与其余 T3 组件的收口待 B2 收口项**（本容器
-被 `libatk-bridge` 挡掉，未拿来当证据；计划 §8 的逐例 `批 / 组件` 表是唯一计数
-出处，这里不再另写一个总数）。
+阈值**；**双渲染器的全量 parity 与其余 T3 组件的收口待 B2 收口项**（计划 §8
+的逐例 `批 / 组件` 表是唯一计数出处，这里不再另写一个总数）。行 104 作为
+SIL-1227 的单例证据，`pixi run examples:sil1209:treemap:dual` 会把同一份 IR 分别
+交给 resvg 与 Chromium 出图并打印墨迹差，结果见该任务的 PR。
 `pixi run examples:sil1209:treemap -- --emit-data DIR` 已经把与 R 参考图同源的
 输入 CSV 导出好，环境解出后补 `expected.png` 即可，不改布局代码。
 
@@ -129,7 +131,7 @@ VENN 用）；`layer(name)` 取附加图层。新组件不要再往 `__init__.py
 
 ```bash
 pixi run test tests/test_layout_treemap.py       # 24 条：金标准 / 不变量 / 嵌套 / padding / start / 裁剪 / layout 下传
-pixi run examples:sil1209:treemap:check          # 4 例几何 + IR 预算
+pixi run examples:sil1209:treemap:check          # 5 例几何 + IR 预算
 pixi run examples:sil1209:treemap                # 逐例写 out/*.svg|png（不入库）
 pixi run gate:imports                            # numpy-only
 ```
