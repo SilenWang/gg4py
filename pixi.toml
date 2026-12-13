@@ -234,6 +234,10 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 # `--check` 断言单图 IR ≤ 512 KiB；布局几何由 `tests/test_layout_tree.py` 守。
 "examples:sil1209:tree" = "PYTHONPATH=src python examples/sil1209/layout_tree.py"
 "examples:sil1209:tree:check" = "PYTHONPATH=src python examples/sil1209/layout_tree.py --check"
+# --- SIL-1220 · B2-HEATMAP：聚类热图 1 例 ------------------------------------
+# `--check` 断言单图 IR ≤ 512 KiB 与「注释轨道边界 == 对应 tile 列/行宽 ≤ 0.1 pt」。
+"examples:sil1209:heatmap" = "PYTHONPATH=src python examples/sil1209/layout_heatmap.py"
+"examples:sil1209:heatmap:check" = "PYTHONPATH=src python examples/sil1209/layout_heatmap.py --check"
 
 # X2: weekly diff of upstream R/ against the pinned ggplot2 commit.
 "upstream:diff" = "python tools/upstream_diff.py"
@@ -338,6 +342,8 @@ r-quantreg = ">=6.1,<7"
 "refs:image-case" = "LC_ALL=C.UTF-8 LANG=C.UTF-8 Rscript tools/refs/image_case_ref.R"
 # SIL-1216：3 组 hclust 叶序 / 高度夹具（monotone / ties / nonmonotone）。
 "refs:tree" = "LC_ALL=C.UTF-8 LANG=C.UTF-8 Rscript tools/refs/tree_ref.R"
+# SIL-1220：聚类热图的 cutree(k / h) + pheatmap 缝隙夹具（base R，不装 pheatmap）。
+"refs:heatmap" = "LC_ALL=C.UTF-8 LANG=C.UTF-8 Rscript tools/refs/heatmap_ref.R"
 # SIL-871：`facet_wrap(strip.position = "bottom"/"left"/"right")` 的 3 条参考图。
 # 只**新增**这三条（不重写历史 expected.svg）。
 "refs:wrap-strip-cases" = "LC_ALL=C.UTF-8 LANG=C.UTF-8 Rscript tools/refs/wrap_strip_cases_ref.R"
@@ -523,6 +529,8 @@ check = { depends-on = [
   "examples:sil1209:check",
   # SIL-1216：6 张聚类树示例的单图 IR ≤ 512 KiB（叶序 / 几何在 pytest 里）。
   "examples:sil1209:tree:check",
+  # SIL-1220：聚类热图的 IR 预算 + 轨道/tile 边界 ≤ 0.1 pt（cutree 在 pytest 里）。
+  "examples:sil1209:heatmap:check",
   "gate:imports",
   "gate:contourpy-lazy",
   "gate:ir-json",

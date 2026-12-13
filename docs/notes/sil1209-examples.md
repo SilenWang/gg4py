@@ -237,3 +237,37 @@ pixi run examples:sil1209:tree:check              # 单图 IR ≤ 512 KiB
 pixi run -e refs refs:tree                       # 重生成 3 组 hclust 夹具（需 R）
 pixi run test -- tests/test_layout_tree.py       # 叶序 / 几何 / 确定性
 ```
+
+## B2-HEATMAP · 聚类热图（1 例，SIL-1220）
+
+代码 `examples/sil1209/layout_heatmap.py`（行 124 `Cluster, heatmap`，SRplot /
+pheatmap）。示例数据是固定的 4 个基因块 × 2 个样本组（`default_rng(1220)`，
+36 × 10 矩阵），complete linkage 在示例里用 numpy 现算成 `(n−1)×3` linkage
+（pheatmap 默认 `clustering_method = "complete"`）——**布局层只接收现成的树**。
+
+图的结构照 pheatmap：行树（左）+ 行注释轨道（`Gene class` 离散、`Mean` 连续）
++ 热图本体（4 个行切分块、2 个列切分块，缝隙 4 pt）+ 列注释轨道（`Group`）+
+列树（上）+ 行列标签 + 右侧色阶与注释图例。配色是 pheatmap 默认的
+`rev(brewer.pal(7, "RdYlBu"))` 线性插值（低蓝高红），NA 用 `#DDDDDD`；
+轨道配色是固定表（pheatmap 用 `hue_pal()` + `set.seed(3453)` 随机取色，
+色值不参与验收）。
+
+几何与切分口径写在 `docs/notes/layout.md` §5；数值断言在
+`tests/test_layout_heatmap.py`：`cutree(k/h)` 与 `find_gaps` 由 R 4.5.3 夹具
+逐位守（5 个 case），tile 矩形 ≤0.1 pt，注释轨道边界与对应 tile 列/行宽
+**实测 0 pt**（门槛 0.1 pt），树端与 tile 中心实测 0 pt。
+
+**档位**：计划 §5.6 的 T2 参考是 `r-pheatmap`，需要 `refs-ext` 环境；本仓
+`pixi.toml` 只有 `refs`，没有 `refs-ext`、也没有 `r-pheatmap`，按计划 §2.1
+的兜底条款按 **T3** 交付（权威 cutree 夹具 + 几何数值断言 + 双渲染器 + 源站
+截图人工签收），不改 2% / 1% 的阈值；`refs-ext` 落地后补 PNG 对拍。
+
+画廊入口会把这张热图拼进 `sil1209.{svg,png}`（总览 23 张）：
+
+```bash
+pixi run examples:sil1209                          # 重画总览（含热图）
+pixi run examples:sil1209:heatmap                  # 只写 out/124-sil1209-heatmap-cluster.{svg,png}
+pixi run examples:sil1209:heatmap:check            # IR ≤ 512 KiB + 轨道↔tile ≤ 0.1 pt
+pixi run -e refs refs:heatmap                     # 重生成 cutree 夹具（需 R 4.5.3）
+pixi run test -- tests/test_layout_heatmap.py      # cutree / 几何 / 轨道对齐
+```
