@@ -1035,6 +1035,11 @@ GEOM_SPECS: Mapping[str, GeomSpec] = MappingProxyType(
             "bin",
             non_missing_aes=("linewidth", "colour", "linetype"),
         ),
+        # SIL-1214（F 族）：`geom_image` / `annotation_raster` 把一张位图放到数据
+        # 坐标的矩形上。位置只有四个边界（没有 x / y 映射），图片本身走参数
+        # （`_image_layer_factory`），绘制交给 `ggcore.geom.image.ImageRenderer`。
+        # 没有默认美学：图片不描边 / 不填充。
+        "image": GeomSpec(("xmin", "xmax", "ymin", "ymax"), {}),
     }
 )
 
@@ -1383,6 +1388,26 @@ def _geom_layer_factory(name: str, spec: GeomSpec) -> Callable[..., Layer]:
             show_legend=show_legend,
         )
 
+    return factory
+
+
+def _image_layer_factory(name: str, spec: GeomSpec) -> Callable[..., Layer]:
+    """`geom_image()` 的注册表项（SIL-1214）：图片走参数，位置走图层数据。
+
+    真正的构造在 :func:`ggcore.geom.image.geom_image`，这里只在**调用期**延迟
+    导入：`ggcore.geom.image` 会 import `ggcore.geom.base`，后者在 import 期
+    import `ggcore.build`，而 build 又 import 本模块——模块级反向依赖会成环。
+    """
+    del spec
+
+    def factory(*args: Any, **kwargs: Any) -> Layer:
+        from ggcore.geom.image import geom_image
+
+        return geom_image(*args, **kwargs)
+
+    factory.__name__ = f"geom_{name}"
+    factory.__qualname__ = factory.__name__
+    factory.__doc__ = "把一张图片放到数据坐标的矩形上（图片用 `ggio.image.read_image` 读入）。"
     return factory
 
 
@@ -1799,6 +1824,11 @@ def register_label(
 
 def _register_defaults() -> None:
     for name, spec in GEOM_SPECS.items():
+        if name == "image":
+            # SIL-1214：图片 geom 的构造签名与众不同（`geom_image(image, xmin, …)`），
+            # 不走通用的 mapping/data 工厂。
+            register_geom(name, _image_layer_factory(name, spec))
+            continue
         defaults = _REFERENCE_DATA_AES.get(name)
         if defaults is None:
             register_geom(name, _geom_layer_factory(name, spec))

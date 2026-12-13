@@ -25,8 +25,12 @@ from ggcore.data import Column, ColumnTable
 from ggcore.geom import GeomError, build_only_renderers, registered_renderers, renderer_for
 from ggcore.geom.scene import scene_from_build, scene_from_plot
 from ggcore.plot import aes, ggplot
+from ggcore.png import encode_rgba
 
 SIZE = dict(width_in=4.0, height_in=3.0)
+
+#: 1×1 的 PNG：`geom_image` 的 digest 只关心位图节点与 blob 表，不关心画面。
+_TINY_PNG = encode_rgba(1, 1, np.array([[[76, 120, 168, 255]]], dtype=np.uint8))
 
 
 #: 场景里的 strip / 文本需要度量；测试不关心真实字体，给一个稳定的假度量。
@@ -744,6 +748,8 @@ def _digest_plots() -> dict[str, object]:
         + registry.geom_rect(),
         "tile": ggplot(tile, aes(x="x", y="y")) + registry.geom_tile(),
         "raster": ggplot(tile, aes(x="x", y="y")) + registry.geom_raster(),
+        "image": ggplot(tile, aes(x="x", y="y"))
+        + registry.geom_image(_TINY_PNG, xmin=0, xmax=1, ymin=0, ymax=1),
         "polygon": ggplot(polygon, aes(x="x", y="y")) + registry.geom_polygon(),
         "ribbon": ggplot(ribbon, aes(x="x", ymin="ymin", ymax="ymax")) + registry.geom_ribbon(),
         "step": ggplot(step, aes(x="x", y="y")) + registry.geom_step(),

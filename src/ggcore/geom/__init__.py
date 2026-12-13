@@ -44,6 +44,7 @@ from ggcore.geom.dist import (
     QuantileRenderer,
     ViolinRenderer,
 )
+from ggcore.geom.image import ImageRenderer
 from ggcore.geom.interval import (
     CrossbarRenderer,
     ErrorbarhRenderer,
@@ -95,6 +96,7 @@ __all__ = [
     "HexRenderer",
     "HistogramRenderer",
     "HlineRenderer",
+    "ImageRenderer",
     "JitterRenderer",
     "LabelRenderer",
     "LineRenderer",
@@ -191,6 +193,8 @@ GEOM_RENDERERS: dict[str, GeomRenderer] = {
     # SIL-866：`geom_freqpoly` 与 `geom_line` 同一条绘制路径（上游
     # `GeomFreqpoly` 继承 `GeomLine`），这里只换一个名字。
     "freqpoly": FreqpolyRenderer(),
+    # SIL-1214：图片背景（`ggio` 读图 + `geom_image` 放置）。
+    "image": ImageRenderer(),
 }
 
 

@@ -1,9 +1,9 @@
 # 两条渲染腿的语义对拍（skia SVG × 浏览器 DOM SVG）
 
-- 时间：2026-12-13T12:44:04Z
+- 时间：2026-12-13T14:52:22Z
 - 复现：`pixi run viewer:parity:report`
-- 案例清单：548 条（`ci = true` 且三文件齐备）· 指纹 `sha256:f50e0d541a6c9b70`
-- 结论：pass 529 / fail 19 / error 0 / 共 548；最大像素差 0.000%（阈值 0.5%，均值 ≤ 1%）
+- 案例清单：549 条（`ci = true` 且三文件齐备）· 指纹 `sha256:e4b58fcbcddcf12c`
+- 结论：pass 530 / fail 19 / error 0 / 共 549；最大像素差 0.000%（阈值 0.5%，均值 ≤ 1%）
 - 校验：`pixi run viewer:parity:report:check` —— 清单漂移、计数、失败名单任一处与实测对不上即红；手改本文件任何数字都会失败。
 - 同一份 IR 分别走 `SkiaSvgDevice`（字形轮廓、`<path>`，见 `docs/notes/device.md`）与查看器的 DOM SVG；两侧文字都轮廓化后比三层：颜色集合（完全相等）、墨迹包围盒（≤ 1 pt）与重心（≤ 1 pt）、墨迹差（≤ 0.5%）。
 
@@ -207,6 +207,7 @@
 | `sil1209-eq-waffle-groups` | `geom-tile` | 9/9 | 0.000% | 0 pt | 0.00 pt | 0.000% | ✅ pass |
 | `sil1209-eq-waffle-intro` | `geom-tile` | 4/4 | 0.000% | 0 pt | 0.00 pt | 0.000% | ✅ pass |
 | `sil1209-eq-waffle-srplot` | `geom-tile` | 8/8 | 0.000% | 0 pt | 0.00 pt | 0.000% | ✅ pass |
+| `sil1209-image-bg` | `geom-image` | 2/2 | 0.000% | 0 pt | 0.01 pt | 0.015% | ✅ pass |
 | `stat-area-align` | `geom-area` | 3/3 | 0.000% | 0 pt | 0.00 pt | 0.000% | ✅ pass |
 | `stat-boxplot-stat` | `geom-boxplot` | 3/3 | 0.000% | 0 pt | 0.04 pt | 0.003% | ✅ pass |
 | `stat-connect-line` | `geom-line` | 2/2 | 0.000% | 0 pt | 0.00 pt | 0.000% | ✅ pass |
@@ -653,14 +654,14 @@
 ```json
 {
   "signature": "viewer-parity/2",
-  "generated_at": "2026-12-13T12:44:04Z",
+  "generated_at": "2026-12-13T14:52:22Z",
   "command": "pixi run viewer:parity:report",
   "inventory": {
-    "cases": 548,
-    "sha256": "f50e0d541a6c9b709ebee9910e6bfc463be10cd1fbc0fb726afcd6ded703eb06"
+    "cases": 549,
+    "sha256": "e4b58fcbcddcf12cb62b1334f68c15dba5689bf54c28433f993431724a556ac9"
   },
   "counts": {
-    "pass": 529,
+    "pass": 530,
     "fail": 19,
     "error": 0
   },
