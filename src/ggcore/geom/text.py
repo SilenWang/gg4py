@@ -22,6 +22,14 @@ textGrob(lab, data$x, data$y, default.units = "native",
 - `check_overlap` 在 R 里是**绘制期**按数据行序丢重叠标签；这里用面板尺寸 +
   真实文本度量算 bbox（旋转后取轴对齐外包框），逐行判断后从数据里删行。
 
+**富文本（SIL-1229）**：`geom_text(rich = TRUE)` 走 :func:`rich_text_grobs`——标记由
+`ggcore.rich` 解析成 runs，一个 run 落一个 `text` 节点（IR 的 `text` 节点一个节点
+一个字号/字面），宽度用 `metrics` 逐 run 量、按累计 advance 排开；整块再按
+`hjust` / `vjust` 对齐。默认 `rich = FALSE` 时**不经过任何新代码**，老路径的
+行为逐字节不变（`tests/test_rich.py` 有显式断言）。只有单行、无旋转、不带
+`check_overlap`、也不带 `parse` 的层才走这条路径，其余情况整层回退老路径，
+宁可显示标记源码也不静默改内容。
+
 `geom_label` 的 `labelGrob()` 几何逐项照 4.0.3：
 
 ```r
@@ -61,10 +69,20 @@ from ggcore.geom.base import (
     table_strings,
 )
 from ggcore.grobs import g_tree, null_grob, polygon_grob, polyline_grob, rect_grob, text_grob
+from ggcore.rich import RichRun
+from ggcore.rich import parse as parse_rich
 from ggcore.units import unit
 from ggcore.viewport import NA, gpar
 
-__all__ = ["FONT_FACES", "LabelRenderer", "TextRenderer", "compute_just"]
+__all__ = [
+    "FONT_FACES",
+    "LabelRenderer",
+    "TextRenderer",
+    "compute_just",
+    "rich_text_grobs",
+    "rich_text_runs",
+    "rich_text_width",
+]
 
 #: `fontface` 美学 → gpar 的 `font` 整数（R `validGP()` 的表）。
 FONT_FACES: dict[str, int] = {
@@ -308,6 +326,135 @@ def _panel_size(panel: Any, axis: str = "y") -> float:
 
 def _inches_to_npc(value: float, panel: Any, axis: str) -> float:
     return float(value) / _panel_size(panel, axis)
+
+
+# ---------------------------------------------------------------------------
+# 富文本（SIL-1229）：一个 run 一个 text 节点
+# ---------------------------------------------------------------------------
+
+#: 上/下标把整块标签顶高 / 压低的参考行高（em）：与 `ggcore.plotmath` 同口径。
+_RICH_ASCENT_EM = 0.71
+_RICH_DESCENT_EM = 0.21
+
+
+def rich_text_runs(label: str) -> tuple[RichRun, ...]:
+    """`ggcore.rich.parse` 的透传入口（让调用方不必 import 两个模块）。"""
+    return parse_rich(label)
+
+
+def _merge_face(base: int, run: int) -> int:
+    """把图层的 `fontface` 与 run 自己的强调标记合并成 gpar 的 1..4。"""
+    bold = int(base) in (2, 4) or int(run) in (2, 4)
+    italic = int(base) in (3, 4) or int(run) in (3, 4)
+    if bold and italic:
+        return 4
+    if bold:
+        return 2
+    if italic:
+        return 3
+    return 1
+
+
+def _rich_widths(
+    runs: tuple[RichRun, ...], fontsize: float, face: int, family: str, metrics: Any
+) -> list[float]:
+    """逐 run 宽度（英寸）；上下标按 `cex` 缩字号后再量。"""
+    return [
+        _measure(metrics, run.text, fontsize * run.cex, _merge_face(face, run.face), family)[0]
+        for run in runs
+    ]
+
+
+def rich_text_width(
+    label: str,
+    *,
+    fontsize: float,
+    face: int = 1,
+    family: str = "",
+    metrics: Any,
+) -> float:
+    """富文本标签整块宽度（英寸）：run 宽度之和，就是落字时的累计 advance。"""
+    runs = rich_text_runs(label)
+    return float(sum(_rich_widths(runs, float(fontsize), int(face), str(family), metrics)))
+
+
+def rich_text_grobs(
+    label: str,
+    x: float,
+    y: float,
+    *,
+    fontsize: float,
+    hjust: float = 0.0,
+    vjust: float = 0.0,
+    colour: Any = "black",
+    alpha: float = math.nan,
+    face: int = 1,
+    family: str = "",
+    lineheight: float = 1.2,
+    metrics: Any,
+    panel: Any,
+    name: str = "geom_text",
+) -> Any | None:
+    """一个富文本标签 → 多个 `text` 节点（一个 run 一个）。
+
+    横向：`hjust` 作用在**整块**宽度上，run 之间按累计 advance 衔接（与 R 的
+    `textGrob` 排 `<tspan>` 一致）。纵向：`vjust` 同样作用在整块高度上，基线
+    再按 run 的 `rise_em`（上/下标）偏移；`hjust = 0 / vjust = 0` 的节点等于
+    「左边界 + 基线」，所以不同字号的 run 不会互相影响。
+
+    空标签返回 `None`（调用方跳过），不产生空节点。
+    """
+    runs = rich_text_runs(label)
+    if not runs:
+        return None
+    size = float(fontsize)
+    face_value = int(face)
+    family_value = str(family)
+    panel_w = _panel_size(panel, "x")
+    panel_h = _panel_size(panel, "y")
+    widths = _rich_widths(runs, size, face_value, family_value, metrics)
+    total = float(sum(widths))
+    left = float(x) - float(hjust) * total / panel_w
+    cap = _measure(metrics, "Mg", size, face_value, family_value)[1]
+    descent = _descent_in(metrics, size, face_value, family_value)
+    # 上下标顶出来的那截（em）：与 `_math_grobs` 的 extra_ascent 同一算法。
+    extra = 0.0
+    for run in runs:
+        extra = max(extra, run.rise_em + run.cex * _RICH_ASCENT_EM - _RICH_ASCENT_EM)
+        extra = max(extra, run.cex * _RICH_DESCENT_EM - run.rise_em - _RICH_DESCENT_EM)
+    height = cap + descent + max(0.0, extra) * size / 72.0
+    base = -float(vjust) * height + descent
+    grobs: list[Any] = []
+    pen = 0.0
+    for run, width in zip(runs, widths, strict=True):
+        run_face = _merge_face(face_value, run.face)
+        run_size = size * run.cex
+        run_rise = base + run.rise_em * size / 72.0
+        grobs.append(
+            text_grob(
+                run.text,
+                left + pen / panel_w,
+                float(y) + run_rise / panel_h,
+                hjust=0.0,
+                vjust=0.0,
+                gp={
+                    "col": alpha_colour(
+                        run.colour if run.colour is not None else colour, float(alpha)
+                    ),
+                    "fontfamily": family_value,
+                    "font": run_face,
+                    "fontsize": run_size,
+                    "lineheight": float(lineheight),
+                },
+                name=name,
+            )
+        )
+        pen += width
+    if not grobs:  # pragma: no cover - runs 非空时至少一个节点
+        return null_grob(name=name)
+    if len(grobs) == 1:
+        return grobs[0]
+    return g_tree(*grobs, name=name)
 
 
 # ---------------------------------------------------------------------------
@@ -592,6 +739,40 @@ class TextRenderer(GeomRenderer):
             )
             if math_tree is not None:
                 return math_tree
+        # 富文本是 **opt-in**（SIL-1229）：rich = False 时整段代码不执行，默认
+        # 路径与引入之前逐字节相同。单行 / 无旋转 / 无 check_overlap / 无 parse
+        # 之外的情况整层回退普通文本，不静默吞掉标记。
+        if (
+            bool(build.params.get("rich", False))
+            and not bool(build.params.get("check_overlap", False))
+            and all(float(item) == 0.0 for item in angle.tolist())
+            and all("\n" not in label for label in labels)
+        ):
+            trees: list[Any] = []
+            for index, label in enumerate(labels):
+                tree = rich_text_grobs(
+                    label,
+                    float(x[index]),
+                    float(y[index]),
+                    fontsize=float(size_pt[index]),
+                    hjust=float(hjust[index]),
+                    vjust=float(vjust[index]),
+                    colour=colours[index],
+                    alpha=float(alpha[index]),
+                    face=faces[index],
+                    family=families[index],
+                    lineheight=float(lineheights[index]),
+                    metrics=metrics,
+                    panel=panel,
+                    name="geom_text",
+                )
+                if tree is not None:
+                    trees.append(tree)
+            if not trees:
+                return null_grob(name="geom_text")
+            if len(trees) == 1:
+                return trees[0]
+            return g_tree(*trees, name="geom_text")
         groups: dict[tuple[float, float, float], list[int]] = {}
         for index, key in enumerate(keys):
             groups.setdefault(key, []).append(index)

@@ -231,6 +231,26 @@ __all__ += [
     "textpath_layout",
 ]
 
+# B3-VORONOI（SIL-1226）：只追加导出，不改上面的骨架；放在文件末尾是 B2 定下的
+# 规矩——并行任务的冲突面只有下面几行 import，按字母序追加即可。
+from ggcore.layout.voronoi import DEFAULT_LLOYD_ROUNDS as VORONOI_DEFAULT_LLOYD_ROUNDS  # noqa: E402
+from ggcore.layout.voronoi import VoronoiCells as VoronoiCells  # noqa: E402
+from ggcore.layout.voronoi import VoronoiError as VoronoiError  # noqa: E402
+from ggcore.layout.voronoi import delaunay as delaunay  # noqa: E402
+from ggcore.layout.voronoi import lloyd_relax as lloyd_relax  # noqa: E402
+from ggcore.layout.voronoi import voronoi_cells as voronoi_cells  # noqa: E402
+from ggcore.layout.voronoi import voronoi_treemap as voronoi_treemap  # noqa: E402
+
+__all__ += [
+    "VORONOI_DEFAULT_LLOYD_ROUNDS",
+    "VoronoiCells",
+    "VoronoiError",
+    "delaunay",
+    "lloyd_relax",
+    "voronoi_cells",
+    "voronoi_treemap",
+]
+
 # SIL-1224 · B3-SANKEY：桑基 / 冲积布局。骨架保持原样，这里只追加导出
 # （与 PACK / TREEMAP 同一种加法；`sankey.py` 反向 import 本模块的骨架，
 # 所以放在文件末尾、不挪到顶部）。

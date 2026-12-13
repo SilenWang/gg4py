@@ -23,7 +23,16 @@ from typing import Any, ClassVar
 
 from ggcore.aes import Aes, as_aes, frozen_mapping
 
-__all__ = ["Geom", "Layer", "Position", "Stat", "as_geom", "as_position", "as_stat"]
+__all__ = [
+    "Geom",
+    "Layer",
+    "LayerGroup",
+    "Position",
+    "Stat",
+    "as_geom",
+    "as_position",
+    "as_stat",
+]
 
 _MISSING = object()
 
@@ -237,6 +246,32 @@ class Layer:
     def __post_init__(self) -> None:
         object.__setattr__(self, "mapping", as_aes(self.mapping))
         object.__setattr__(self, "params", frozen_mapping(self.params))
+
+
+@dataclass(frozen=True, slots=True)
+class LayerGroup:
+    """按顺序追加的一组图层（`p + group` 等价于 `p + layer1 + layer2 …`）。
+
+    多图层标注（`annotate_signif()`：括号 3 段 + 标签 1 个文本）用一个对象交付，
+    调用方不必先加括号再加文字。组本身不可变（元组 + 冻结映射），所以可以在
+    `+` 的克隆之间安全共享，和 :class:`Layer` 一样。
+
+    `meta` 只记录**不参与绘制**的元数据（例如 `annotate_signif()` 的 p 值），
+    用来在调试 / 测试里确认「调用方给的值没有被偷偷解释成别的语义」。
+    """
+
+    layers: tuple[Layer, ...]
+    meta: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        layers = tuple(self.layers)
+        if not layers:
+            raise ValueError("LayerGroup.layers 不能为空")
+        for layer in layers:
+            if not isinstance(layer, Layer):
+                raise TypeError(f"LayerGroup.layers 只能放 Layer，收到 {type(layer).__name__}")
+        object.__setattr__(self, "layers", layers)
+        object.__setattr__(self, "meta", frozen_mapping(self.meta))
 
 
 def as_stat(value: Stat | str | None, default: str = "identity") -> Stat:
