@@ -71,7 +71,7 @@ from ggcore.fills import FillSpec
 from ggcore.layer import Layer, Position
 from ggcore.registry import construct, registered, required_aes_groups
 from ggcore.scales import ScaleSet
-from ggcore.theme import ElementGeom, FromTheme, Theme, resolve_theme
+from ggcore.theme import ElementGeom, FromTheme, Theme, resolve_theme, theme_grey
 
 if TYPE_CHECKING:  # 只用于类型标注，避免 build ↔ plot 的运行时环
     from ggcore.plot import ggplot
@@ -785,7 +785,15 @@ def _geom_element(theme: Any, name: str) -> Any:
     if isinstance(extra, ElementGeom):
         return extra
     base = resolved.elements.get("geom")
-    return base if isinstance(base, ElementGeom) else None
+    if isinstance(base, ElementGeom):
+        return base
+    # `calc_element("geom", theme)` 在 R 侧也可以是 NULL：`theme_economist()` /
+    # `theme_wsj()` 这类只覆盖部分元素的完整主题没有根 `geom`，于是
+    # `from_theme(pointsize)` 求值为 NULL、对应列干脆不加，绘制期回落到 geom
+    # 自己的缺省。ggcore 的渲染器按列取值，所以这里用内置 `theme_grey()` 的
+    # `geom` 兜底——数值与 R 的绘制缺省是同一套。
+    fallback = theme_grey().elements.get("geom")
+    return fallback if isinstance(fallback, ElementGeom) else None
 
 
 def _aes_params(layer: Layer) -> dict[str, Any]:

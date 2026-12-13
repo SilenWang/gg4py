@@ -679,3 +679,61 @@ pixi run examples:sil1209:signif:check      # 端点 ≤0.1 pt / 文案 / IR 预
 pixi run test tests/test_geom_signif.py
 pixi run gate:imports                      # 内核仍只依赖 numpy
 ```
+
+## B3-THEME · 主题库子集（8 个主题，SIL-1233；行 54）
+
+对应 SIL-1196 158 行清单的行 54「Available theme for ggplot2」。8 个主题全部
+定义在 `src/ggcore/theme.py`，示例在
+`examples/sil1209/theme_ggthemes.py`（`preview_plot(name)` 逐主题出图）。
+
+| 主题 | ggcore 入口 | 上游基础 | 视觉特征 |
+| --- | --- | --- | --- |
+| Tufte | `theme_tufte()` | `theme_bw()` | 去边框/网格/背景，只留轴线 |
+| Economist | `theme_economist()` | 局部 `theme()` | 浅蓝底 + 白面板 + 上置图例 |
+| FiveThirtyEight | `theme_fivethirtyeight()` | `theme_foundation()` | 浅灰底 + 灰色横向网格 |
+| WSJ | `theme_wsj()` | `theme_foundation()` | 米色底 + 点线网格 + 粗体轴文字 |
+| Solarized | `theme_solarized()` | `theme_bw()` | Solarized 浅色（`light=False` 深色） |
+| Excel | `theme_excel()` | `theme_bw()` | 灰面板 + 黑色网格 |
+| Stata | `theme_stata()` | `theme_foundation()` | 只复刻 `s2color` 默认 scheme |
+| Highcharts | `theme_hc()` | 局部 `theme()` | 白底 + 只留横向网格 |
+
+示例只展示「颜色 / 线宽 / 网格 / 字号」这一子集：上游主题点名的 serif / mono
+字体仓库不打包，字形不承诺与 R 一致（详见 `docs/notes/theme.md`
+「回退与跳过项」）。图注里也写明了这一点。
+
+### 复跑
+
+```
+pixi run -e refs-ext-theme refs:theme:png   # 重生成 8 张 R 参考图（svglite → resvg）
+pixi run examples:sil1209:theme             # 8 张 out/<name>.{svg,png}
+pixi run examples:sil1209:theme -- --parity # 打印 T2 数字
+pixi run examples:sil1209:theme:check       # IR ≤ 512 KiB + 两次构建 sha256 一致
+```
+
+### T2 实测（2% / 1% 原阈值）
+
+字体是 issue 明确允许跳过的项，参考图与实测图都把文本叶子 blank 掉：PNG 比的是
+主题的「背景 / 面板 / 网格 / 轴线 / 边距」，字号与颜色由
+`tests/test_theme_r_parity.py` 的 146×8 个元素逐项对拍。
+
+| 主题 | 图级差 | 均值差 | 判定 |
+| --- | ---: | ---: | --- |
+| `tufte` | 0.1929% | 0.0126% | PASS |
+| `economist` | 0.2025% | 0.0142% | PASS |
+| `fivethirtyeight` | 0.1487% | 0.0042% | PASS |
+| `wsj` | 0.3537% | 0.0340% | PASS |
+| `solarized` | 0.2098% | 0.0099% | PASS |
+| `excel` | 0.1768% | 0.0125% | PASS |
+| `stata` | 0.2154% | 0.0168% | PASS |
+| `hc` | 0.1921% | 0.0125% | PASS |
+
+参数表：8 个主题各 146 个元素，`tests/test_theme_r_parity.py` 全部通过
+（含 21 个原有夹具键，数值不变）。既有 `theme_grey` / `bw` / `minimal` /
+`void` 等 9 套主题的解析值由 `tests/test_theme_legacy_frozen.py` 的 sha256
+冻结（`main@1a13fa3`），纯增量。
+
+### 为什么参考图不进 `docs/cases/`
+
+这 8 张是**主题**的 T2 参考图，不是新的图形 case：同一份数据/geom 只是换主题，
+进 `docs/cases/` 会让矩阵与快照清单无谓增长。参考图与 SVG 都落在
+`tests/fixtures/theme_png/`，由 `tests/test_theme_png_parity.py` 使用。

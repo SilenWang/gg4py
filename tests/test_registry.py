@@ -299,6 +299,15 @@ EXPECTED = {
         "minimal",
         "test",
         "void",
+        # SIL-1233（计划 §6.12）：ggthemes 的 8 个主题，只追加。
+        "tufte",
+        "economist",
+        "fivethirtyeight",
+        "wsj",
+        "solarized",
+        "excel",
+        "stata",
+        "hc",
     ),
     "label": ("labs",),
 }
@@ -727,6 +736,11 @@ def test_a_component_class_name_must_match_its_registration() -> None:
     assert "other" not in registry.registered("geom")
 
 
+#: 上游本身就是 **partial** 的主题：`ggthemes::theme_hc()` 只写覆盖
+#: （`attr(complete)` 为 FALSE），加到图上时与 plot 的默认主题合并。
+PARTIAL_THEMES = frozenset({"hc"})
+
+
 def test_every_registered_theme_is_complete_and_resolves() -> None:
     """注册表里的每个主题都能直接加到图上，并解析出完整元素树（M2-5）。"""
     from ggcore.theme import ELEMENT_TREE, resolve_theme
@@ -734,12 +748,20 @@ def test_every_registered_theme_is_complete_and_resolves() -> None:
     p = plot.ggplot({"x": [1.0], "y": [2.0]})
     for name in registry.THEME_NAMES:
         theme = getattr(registry, f"theme_{name}")()
-        assert theme.complete is True, name
+        assert theme.complete is (name not in PARTIAL_THEMES), name
         assert isinstance(theme.name, str), name
         themed = p + theme
-        assert themed.theme is theme
+        if name in PARTIAL_THEMES:
+            # partial 主题与 plot 的默认主题合并后仍是完整主题。
+            assert themed.theme.complete is True
+            assert themed.theme is not theme
+        else:
+            assert themed.theme is theme
         resolved = resolve_theme(themed.theme)
         assert set(resolved.elements) == set(ELEMENT_TREE), name
         # `p.theme_<name>()` 与模块级函数同源（注册表的两个入口）。
         method = getattr(p, f"theme_{name}")
-        assert method().theme.elements == theme.elements
+        if name in PARTIAL_THEMES:
+            assert method().theme.elements == themed.theme.elements
+        else:
+            assert method().theme.elements == theme.elements
