@@ -11,10 +11,10 @@
    断言 tile 矩形偏差 ≤ 0.1 pt、缝隙恰好吃掉 `gap_pt`、注释轨道边界与对应
    tile 列/行宽 **严格相等**（数值断言，不靠肉眼）。
 
-T2 兜底：`r-pheatmap` / `refs-ext` 环境在本仓尚未解出（`pixi.toml` 只有
-`refs`），所以没有 pheatmap 自己的 PNG 参考；按计划 §2.1 退 T3——权威 cutree
-夹具 + 几何不变量 + 双渲染器门槛（示例 IR 由 `examples:sil1209:heatmap` 承担）。
-`refs-ext` 落地后补 2% / 1% 的 PNG 对拍，不改本模块的坐标契约。
+T2：`r-pheatmap` 1.0.13（`refs-ext-layout-pheatmap`）已解出，行序 36/36、列序
+10/10 与示例逐位一致（`pixi run examples:sil1209:t2-refs`）；缝隙不比——pheatmap
+1.0.13 不回传 `cutree` 的 gaps，仍由本文件的 base R 夹具守。像素腿不适用
+（grid 版面与示例手工版面不同源）；双渲染器见 `pixi run examples:parity`。
 """
 
 from __future__ import annotations

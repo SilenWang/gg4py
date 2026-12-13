@@ -13,9 +13,12 @@
 | 128 | `plot_128()` | 饼图矩阵 | `geom_pie` |
 | 156 | `plot_156()` | 多类型 2D 饼 | `geom_pie` ×3 层 |
 
-对拍口径：仓库没有 `refs-ext`（r-ggforce / r-ggbump / r-ggstatsplot）环境，
-按计划 §2.1 的兜底条款，8 例全部按 **T3** 交付——几何夹具 + 双渲染器门槛 +
-源站截图人工签收。逐例的残差数字写进 `docs/notes/sil1209-examples.md`。
+对拍口径：`r-ggforce` / `r-ggbump` / `r-ggstatsplot` / `r-scatterpie` /
+`r-tastypie` 不在 SIL-1236 的 `refs-ext-layout` 清单里（清单只覆盖布局组件的
+8 个包），8 例保持 **T3**：几何夹具 + 双渲染器门槛 +
+源站截图人工签收（入口与尺寸见 `docs/notes/layout.md` §8.5）。双渲染器已补齐
+（`pixi run examples:parity -- --component geom`，8/8 pass）；逐例残差数字写进
+`docs/notes/sil1209-examples.md`。
 
 命令：
 

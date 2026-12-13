@@ -19,10 +19,10 @@ pixi run examples:sil1209:treemap:check          # 几何 / 面积 / 不重叠 /
 pixi run examples:sil1209:treemap -- --emit-data .pixi/sil1209-data
 ```
 
-参考图口径：``refs-ext-layout``（``r-treemapify``）当前未在 ``pixi.toml`` 里解出，
-按计划 §2.1 退 **T3**——几何夹具 + ``--check`` 的渲染断言 + 示例签收；**双渲染器
-parity 与 T2 参考图待 B2 收口**（`docs/notes/layout.md` §2.4）。T2 的入口与数据
-导出（``--emit-data``）已就位，等环境解出后可直接补参考 PNG，不改布局代码。
+参考图口径：``refs-ext-layout-treemapify``（treemapify 2.5.6）已解出，4 例的
+tile 坐标对拍 ``max|Δ| ≤ 8.9e-16``（**T2***，见 `docs/notes/layout.md` §8.3）；
+参考 PNG 的像素腿 6.4–7.3%（103 因 R 侧裁切 48%），**没有过 2% 也不放宽**。
+复跑：``pixi run examples:sil1209:t2-refs``；双渲染器：``pixi run examples:parity``。
 """
 
 from __future__ import annotations

@@ -8,9 +8,10 @@
 - `nonmonotone`：centroid / median / mcquitty，高度可下降，守「叶序不读 height」。
 
 几何口径（计划 §5.2）：矩形段端点 ≤ 0.1 pt、圆形投影角度 ≤ 0.05°、圆弧离散
-弦高 ≤ 0.15 pt；跨进程两次构建的 sha256 相同。R 的 `hgplot` / `ggraph` 参考图
-需要 `refs-ext-layout`，本仓暂未解出，按计划 §2.1 退 T3：几何夹具 + 双渲染器
-（示例 IR 由 `examples:sil1209` 承担）+ 源站截图人工签收。
+弦高 ≤ 0.15 pt；跨进程两次构建的 sha256 相同。T2 数值腿由
+`refs:ext-layout:tree`（dendextend + hclust average）守：叶序 24/24、23 个合并
+高度 ≤ 3.75e-15（`pixi run examples:sil1209:t2-refs`）；双渲染器与源站截图见
+`docs/notes/layout.md` §8.2 / §8.5。
 """
 
 from __future__ import annotations

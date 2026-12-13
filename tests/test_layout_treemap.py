@@ -5,9 +5,9 @@
 ``treemapify::treemap_squarified()`` 的逐条移植手算得到；随机 fixtures 守
 「不重叠 / 包含 / 面积误差」三条不变量。
 
-T2 参考图（``r-treemapify``）当前环境没有 ``refs-ext-layout`` feature，按计划
-§2.1 退 **T3**：本文件 + ``examples:sil1209:treemap:check`` 提供几何夹具与
-双渲染器门槛，口径不降。
+T2（``r-treemapify`` 2.5.6，``refs-ext-layout-treemapify``）：坐标腿由
+``pixi run examples:sil1209:t2-refs`` 逐 tile 比对（max|Δ| ≤ 8.9e-16）；本文件 +
+``examples:sil1209:treemap:check`` 提供几何夹具与渲染断言，口径不降。
 """
 
 from __future__ import annotations

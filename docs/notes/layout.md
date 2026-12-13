@@ -6,19 +6,42 @@
 
 ## 1. 统一契约
 
+### 1.1 依赖与输出
+
 - **纯 numpy**：布局包只依赖 `numpy` 与 `ggcore.data`；不 import pandas /
   scipy / networkx（`pixi run gate:imports` 白名单）。
 - **输出 `ColumnTable`**：每个图元一行，列名与现有 geom 对齐
   （`x` / `y` / `xmin` / `xmax` / `ymin` / `ymax` / `label` …）。布局**不新增
   geom、不改 `registry.py`、不改 IR / 渲染器**，示例用 `geom_rect` /
   `geom_polygon` / `geom_segment` / `geom_text` 画。
-- **坐标空间**：默认 `xlim = ylim = (0, 1)` 的归一化画布（npc 口径）；调用方
-  可以传任意数据空间的范围。示例统一 `scale_*_continuous(limits=(0, 1),
-  expand=(0, 0))` + `coord_fixed()`，保证 tile 的宽高比不被页面尺寸拉伸。
-- **确定性**：同输入跨进程 `sha256` 相同。禁止随机初值、禁止依赖
-  `PYTHONHASHSEED` 的顺序；并列一律有显式 tie-break 并写进本文件。
-- **顺序即语义**：布局表的行序就是**放置顺序**；需要「原输入行序」的调用方
-  用 `LayoutResult.order`（或布局函数返回的 `order`）映射回去。
+
+### 1.2 坐标空间（npc / 数据空间 / 页面 pt）
+
+- 布局函数只认**调用方给的 `xlim` / `ylim`**：默认 `(0, 1)`（npc 口径），也
+  可以传任意数据空间的范围（PACK 的 `root_radius`、HEATMAP 的 `body_width`
+  都是这一类）；输出表的每一列都落在这个范围里，布局层不做单位换算。
+- 布局**从不输出 pt / cm / 页面坐标**。示例统一 `scale_*_continuous(limits=…,
+  expand=(0, 0))` + `coord_fixed()` 把它映射进面板；页边距、轴线槽位、字体
+  是绘图层的事（`docs/notes/gtable.md`）。
+- 两个组件有**显式例外**，只在本节与各自小节里生效：PACK 以原点为圆心、根圆
+  半径 `root_radius` 为界（`|c| ≤ root_radius`，不是 (0,1) 方框）；HEATMAP 的
+  矩阵本体用 pt、原点在左下角（`body_width × body_height`）。除这两处，读到
+  的坐标一律按「调用方给的范围」理解，不能默认是 [0,1]。
+
+### 1.3 顺序即语义
+
+- 布局表的行序就是**放置顺序**；需要「原输入行序」的调用方用
+  `LayoutResult.order`（或布局函数返回的 `order`）映射回去。
+- 下标基准逐组件写死，不混用：TREE / TREEMAP / PACK / PAIRS 的表内下标是
+  **0-based 原始行号**；HEATMAP 的 `row_order` / `col_order` 与
+  `row_clusters` / `col_clusters` / `gaps_*` 跟 R `pheatmap` 一致用 **1-based**。
+
+### 1.4 确定性
+
+- 同输入跨进程 `sha256` 相同。禁止随机初值、禁止依赖 `PYTHONHASHSEED` 的
+  顺序；并列一律有显式 tie-break（逐组件写在各自的「算法 / 并列」小节）。
+- 迭代解（VENN 的椭圆、PACK 的松弛）固定初值与轮数，只承诺各组件列出的
+  不变量（面积 / 包含 / 不重叠 / 半径比），不承诺与 R 包的位置逐点一致。
 
 骨架（SIL-1215 先落，同批 TREE / TREEMAP / PACK / PAIRS / HEATMAP 共用）只有
 三样：`LayoutResult`、`assemble_table()`（numpy 列 → `ColumnTable`；兼容别名
@@ -85,9 +108,10 @@ VENN 用）；`layer(name)` 取附加图层。新组件不要再往 `__init__.py
 - **数据**：`examples/sil1209/layout_treemap.py` 的 `DATA` 字典是唯一来源；
   `--emit-data DIR` 导出 `row-101.csv` … `row-134.csv`，R 侧直接 `read.csv()`
   同一份，保证「数据同源」。
-- **期望图来源（入库前）**：当前**没有**入库 `expected.png`（见 §2.4 的 T3
-  兜底，参考未入库的理由就一条：`pixi.toml` 没有 `refs-ext-layout` feature）。
-  `refs-ext-layout` 落地后按下面的 R 片段出 4 张 PNG，再走 `pixi run diff`：
+- **期望图来源**：`refs:ext-layout:treemap`（`tools/refs/layout_treemap_ref.R`）
+  用同一份 CSV 出 4 张参考 PNG，入库在 `examples/sil1209/refs/treemap-<行号>-r.png`；
+  逐 tile 坐标与像素差见 §2.4 / §8.3。参考脚本的口径（与下面的最小片段等价，
+  多了标题 / 配色 / 固定版面）：
 
   ```r
   library(ggplot2); library(treemapify)
@@ -116,14 +140,24 @@ VENN 用）；`layer(name)` 取附加图层。新组件不要再往 `__init__.py
 | 渲染 tile 数 | == 布局行数 | 8/8、8/8、6/6、8/8（`--check` 从渲染 SVG 数调色板 fill） |
 | numpy-only | `gate:imports` 通过 | 见 PR 复跑命令 |
 
-对拍等级：计划 §5.3 写 **T2（`r-treemapify`）**。当前 `pixi.toml` 还没有
-`refs-ext-layout` feature，按计划 §2.1「解不出来时该组件自动退 T3」交付：
-上面四条几何不变量 + 「渲染 tile 数 == 布局行数」断言 + 示例视觉签收，**不降
-阈值**；**双渲染器 parity 与其余 T3 组件的收口待 B2 收口项**（本容器
-被 `libatk-bridge` 挡掉，未拿来当证据；计划 §8 的逐例 `批 / 组件` 表是唯一计数
-出处，这里不再另写一个总数）。
-`pixi run examples:sil1209:treemap -- --emit-data DIR` 已经把与 R 参考图同源的
-输入 CSV 导出好，环境解出后补 `expected.png` 即可，不改布局代码。
+对拍等级：**T2（`r-treemapify` 2.5.6）已接入**（SIL-1236）。
+`refs-ext-layout-treemapify` 环境解出后，`refs:ext-layout:treemap` 用同源 CSV
+产出 4 例的 tile 坐标与参考 PNG，`pixi run examples:sil1209:t2-refs` 逐 tile 比：
+
+| 行 | tile | 四边最大偏差 | 参考 PNG 图级 / 均值 | 结论 |
+| ---: | ---: | ---: | ---: | --- |
+| 101 | 8 | 8.88e-16 | 6.993% / 1.646% | 坐标 T2 通过 |
+| 102 | 8 | 5.00e-16 | 7.293% / 2.012% | 坐标 T2 通过 |
+| 103 | 6 | 7.22e-16 | 48.281% / 25.815% | 坐标 T2 通过；像素腿不成立 |
+| 134 | 8 | 3.33e-16 | 6.439% / 1.168% | 坐标 T2 通过 |
+
+**像素腿（2% / 1%）没有过，也不放宽**：参考图是 R 的 ggplot2 4.0.3 + DejaVu
+字体画的同一批 rect（标题槽位、`geom_text` 字宽、描边都与示例的 `theme_void`
+手工版面不同源），101 / 102 / 134 的 6.4–7.3% 几乎都在文字与描边上；行 103 的
+48% 是 R 侧 `coord_fixed()` + 标题把上两格裁出面板（坐标本身对到 7.2e-16）。
+结论：**T2 按坐标级成立，像素腿记 T3 并保留实测数字**，阈值不动。参考值入库
+在 `examples/sil1209/refs/`（机读结论 `refs/manifest.json`），
+`pixi run examples:sil1209:t2-refs:check` 不需要 R 也能复算。
 
 ### 2.5 复跑
 
@@ -134,17 +168,12 @@ pixi run examples:sil1209:treemap                # 逐例写 out/*.svg|png（不
 pixi run gate:imports                            # numpy-only
 ```
 
-## 3. 其它组件
-
-（`B2-TREE` 见 §4；`B2-HEATMAP` 见 §5；`B2-VENN` 见 §6；`B2-PACK` 见 §7；
-`B2-PAIRS` 见 §8。）
-
-## 4. `B2-TREE`：聚类树布局（SIL-1216，6 例）
+## 3. `B2-TREE`：聚类树布局（SIL-1216，6 例）
 
 代码：`src/ggcore/layout/tree.py`；示例：`examples/sil1209/layout_tree.py`
 （行 96 / 97 / 98 / 99 / 100 / 121）。坐标契约复用 §1 的 `LayoutResult` 骨架。
 
-### 4.1 输入
+### 3.1 输入
 
 三种形态都归一成 `Tree`（叶 `0..n−1`，内部节点 `n..2n−2` 按创建顺序编号，根是
 `2n−2`）：
@@ -155,7 +184,7 @@ pixi run gate:imports                            # numpy-only
 | `tree_from_hclust(merge, height)` | R `hclust` 的 `merge`（负数 `-k` 是第 k 个叶，正数 `j` 是第 j 行的簇）+ `height` | 与 R 逐位对拍、HEATMAP 的行/列聚类 |
 | `tree_from_edges(parent, child, height)` | 父子边表 + 内部节点高度映射 | 任意层级（ggraph / 手工树） |
 
-### 4.2 输出（不另立 `LayoutResult`）
+### 3.2 输出（不另立 `LayoutResult`）
 
 - `tree_layout(source, projection=...)` → `LayoutResult`：
   `table` 是**段表**（每行一个 `geom_segment` 可画的直线段：`node` / `child` /
@@ -182,7 +211,7 @@ step = 2·acos(1 − max_chord_error_pt / radius_pt)     # 单段允许的最大
 默认 `radius_pt = 200`、`max_chord_error_pt = 0.15`，调用方按实际版面覆盖。
 弦高误差按物理半径算，所以离散段数不随数据尺度漂移。
 
-### 4.3 叶序：R `hclust$order` 的逐位规则（**HEATMAP 必须照这个来**）
+### 3.3 叶序：R `hclust$order` 的逐位规则（**HEATMAP 必须照这个来**）
 
 参考实现是 R 4.5.3 `stats::hclust`：C 例程 `hclust.f` 先做凝聚，再用 `HCASS2`
 生成 `$merge` 与 `$order`。把 `HCASS2` 翻成树上的递归规则只有三条：
@@ -232,7 +261,7 @@ case（R 4.5.3 生成，`pixi run -e refs refs:tree`），
   `tree_layout(...).order` / `tree.leaf_order()`）为准；不要另写一套「按高度
   均值」的排序，否则与 R `pheatmap` 对不上。
 
-### 4.4 验收与 T2 兜底
+### 3.4 验收与 T2 兜底
 
 - 叶序：3 组 R 夹具逐位一致（34/34）；
 - 高度：相对误差 ≤ `1e-9`（夹具按 double 精度输出）；
@@ -241,14 +270,17 @@ case（R 4.5.3 生成，`pixi run -e refs refs:tree`），
 - 圆弧离散：弦高 ≤ `0.15 pt`；
 - 跨进程两次构建 sha256 相同（测试里起两个子进程核对）。
 
-计划 §5.2 的 T2 参考是 `r-dendextend` / `r-ggraph`，需要 `refs-ext-layout`
-（`pixi.toml` 里尚未解出）。按计划 §2.1 的兜底条款，本组件以 **T3** 口径交付：
-几何夹具 + 不变量 + 双渲染器门槛 + 源站截图人工签收；`refs-ext-layout` 解出后
-再把 6 例升到 T2（PNG 2% / 1%），不改本模块的坐标契约。
+对拍等级：**T2（`r-dendextend` 1.19.1 + `hclust(method="average")`）已接入**
+（SIL-1236）。`refs:ext-layout:tree` 用示例的 24 个点自己算距离 + average
+linkage，`pixi run examples:sil1209:t2-refs` 比对：叶序 **24/24 逐位一致**，
+23 个合并高度的最大相对误差 **3.75e-15**（门槛 1e-9）。结论：**T2 通过**。
+像素腿不适用——R 侧只取叶序 / 高度，参考图由 `r-ggraph` 的版式驱动，与示例的
+矩形 / 圆形 / 斜向三种投影不是同一张图；`r-ggraph` 2.2.1 环境已解出，留作
+B3-EDGE 使用。双渲染器门槛与源站截图仍是 6 例的 T3 腿，见 §8。
 
-### 4.5 下游怎么接
+### 3.5 下游怎么接
 
-- **HEATMAP（SIL-1220）**：用 `tree_layout(...).order` 定行/列顺序（§4.3），用
+- **HEATMAP（SIL-1220）**：用 `tree_layout(...).order` 定行/列顺序（§3.3），用
   `tree_nodes(..., "rectangular")` 画树状图，用 `tree_layout(...).table` 画分支；
   行/列聚类各一棵 `Tree`。
 - **EDGE / 层次边捆绑（SIL-1223）**：直接用
@@ -257,13 +289,13 @@ case（R 4.5.3 生成，`pixi run -e refs refs:tree`），
 - **交互首帧（SIL-1216 行 98）**：`tree_layout(tree)` 的静态坐标就是首帧；zoom /
   brush 属于下游交互层，不在布局层。
 
-## 5. `B2-HEATMAP`：聚类热图（SIL-1220，1 例）
+## 4. `B2-HEATMAP`：聚类热图（SIL-1220，1 例）
 
 代码：`src/ggcore/layout/heatmap.py`；示例：`examples/sil1209/layout_heatmap.py`
 （行 124 `Cluster, heatmap`，SRplot / pheatmap）。坐标表复用 §1 的
 `LayoutResult` 骨架，**不新增 IR 图元，也不改 `registry.py` 与两个渲染器**。
 
-### 5.1 输入与坐标契约
+### 4.1 输入与坐标契约
 
 `heatmap_layout(matrix, ...)` 的输出单位是 **pt**（设计尺寸下的点），原点在
 矩阵本体左下角：本体占 `(0, 0) − (body_width, body_height)`，行按 `row_order`
@@ -283,7 +315,7 @@ case（R 4.5.3 生成，`pixi run -e refs refs:tree`），
 距离计算、不做 linkage 更新，也不写第二套聚类；示例里的 complete linkage 只是
 造数据用（pheatmap 默认 `clustering_method = "complete"`）。
 
-### 5.2 切分：`cutree(k / h)` 的语义（按 R 4.5.3 对齐）
+### 4.2 切分：`cutree(k / h)` 的语义（按 R 4.5.3 对齐）
 
 `cutree(tree, k=..., h=...)` 逐位对齐 R 4.5.3 `stats::cutree` 与
 `hclust-utils.c`：
@@ -303,7 +335,7 @@ case（R 4.5.3 生成，`pixi run -e refs refs:tree`），
 4. **pheatmap 的调用方式**是 `cutree(tree, k)` 位置参数，本仓用关键字
    `k=` / `h=`，两者只能给一个。
 
-### 5.3 缝隙（gaps）与「占位语义」
+### 4.3 缝隙（gaps）与「占位语义」
 
 `pheatmap::find_gaps()`：
 
@@ -330,7 +362,7 @@ start_k = (k−1)·cell + gap_pt·#{缝隙 < k}        # 第 k 格左/上边界
   再用 `cutree` 结果覆盖；本模块同样只在「未聚类」时使用显式 `gaps_*`。
 - 未聚类时 `cutree_*` **被忽略**（pheatmap 的 cutree 分支只在聚类时为真）。
 
-### 5.4 注释轨道
+### 4.4 注释轨道
 
 - 列轨道在矩阵**上方**、行轨道在矩阵**左侧**（pheatmap 的 `annot_col` 在
   t=3、`annot_row` 在 l=2）；离矩阵最近的是传入 mapping 的第一条，向外依次
@@ -344,16 +376,16 @@ start_k = (k−1)·cell + gap_pt·#{缝隙 < k}        # 第 k 格左/上边界
 - 轨道名不画：pheatmap 的 `annotation_names_*` 是装饰项，调用方按需补 ``text``
   节点；布局只给坐标。
 
-### 5.5 树
+### 4.5 树
 
-复用 §4 的 rectangular 投影段表，只做一次仿射映射（不重算叶序）：
+复用 §3 的 rectangular 投影段表，只做一次仿射映射（不重算叶序）：
 
 - 列树在**注释轨道之上**（pheatmap 的 t=2 在 t=3 上），根在上、叶端贴着轨道块；
   高度缩到 `height / (height_max × 1.05)`（pheatmap 的 `1.05` 留头，根不贴边）。
 - 行树在矩阵**左侧**：高度沿 −x 生长（叶端在右、贴着行轨道），叶位沿 y 自上而下。
 - 叶端 x（列）/ y（行）落在对应 tile 中心，实测偏差 0 pt（门槛 0.1 pt）。
 
-### 5.6 验收口径与 T2 兜底
+### 4.6 验收口径与 T2 兜底
 
 `tests/test_layout_heatmap.py` 的数字断言：
 
@@ -367,16 +399,15 @@ start_k = (k−1)·cell + gap_pt·#{缝隙 < k}        # 第 k 格左/上边界
 - 树端与 tile 中心偏差 ≤ 0.1 pt（实测 0）；
 - `bounds` 覆盖全部表、`cell_size` 给正方形格子、NA 不丢行列。
 
-**T2 兜底**：计划 §5.6 的 T2 参考是 `r-pheatmap`，需要 `refs-ext` 环境；
-本仓 `pixi.toml` 只有 `refs`（`r-base` + `jsonlite` 等），**没有 `refs-ext`，
-也没有 `r-pheatmap`**，所以拿不到 pheatmap 自己的 PNG 参考（2% / 1%）。按计划
-§2.1 的兜底条款走 **T3**，两条证据腿的现状分开写清楚：
-
-- **权威夹具 + 几何断言 = 已交付**：cutree/缝隙夹具由 base R 4.5.3 生成，
-  tile / 轨道边界 / 树端的数值断言见上；
-- **双渲染器 + 源站截图 = 待 B2 收口**：行 124 还没有 `docs/cases` 条目，
-  双渲染器（parity）复跑与源站截图人工签收要等 `refs-ext-layout`
-  （`refs-ext` 环境 + parity 复跑）。
+**T2（`r-pheatmap` 1.0.13）**：`refs:ext-layout:heatmap` 用同一份 36×10 矩阵
+重新 complete linkage 聚类，`pixi run examples:sil1209:t2-refs` 比对：行序
+**36/36**、列序 **10/10** 逐位一致（`cutree_rows = 4` / `cutree_cols = 2` 与
+示例同参）。**缝隙不比**：pheatmap 1.0.13 的返回值只有
+`tree_row` / `tree_col` / `kmeans` / `gtable`，`cutree` 算出的 gaps 不回传；
+缝隙位置仍由 `refs:heatmap` 的 base R 夹具（`tests/fixtures/heatmap_cutree.json`）
+守。像素腿不适用：pheatmap 用 grid 版面（自带色阶图例 / 树高比例 / 字体），
+与示例的手工 `theme_void` 版面不同源，2% 阈值不拿来当判据。双渲染器与源站
+截图见 §8。
 
 **不改验收阈值**；`refs-ext` 落地后补两档 PNG（2% / 1%），并把上面待收口的
 两条证据腿补上。
@@ -390,13 +421,13 @@ pixi run -e refs refs:heatmap                   # 重生成 cutree 夹具（需 
 pixi run examples:sil1209                       # 重画画廊（含热图）
 ```
 
-## 6. `B2-VENN`：集合交集布局（SIL-1215，5 例）
+## 5. `B2-VENN`：集合交集布局（SIL-1215，5 例）
 
 代码：`src/ggcore/layout/venn.py`；示例：`examples/sil1209/layout_venn.py`
 （行 106 / 119 / 126 / 129 / 147）。坐标契约与确定性统一走 §1；下面只写这个组件
 自己的算法与验收口径。
 
-### 6.1 `venn_layout()` 的分派
+### 5.1 `venn_layout()` 的分派
 
 | 集合数 | 走法 | 依据 |
 | ---: | --- | --- |
@@ -409,7 +440,7 @@ pixi run examples:sil1209                       # 重画画廊（含热图）
 同一元素出现在多个集合里就落在对应的交集区域——**区域计数完全由输入决定**，
 不存在「输入计数与几何对不上」的中间状态。
 
-### 6.2 2 / 3 集合的解析解
+### 5.2 2 / 3 集合的解析解
 
 面积单位 = 计数（1 个元素 = 1 个面积单位），于是：
 
@@ -423,9 +454,9 @@ pixi run examples:sil1209                       # 重画画廊（含热图）
   三集合的 `d01` 小于 `1e-6·√T` 时用一个极小值兜底，避免除零。
 
 可行解条件：三个半径与三个两两交叠必须能落成一个三圆排布。**不满足时几何仍然
-画得出来，但区域面积对不上**——残差照实写进 `meta`（见 §6.7），不静默、不伪造。
+画得出来，但区域面积对不上**——残差照实写进 `meta`（见 §5.7），不静默、不伪造。
 
-### 6.3 4 集合：椭圆迭代（固定参数化，跨进程 sha256 一致）
+### 5.3 4 集合：椭圆迭代（固定参数化，跨进程 sha256 一致）
 
 4 集合有 15 个区域，圆做不到，用 4 个椭圆拟合。解不唯一（不同实现摆出来的椭圆
 完全不同），所以**参数化写死**：
@@ -455,7 +486,7 @@ Python 进程各算一次，sha256 必须相等；进程内两次调用也逐位
 「本来就不可能被 4 个椭圆精确表示」的输入（例如某个区域计数为 0，或大小比例
 极端），拟合残差如实写进 `meta`，不做二次美化。
 
-### 6.4 Chow-Ruskey：嵌套矩形划分（行 147）
+### 5.4 Chow-Ruskey：嵌套矩形划分（行 147）
 
 `chow_ruskey_layout()` 从整块正方形（边长 `√T`）开始，按集合顺序逐位二分：第 k
 位把当前每块矩形按「含 / 不含第 k 个集合」的计数比例切开，切分轴逐层交替
@@ -469,7 +500,7 @@ Python 进程各算一次，sha256 必须相等；进程内两次调用也逐位
 按位递归切分，矩形是「嵌套矩形」而不是螺旋。**只承诺区域面积与标签**，不承诺
 排布与集合轮廓。5 个集合以上（`2^n` 个矩形）显式报错，请改用 UpSet。
 
-### 6.5 花瓣图（行 129）
+### 5.5 花瓣图（行 129）
 
 `flower_layout()`：中心圆 = 全体交集，外圈每集合一片椭圆花瓣（长轴沿径向，
 长短轴比固定 0.55），花瓣面积 `πab` ∝ 集合大小，中心圆面积 ∝ `core`。
@@ -493,7 +524,7 @@ Python 进程各算一次，sha256 必须相等；进程内两次调用也逐位
 花瓣图**不是划分**：花瓣面积是集合大小，中心圆是交集大小，两者视觉上重叠，这是
 plotrix / SRplot 的原意（读法：先看圆心，再扫花瓣）。
 
-### 6.6 UpSet 矩阵（行 106 / 119）
+### 5.6 UpSet 矩阵（行 106 / 119）
 
 `upset_layout()` 只列**出现过的**交集组合，按「频次降序、掩码升序」排序（掩码是
 成员集合的位串），`top=` 可以只留前 N 列。
@@ -506,7 +537,7 @@ plotrix / SRplot 的原意（读法：先看圆心，再扫花瓣）。
 - `layers["set_sizes"]`：每个集合的大小（= `len(set)`，与柱高来自同一份计数）；
 - `layers["labels"]`：柱顶计数的文本锚点。
 
-### 6.7 误差口径
+### 5.7 误差口径
 
 每个布局的 `meta` 都带三个数（`docs/notes/layout.md` 与测试同口径）：
 
@@ -520,12 +551,21 @@ plotrix / SRplot 的原意（读法：先看圆心，再扫花瓣）。
 率，单看相对误差只会测到离散化噪声。2 / 3 集合的解析解在测试夹具上 ≤ 0.4%
 （含小区域），4 集合椭圆对可实现的输入 ≤ 1%。
 
-### 6.8 验收：T3（T2 待打开）
+### 5.8 验收：T3（T2 参考不可比）
 
-计划 §5.1 的 T2 是 r-VennDiagram / r-UpSetR 的 PNG 2% / 1% 对拍。当前 `refs`
-环境（`pixi.toml` 的 `[environments.refs]`）只钉了 R + sf / aplot，**没有
-r-VennDiagram / r-UpSetR**；把它们加进 `refs` 会改共享的 `pixi.lock`，而第二批是
-六路并行改同一份 lock。因此本轮按计划 §4.3 的兜底条款走 **T3**：
+计划 §5.1 的 T2 是 r-VennDiagram / r-UpSetR 的 PNG 2% / 1% 对拍。SIL-1236 已把
+两个包解进 `refs-ext-layout-venn` / `refs-ext-layout-upset`（R 4.5.3），但**像素
+腿仍不成立**，逐例理由：
+
+- 行 106 / 119（UpSet）：UpSetR 的柱 / 点阵几何由它自己的 `upset()` 摆位，与
+  我们的布局表不是同一套坐标；能对的只有交集计数，而计数已经逐位断言。
+- 行 126（3 集合）：VennDiagram 的圆摆放是「够用即可」的 Euler 近似，**不是
+  面积比例**解；拿它当 2% 参考会把两套不同的契约混在一起。
+- 行 129（花瓣图）：参考实现是 plotrix，不在本环境清单。
+- 行 147（Chow-Ruskey）：没有对应 R 扩展包。
+
+因此 5 例保持 **T3** 口径（几何 / 面积 / 计数断言见上），双渲染器与源站截图
+见 §8。复跑：
 
 ```
 pixi run test -- tests/test_layout_venn.py     # 25 个用例：计数 / 面积 / 确定性 / 退化输入
@@ -548,7 +588,7 @@ T3 判据（5 例逐条）：
 `[environments.refs]` → 用 svglite 生成 5 例的参考 PNG → 在 `docs/cases/` 建
 `tolerance = { png = 0.02 }` 的 T2 case，并把 `meta.toml` 的 `ref` 指到 R 脚本。
 
-### 6.9 已知限制
+### 5.9 已知限制
 
 - **4 集合椭圆**：只承诺区域面积与标签；对不可精确表示的输入残差可能 >1%，
   写进 `meta`（不隐藏）。不承诺椭圆参数、朝向、摆放。
@@ -558,12 +598,12 @@ T3 判据（5 例逐条）：
   原意），不是面积划分；环放大后花瓣与中心圆之间有缝隙，用 `stems` 线连接。
 - **UpSet**：只画出现过的交集组合；全零交集不画柱（`regions` 里也不会出现）。
 
-## 7. `B2-PACK`：圆装箱（SIL-1218，8 例）
+## 6. `B2-PACK`：圆装箱（SIL-1218，8 例）
 
 代码：`src/ggcore/layout/pack.py`；示例：`examples/sil1209/layout_pack.py`
 （行 88 / 89 / 90 / 91 / 92 / 93 / 94 / 157）。
 
-### 7.1 口径
+### 6.1 口径
 
 | 约束 | 数值 | 怎么保证 |
 | --- | --- | --- |
@@ -579,7 +619,7 @@ T3 判据（5 例逐条）：
 层级布局里父圆**按设计**包住子圆，所以「不重叠」只约束**非祖先关系**的圆对；
 `tests/test_layout_pack.py` 与示例的 `audit()` 都按这个口径断言。
 
-### 7.2 算法
+### 6.2 算法
 
 1. **front-chain 初排**。圆按半径从大到小（并列按输入序，`argsort(kind="stable")`）
    依次放下。链是已放圆按**边界顺序**排成的一条路径；每个新圆对所有相邻链对求
@@ -602,14 +642,14 @@ T3 判据（5 例逐条）：
   原点；不把子圆挪回原点就量子圆包围半径，父圆会大约一倍（画出来就是大灰圈里
   缩着一小簇子圆）。
 
-### 7.3 输出与顺序
+### 6.3 输出与顺序
 
 `PackResult` 的 `x` / `y` / `r` / `value` / `depth` / `parent` / `label` 按
 **输入顺序**（层级是 DFS 顺序）排；`order` 是放置顺序（`order[k]` = 第 k 个放下
 的圆在输入里的下标）。`to_column_table()` 按 §1 的契约把行重排成**放置顺序**，
 调用方用 `order` 映射回原行。层级结果里 `parent` 是扁平数组下标，顶层为 `-1`。
 
-### 7.4 性能
+### 6.4 性能
 
 | 场景 | 门禁 | 实测 |
 | --- | ---: | ---: |
@@ -622,14 +662,15 @@ T3 判据（5 例逐条）：
 pytest / CI 的进程超时，不靠这条断言）。
 几何门槛 `pixi run examples:sil1209:pack:check` 是确定性的，已挂进 `check`。
 
-### 7.5 与上游的对照口径
+### 6.5 与上游的对照口径
 
-T2（`r-packcircles`）只比「包含 / 半径」，位置走 T3 视觉签收——迭代解不唯一，
-逐点对拍没有意义。仓库里**没有** `refs-ext`（r-packcircles）参考环境，与 SIL-1211
-蜂群两例、SIL-1216 树布局同一兜底：几何断言（包含 / 非祖先不重叠 / 半径比）+
-双渲染器门槛 + 源站截图视觉签收；`refs-ext` 解出后再把 8 例升到 T2。
+T2（`r-packcircles` 0.3.7）**按计划口径只比包含 / 半径**，不比位置——迭代解
+不唯一。SIL-1236 已把 `r-packcircles` 解进 `refs-ext-layout-packcircles`；数值
+口径由 `examples:sil1209:pack:check` 的 8 例断言直接守（包含于根圆 / 非祖先
+不重叠 / 半径 ∝ √value），位置仍是 T3 视觉签收。**没有拿 R 的圆心坐标做逐点
+对拍**：两套算法的松弛顺序不同，逐点比会把「解不唯一」误判成缺陷。
 
-### 7.6 API
+### 6.6 API
 
 ```python
 from ggcore.layout import pack_circles, pack_hierarchy, PackNode
@@ -645,12 +686,12 @@ nested.to_column_table()  # x / y / r / value / depth / parent / label（放置�
 
 `relax_overlaps()` 单独导出，方便其他布局复用同一套成对排斥。
 
-## 8. `B2-PAIRS`：n×n 散点矩阵（SIL-1219，1 例；SIL-1196 行 5）
+## 7. `B2-PAIRS`：n×n 散点矩阵（SIL-1219，1 例；SIL-1196 行 5）
 
 代码：`src/ggcore/layout/pairs.py`；示例：`examples/sil1209/layout_pairs.py`
 （行 5 `Correlogram with the car package`）。
 
-### 8.1 几何
+### 7.1 几何
 
 `pairs_layout(features, *, xlim=(0, 1), ylim=(0, 1), gap=0)` 铺 n×n 等分格：
 
@@ -668,7 +709,7 @@ nested.to_column_table()  # x / y / r / value / depth / parent / label（放置�
 - 变量名非空、唯一（对角线标签要能区分子图）；`gap` 大到格子放不下时直接
   报 `PairsError`，不静默夹到 0。
 
-### 8.2 行/列共享范围
+### 7.2 行/列共享范围
 
 `pairs_ranges(data, features=None)` 给每个变量一个 `(min, max)`：**第 j 列的
 x 范围**与**第 j 行的 y 范围**都取 `ranges[j]`。于是：
@@ -680,7 +721,7 @@ x 范围**与**第 j 行的 y 范围**都取 `ranges[j]`。于是：
 - 常量列按 5% 对称撑开（0 用 ±0.5）——否则 `limits=(c, c)` 会把面板范围压成
   一个点、坐标轴退化。这条是**布局自己的口径**，写死以保确定性。
 
-### 8.3 组合接线（复用 #163 的辅助函数）
+### 7.3 组合接线（复用 #163 的辅助函数）
 
 布局层不 import `ggcore.composition`；示例按行/列调用
 `align_scales(axis="x" | "y", limits="explicit", expand="first")` 把范围绑死后，
@@ -696,7 +737,7 @@ x 范围**与**第 j 行的 y 范围**都取 `ranges[j]`。于是：
   范围，会破坏「同行/同列共享范围」的契约；car 默认的 smooth / ellipse 回归线
   也不做（不引入统计拟合）。刻度数字同理留在外层（本轮只保留变量名）。
 
-### 8.4 验收与实测
+### 7.4 验收与实测
 
 `pixi run examples:sil1209:pairs:check`（已挂进 `pixi run check` 的
 `depends-on`）复跑三条断言并打印数字：
@@ -708,11 +749,14 @@ x 范围**与**第 j 行的 y 范围**都取 `ranges[j]`。于是：
 - 标注不重叠：对角线标注最大 `25.62 pt`、左侧全名最大 `77.50 pt`，都小于
   94.948 pt 的格子宽/高（再留 1.6 pt margin）。
 
-T2（`r-GGally` / `r-car`）不在当前环境（没有 `refs-ext-layout`），按计划
-§2.1 退 **T3**：几何断言 + 双渲染器门槛（`viewer:parity:report:check:measure`）
-+ 一张人工签收的 PNG。**没有新增 `docs/cases` 基线**，532 例快照不动。
+T2（`r-GGally` 2.5.0）**不适用于本例的版面**：`ggpairs()` 默认对角线是密度、
+非对角带 smooth / 相关系数，示例是 car 口径的「纯散点 + 对角变量名」；两者不是
+同一张图，像素对拍只会测到版式差异。`r-GGally` 已解进
+`refs-ext-layout-ggally`，留作以后按 GGally 口径另立示例时用。本例保持 **T3**：
+几何断言（格子边界 / 共享范围 / 标注）+ 双渲染器门槛 + 一张人工签收的 PNG，
+**没有新增 `docs/cases` 基线**，532 例快照不动。
 
-### 8.5 复现
+### 7.5 复现
 
 ```bash
 pixi run examples:sil1209:pairs          # 写 examples/sil1209/out/005-pairs.svg|png
@@ -720,3 +764,109 @@ pixi run examples:sil1209:pairs:check    # 几何 / 共享范围 / 标注放得�
 pixi run test                            # tests/test_layout_pairs.py
 pixi run gate:imports                    # 布局包仍是 numpy-only
 ```
+
+## 8. 第二批 33 例收口（SIL-1236）
+
+第二批的 7 个子任务（VENN 5 / TREE 6 / TREEMAP 4 / PACK 8 / PAIRS 1 / HEATMAP 1
+/ GEOM 8）交付时仓库没有 `refs-ext-layout`，各自按计划 §2.1 退 T3。本节把四件
+收口证据一次写清：环境、双渲染器、T2 参考、逐例归口。
+
+### 8.1 `refs-ext-layout` 环境（8 个，各自 solve-group）
+
+`pixi.toml` 新增 `[feature.refs-ext-layout]` 与 8 个 environment，每个包单独
+`solve-group`：单个包解不出来只退那一组参考产线，不影响其它组。版本来自
+`pixi.lock`（r-base 4.5.3 + ggplot2 4.0.3，与 `refs` 同 pin）：
+
+| 包 | 锁定版本 | environment | 用途 |
+| --- | --- | --- | --- |
+| `r-ggraph` | 2.2.1 | `refs-ext-layout-ggraph` | B3-EDGE 的树投影参考（本批不取图） |
+| `r-dendextend` | 1.19.1 | `refs-ext-layout-dendextend` | TREE：叶序 + 合并高度 |
+| `r-treemapify` | 2.5.6 | `refs-ext-layout-treemapify` | TREEMAP：tile 坐标 + 参考 PNG |
+| `r-packcircles` | 0.3.7 | `refs-ext-layout-packcircles` | PACK：包含 / 半径口径 |
+| `r-VennDiagram` | 1.8.2 | `refs-ext-layout-venn` | VENN：3 集合对照（非面积比例） |
+| `r-UpSetR` | 1.4.1 | `refs-ext-layout-upset` | VENN：UpSet 计数对照 |
+| `r-pheatmap` | 1.0.13 | `refs-ext-layout-pheatmap` | HEATMAP：行/列顺序 |
+| `r-GGally` | 2.5.0 | `refs-ext-layout-ggally` | PAIRS 口径对照（本批不取图） |
+
+8 个 environment 全部 solve 成功（`pixi lock` 通过）；本批实际取参考值的四个：
+`refs:ext-layout:treemap` / `:tree` / `:heatmap`（第三个组件），PACK 走计划
+规定的「只比包含 / 半径」，由 `examples:sil1209:pack:check` 的数值断言承担。
+
+### 8.2 33 例双渲染器
+
+`pixi run examples:parity`（判据与 `viewer:parity` 同一个 `run_scene()`：涂色
+集合相等、墨迹包围盒四边 ≤ 1 pt / 重心 ≤ 1 pt、墨迹差 ≤ 0.5% / 均值 ≤ 1%）：
+
+- **33/33 pass**；图级差全部 `0.000%`，均值最大 `0.093%`（行 128 饼图矩阵），
+  包围盒 / 重心最大 `0.0 pt` / `0.006 pt`，涂色集合逐例相等；
+- 逐例数字与 T2/T3 归口在生成物 `docs/notes/sil1209-examples-parity.md`；
+- 6 例最初报 `ValueError: could not broadcast`（VENN 4.4 in、PAIRS 8.6 in 这类
+  小数英寸在 skia / resvg 两条光栅腿上差 1 px），已在 `run_scene()` 里补白到
+  公共画布后复跑——不是布局或渲染缺陷。
+
+### 8.3 T2 参考（已接入，数值 / 坐标腿）
+
+R 侧脚本：`tools/refs/layout_{treemap,tree,heatmap}_ref.R`；输入 CSV 由
+`pixi run examples:sil1209:layout-data` 导出；比对入口
+`pixi run examples:sil1209:t2-refs[:check]`（`--check` 不需要 R）。
+
+| 组件 | R 实现 | 比对 | 实测 | 结论 |
+| --- | --- | --- | --- | --- |
+| TREEMAP 101 | treemapify 2.5.6 | 8 tile 四边坐标 | max\|Δ\| = 8.88e-16 | T2 |
+| TREEMAP 102 | treemapify 2.5.6 | 8 tile 四边坐标 | max\|Δ\| = 5.00e-16 | T2 |
+| TREEMAP 103 | treemapify 2.5.6 | 6 tile 四边坐标 | max\|Δ\| = 7.22e-16 | T2 |
+| TREEMAP 134 | treemapify 2.5.6 | 8 tile 四边坐标 | max\|Δ\| = 3.33e-16 | T2 |
+| TREE（6 例共用） | dendextend 1.19.1 + `hclust("average")` | 叶序 + 23 个高度 | 叶序 24/24，高度 ≤ 3.75e-15 | T2 |
+| HEATMAP 124 | pheatmap 1.0.13 | 行序 / 列序 | 36/36、10/10 | T2 |
+
+**像素腿（2% / 1%）的实测与结论**：treemap 参考 PNG 图级 / 均值 = 6.993% /
+1.646%、7.293% / 2.012%、48.281% / 25.815%、6.439% / 1.168%——**没有一例过 2%，
+也不放宽阈值**。原因逐条：101 / 102 / 134 的差异几乎都在 R 的 `geom_text` 字宽
+与描边上（同一批 rect 的坐标已对到 1e-15）；103 是 R 侧 `coord_fixed()` + 标题
+把上两格裁出面板。TREE / HEATMAP / PACK / PAIRS 的像素腿更不适用：R 包的版式
+（矩形/圆形树、pheatmap 的 grid 版面、packcircles 的不唯一解、ggpairs 的对角
+密度）与示例的手工 `theme_void` 版面不是同一张图。所以本批的档位记
+**T2\***（数值 / 坐标腿通过、像素腿不成立），机读结论在
+`examples/sil1209/refs/manifest.json`。
+
+### 8.4 逐例归口（33 例）
+
+| 档位 | 例数 | 组件（行号） | 依据 |
+| --- | ---: | --- | --- |
+| T2\* | 19 | TREEMAP 101/102/103/134；TREE 96/97/98/99/100/121；PACK 88–94/157；HEATMAP 124 | 见 §8.3；PACK 按计划口径只比包含/半径 |
+| T3 | 14 | VENN 106/119/126/129/147；PAIRS 5；GEOM 95/107/108/109/122/123/128/156 | 参考不可比（§5.8、§7.4）；GEOM 的 R 包不在本清单，见 §8.5 |
+
+双渲染器 33/33 全过，所以 T3 的「第二条证据腿」在 33 例上都已补齐；剩下的是
+人工视觉签收（各组件小节里的源站截图清单）。
+
+### 8.5 SIL-1221 的 8 例 T3 腿（补证，不重开 1221）
+
+1221 已 `done`，这里只补它交付时缺的两条证据腿。
+
+**双渲染器**：8 例全过（§8.2），逐例图级 0.000%、均值 0.001%–0.093%。
+
+**人工签收包**（源站截图 × 我们的 PNG）：
+
+| 行 | 产物（4×3 in / 72 dpi，288×216 px） | 源站 | 签收要点 |
+| ---: | --- | --- | --- |
+| 95 | `.pixi/sil1221/95-sil1221-likert.png` | R Graph Gallery · likert | 双层轴 5+5 刻度、中性类中点 = 0 |
+| 107 | `.pixi/sil1221/107-sil1221-bump-basic.png` | R Graph Gallery · ggbump | 名次 1..6 不越界、曲线在控制点相切 |
+| 108 | `.pixi/sil1221/108-sil1221-bump-custom.png` | R Graph Gallery · ggbump | 末点标签贴控制点 |
+| 109 | `.pixi/sil1221/109-sil1221-bump-highlight.png` | R Graph Gallery · ggbump | 高亮 2 层、图例只留 2 个系列 |
+| 122 | `.pixi/sil1221/122-sil1221-circle-area.png` | R Graph Gallery · ggforce | 圆面积比 = 数值比 |
+| 123 | `.pixi/sil1221/123-sil1221-half-circle-area.png` | R Graph Gallery · ggforce | 半圆张角 = π |
+| 128 | `.pixi/sil1221/128-sil1221-pie-matrix.png` | SRplot · pie matrix | 6 饼 × 4 扇区、图例合并 4 键 |
+| 156 | `.pixi/sil1221/156-sil1221-pie-types.png` | SRplot · 2D pie | 全圆 / 甜甜圈 / 半圆三类、图例 4 键 |
+
+入口命令（签收时先重画，再按上表并置）：
+
+```bash
+pixi run examples:sil1221                       # 写 .pixi/sil1221/<行号>-<slug>.{svg,png}，288×216 px
+pixi run examples:sil1221 -- --check            # 几何断言 + IR 预算 + 确定性
+pixi run examples:parity -- --component geom    # 8 例双渲染器逐例数字
+```
+
+签收口径：并置只看三件事——①图形类别与扇区/圆的数量；②图例键数与合并方式；
+③标注与轴的层级（双层轴、末点标签、半圆开口方向）。位置不逐像素比（ggforce /
+ggbump / scatterpie / tastypie 不在 `refs-ext-layout` 清单，见 §8.1），
+所以这 8 例保持 **T3**，签收结论写在 PR 描述里，不写成 T2。

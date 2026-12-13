@@ -1,0 +1,85 @@
+{
+  "signature": "sil1209-layout-refs/1",
+  "generated_at": "2026-12-13T18:33:56Z",
+  "thresholds": {
+    "coordinate_delta": 1e-09,
+    "height_relative": 1e-09,
+    "png_fraction": 0.02,
+    "png_mean": 0.01
+  },
+  "treemap": [
+    {
+      "component": "treemap",
+      "row": 101,
+      "tiles": 8,
+      "missing": [],
+      "extra": [],
+      "max_edge_delta": 8.881784197001252e-16,
+      "png_fraction": 0.0699266975308642,
+      "png_mean": 0.01645537279546261,
+      "coordinate_ok": true,
+      "pixel_ok": false,
+      "status": "pass"
+    },
+    {
+      "component": "treemap",
+      "row": 102,
+      "tiles": 8,
+      "missing": [],
+      "extra": [],
+      "max_edge_delta": 4.996003610813204e-16,
+      "png_fraction": 0.07292872299382716,
+      "png_mean": 0.02011718787252903,
+      "coordinate_ok": true,
+      "pixel_ok": false,
+      "status": "pass"
+    },
+    {
+      "component": "treemap",
+      "row": 103,
+      "tiles": 6,
+      "missing": [],
+      "extra": [],
+      "max_edge_delta": 7.216449660063518e-16,
+      "png_fraction": 0.4828076774691358,
+      "png_mean": 0.25814613699913025,
+      "coordinate_ok": true,
+      "pixel_ok": false,
+      "status": "pass"
+    },
+    {
+      "component": "treemap",
+      "row": 134,
+      "tiles": 8,
+      "missing": [],
+      "extra": [],
+      "max_edge_delta": 3.3306690738754696e-16,
+      "png_fraction": 0.06439284336419752,
+      "png_mean": 0.011682013981044292,
+      "coordinate_ok": true,
+      "pixel_ok": false,
+      "status": "pass"
+    }
+  ],
+  "tree": {
+    "component": "tree",
+    "leaves": 24,
+    "order_match": true,
+    "height_max_rel_error": 3.754666303141762e-15,
+    "status": "pass"
+  },
+  "heatmap": {
+    "component": "heatmap",
+    "row_order_match": true,
+    "col_order_match": true,
+    "gaps_row": [
+      9,
+      18,
+      27
+    ],
+    "gaps_col": [
+      5
+    ],
+    "status": "pass"
+  }
+}
