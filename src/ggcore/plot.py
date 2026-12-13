@@ -49,6 +49,7 @@ from ggcore.facet import labeller as labeller
 from ggcore.fills import linear_gradient as linear_gradient
 from ggcore.fills import radial_gradient as radial_gradient
 from ggcore.fills import tile_pattern as tile_pattern
+from ggcore.geom.signif import annotate_signif as annotate_signif
 
 # SIL-745：NAMESPACE 里这些导出不是「可加到图上的组件」（全局主题状态、4.0 的
 # theme_sub_* 简写、guide 的协议钩子），所以不进注册表，也不该被
@@ -61,7 +62,7 @@ from ggcore.guide import guide_geom as guide_geom
 from ggcore.guide import guide_merge as guide_merge
 from ggcore.guide import guide_train as guide_train
 from ggcore.guide import guide_transform as guide_transform
-from ggcore.layer import Layer, Position
+from ggcore.layer import Layer, LayerGroup, Position
 from ggcore.legend_draw import KeyGlyph as KeyGlyph
 from ggcore.legend_draw import draw_key_abline as draw_key_abline
 from ggcore.legend_draw import draw_key_blank as draw_key_blank
@@ -286,6 +287,19 @@ def _add_layer(component: Layer, plot: ggplot) -> ggplot:
     return new
 
 
+@_add_component.register(LayerGroup)
+def _add_layer_group(component: LayerGroup, plot: ggplot) -> ggplot:
+    """`p + group`：按顺序逐层追加（等价于 `p + layer1 + layer2 …`）。
+
+    `annotate_signif()` 这类「一次调用给多图层」的标注用它交付；组本身不可变，
+    所以同一组可以加到多张图上。
+    """
+    new = plot
+    for layer in component.layers:
+        new = _add_layer(layer, new)
+    return new
+
+
 @_add_component.register(Scale)
 def _add_scale(component: Scale, plot: ggplot) -> ggplot:
     new = plot.clone()
@@ -466,6 +480,11 @@ def _export_registry_entries() -> list[str]:
 
 
 __all__ = _export_registry_entries()
+
+# SIL-1230（B3-SIGNIF）：`annotate_signif()` 与 `annotate()` 同层——把「括号 3 段
+# segment + 1 个 text」作为一组图层一次加到图上。符号映射由调用方传入，这里只做
+# 几何与文本排布，不引入任何统计检验。
+__all__.append("annotate_signif")
 
 # M3-1（SIL-1000）：`align_scales()` 是多图合并的 pre-IR 层入口，与 `ggplot()` /
 # `gg_add()` 同层，所以挂在 `ggcore.plot` 的公开面上（顶层 `gg4py.align_scales`

@@ -230,12 +230,16 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 "examples:sil1209:check" = "PYTHONPATH=src python examples/sil1209/eq_geoms.py --check"
 # 参考图产线的第一步：把 12 例的几何列导出成 CSV（默认环境，不用装 R）。
 "examples:sil1209:data" = "PYTHONPATH=src python examples/sil1209/eq_geoms.py --emit-data .pixi/sil1209-data"
-# --- SIL-1217 · B2-TREEMAP：4 例矩形树图（行 101 / 102 / 103 / 134） --------------
+# --- SIL-1217 · B2-TREEMAP：5 例矩形树图（行 101 / 102 / 103 / 104 / 134） ---------
 # 布局在 `ggcore/layout/treemap.py`（纯 numpy，口径对齐 R treemapify），本任务只
 # 驱动示例；`-- --check` 跑面积误差 / 不重叠 / 分组包含 / 单图 IR 预算四条断言，
 # `-- --emit-data DIR` 导出与 R 参考图同源的输入 CSV（refs-ext-layout 解出后直接用）。
 "examples:sil1209:treemap" = "PYTHONPATH=src python examples/sil1209/layout_treemap.py"
 "examples:sil1209:treemap:check" = "PYTHONPATH=src python examples/sil1209/layout_treemap.py --check"
+# SIL-1227：行 104 静态首帧的 T3 双渲染器证据（同一份 IR → resvg / Chromium 各一张
+# PNG + 并排图 + 墨迹数字），产物写 examples/sil1209/out/dual/（不入库）。
+# 不在 `check` 里：要 Chromium 与实际出图，属于视觉签收的一次性证据。
+"examples:sil1209:treemap:dual" = { cmd = "PYTHONPATH=src python examples/sil1209/treemap_dual_render.py", depends-on = ["viewer:build", "viewer:browsers"] }
 # --- SIL-1215 · B2-VENN：5 例集合交集布局（行 106/119/126/129/147）-------------
 # 逐例出 SVG / PNG 到 examples/sil1209/out/（不入库）；`--check` 跑 T3 断言
 # （区域计数一致 / 面积误差 ≤1% / UpSet 柱高严格相等 / 单图 IR ≤ 512 KiB）。
@@ -286,6 +290,21 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 "examples:sil1209:pairs" = "PYTHONPATH=src python examples/sil1209/layout_pairs.py"
 # 复跑几何断言（格子边界 ≤ 0.1 pt、行列范围共享、标注放得下）并打印实测数字。
 "examples:sil1209:pairs:check" = "PYTHONPATH=src python examples/sil1209/layout_pairs.py --check"
+
+# --- SIL-1225 · B3-NETWORK：7 例网络图（行 46–52，FR / KK / circle / layered）-------
+# 布局在 `ggcore/layout/network.py`；示例只把 `LayoutResult` 的节点表 / 边表接到
+# `geom_point` / `geom_segment` / `geom_text`，逐例写 out/<行号>-<slug>.svg|png。
+"examples:sil1209:network" = "PYTHONPATH=src python examples/sil1209/layout_network.py"
+# 复跑几何断言（不重叠 / 端点 / 两种输入一致）、IR ≤ 512 KiB 与构建确定性并打印数字。
+"examples:sil1209:network:check" = "PYTHONPATH=src python examples/sil1209/layout_network.py --check"
+
+# --- SIL-1230 · B3-SIGNIF：2 例显著性标注（行 10 小提琴 / 行 84 柱 + 误差棒） ----
+# 括号 = 3 段现有 `segment` + 1 个现有 `text`（`ggcore/geom/signif.py`），T1 的参考
+# 用核心 `geom_segment` + `annotate()` 手写、逐字节比（`tests/test_geom_signif.py`）。
+# `--check` 按真实面板几何复跑「括号端点 ≤0.1 pt / 3 段顺序 / 文案就是调用方给的
+# 字串 / 单图 IR ≤512 KiB / 同进程两次构建 sha256 一致」。
+"examples:sil1209:signif" = "PYTHONPATH=src python examples/sil1209/signif.py"
+"examples:sil1209:signif:check" = "PYTHONPATH=src python examples/sil1209/signif.py --check"
 
 # X2: weekly diff of upstream R/ against the pinned ggplot2 commit.
 "upstream:diff" = "python tools/upstream_diff.py"
@@ -476,6 +495,9 @@ bench = "pytest benchmarks -q --benchmark-autosave"
 # （3 次取最好，吸收 runner 抖动）；5k 圆只要求不崩、不卡死。不挂进 `check`：
 # 性能数字随机器走，当 CI 门禁只会让红绿取决于 runner（同 `pyodide:timing`）。
 "bench:layout-pack" = "pytest benchmarks/test_layout_pack.py -q"
+# SIL-1225（计划 §6.4）：网络布局性能门槛。10k 节点 / 50k 边 FR ≤ 1.5 s
+# （3 次取最好）；circle / layered 同预算。同样不挂进 `check`（数字随 runner 抖动）。
+"bench:layout-network" = "pytest benchmarks/test_layout_network.py -q"
 
 # --- 发布（0.1.0 起）--------------------------------------------------------
 # 唯一事实源是 `src/ggcore/__init__.py` 的 `__version__`：pixi 工作区版本、
@@ -593,11 +615,18 @@ check = { depends-on = [
   "examples:sil1209:pack:check",
   # SIL-1219：散点矩阵的格子边界 / 共享范围 / 标注放得下。
   "examples:sil1209:pairs:check",
+  # SIL-1225：7 例网络图的 IR ≤ 512 KiB + 不重叠 / 端点 / 两种输入一致。
+  # 性能门槛不在这里（`bench:layout-network`）：随机器抖动的数字不进 CI。
+  "examples:sil1209:network:check",
   # SIL-1228：7 例标签避让 / 沿路径文字——bbox 不重叠（1 pt 余量）与 glyph
   # 锚点 ≤0.5 pt 两条验收，逐例单图 IR < 100 KiB。
   "examples:sil1209:label:check",
   # SIL-1229：4 例富文本的逐例断言 + 双度量 advance 误差 + 行 105 截断规则。
   "examples:sil1209:rich:check",
+  # SIL-1230：2 例显著性标注——括号端点 ≤0.1 pt（按真实面板几何量）、文案由调用方
+  # 给定、单图 IR ≤512 KiB；T1 的「与核心 geom_segment + annotate 逐字节相等」在
+  # tests/test_geom_signif.py 里。
+  "examples:sil1209:signif:check",
   "gate:imports",
   "gate:contourpy-lazy",
   "gate:ir-json",
