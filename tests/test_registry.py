@@ -252,6 +252,7 @@ EXPECTED = {
     ),
     "coord": (
         "cartesian",
+        "break",
         "fixed",
         "equal",
         "flip",
