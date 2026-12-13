@@ -60,6 +60,7 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 | `ggcore.layout` | — | `LayoutResult` / `assemble_table()` / `tessellate()` | 已实现 | SIL-1215 建立的布局骨架；SIL-1209 §2 的「布局只返回坐标表」契约，见 `docs/notes/layout.md` |
 | `ggcore.layout.tree` | —（扩展包 `ggraph` / `dendextend` 的树布局语义） | `layout_tree()`（矩形 / 圆形 / 斜向三投影） | 已实现 | SIL-1216：叶序与 R `hclust$order` 34/34 逐位一致，矩形段 ≤0.1 pt；`tests/test_layout_tree.py` |
 | `ggcore.layout.heatmap` | —（扩展包 `pheatmap`） | `layout_heatmap()`（行列聚类顺序 + 切分 + 注释轨道） | 已实现 | SIL-1220：`cutree()` / `find_gaps()` 与 R 4.5.3 夹具逐位一致，tile 矩形 ≤0.1 pt；`tests/test_layout_heatmap.py` |
+| `ggcore.layout.treemap` | —（扩展包 `treemapify` 2.5.x 的 squarified 布局） | `treemapify()` / `squarify()`（降序 + 稳定排序、`worst_ar()` 选 k） | 已实现 | SIL-1217：逐条移植 `treemapify::treemap_squarified()` / `tile_row()` / `tile_column()`；4 例面积误差 ≤0.5%、嵌套与 padding 见 `docs/notes/layout.md` §2，`tests/test_layout_treemap.py` 24 条。缺口：T2（r-treemapify）参考图未接入，当前 T3 |
 
 ## geom 绘制层
 
@@ -166,6 +167,7 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 | `ggcore.layout.tree` | — | `tree_layout()` / `tree_nodes()` / `hclust` 兼容叶序 | 已实现 | SIL-1216：矩形 / 圆形 / 斜向三种投影，T3 口径见 `docs/notes/layout.md` §4 |
 | `ggcore.layout.venn` | — | `venn_layout()` / `chow_ruskey_layout()` / `flower_layout()` / `upset_layout()` | 部分实现 | SIL-1215：2–3 集合解析解、4 集合椭圆迭代、>4 集合转 UpSet、Chow-Ruskey 矩形划分、花瓣图；缺口：T2（r-VennDiagram / r-UpSetR）参考图未接入（`refs` 环境没有这两个包），当前 T3 口径见 `docs/notes/layout.md` |
 | `ggcore.layout.pack` | packcircles 的 front-chain（Wang et al. 2006）、`d3.pack` 的层级半径口径 | `pack_circles()` / `pack_hierarchy()` / `relax_overlaps()` / `PackNode` / `PackResult` | 已实现 | SIL-1218：几何（包含 / 非祖先不重叠 / 半径比）/ 跨进程确定性 / 性能在 `tests/test_layout_pack.py`（25 条）与 `pixi run bench:layout-pack`；8 例见 `examples/sil1209/layout_pack.py`，口径 `docs/notes/layout.md` §7。缺口：T2（r-packcircles）参考图未接入，当前 T3 |
+| `ggcore.layout.treemap` | —（扩展包 `treemapify` 的 squarified 布局） | `treemapify()` / `squarify()` / `TreemapError` | 已实现 | SIL-1217：矩形树图划分（降序稳定 + `worst_ar` + 三级嵌套 + padding / 四种 start）；示例 `examples/sil1209/layout_treemap.py`（行 101/102/103/134），口径 `docs/notes/layout.md` §2。缺口：T2 参考图未接入，当前 T3 |
 
 ## 文本度量与排版
 

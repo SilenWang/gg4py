@@ -66,7 +66,9 @@ VENN 用）；`layer(name)` 取附加图层。新组件不要再往 `__init__.py
   比例四边内缩，默认 `0`。默认值与 R 逐坐标一致；非 0 时 tile 之间留缝，面积
   断言不再适用（面积让给缝）。`0 <= padding < 0.5`。
 - `start`：`bottomleft`（默认）/ `topleft` / `topright` / `bottomright`，用
-  `xlim[1] + xlim[2] - x` 镜像实现，与 R 相同。
+  `xlim[1] + xlim[2] - x` 镜像实现，与 R 相同。镜像在浮点上会越界 1 ULP
+  （例如 `-2.22e-16`），出表前统一 `clip` 回 `xlim/ylim`——否则示例的
+  `scale_*_continuous(limits=...)` 会把整行 censor 成 NA、静默少画一块。
 - 非正 / NA 面积：R 在**嵌套聚合**时仍把非正面积计入分组和，到叶子层才丢；
   gg4py 先全局丢行再聚合（与 R 的文档口径一致）。这是对含非正面积输入的
   有意不同，普通数据上无差异。
@@ -106,23 +108,27 @@ VENN 用）；`layer(name)` 取附加图层。新组件不要再往 `__init__.py
 
 | 维度 | 门槛 | 实测（4 例，`pixi run examples:sil1209:treemap:check`） |
 | --- | --- | --- |
-| 面积误差 | ≤ 0.5% | 最大 `4.822e-16`（行 101），其余 `≤ 3.747e-16` |
+| 面积误差 | ≤ 0.5% | 最大 `5.782e-16`（行 103，镜像后 clip），其余 `≤ 4.822e-16` |
 | 不重叠 | 重叠面积 = 0 | `0.000e+00`，行 134 仅浮点 `3.838e-17` |
 | 包含 | 子 tile 在分组矩形内、全部在 `[0, 1]` | 4 例全 `yes` |
 | 分区顺序 | 降序 + 稳定；嵌套按首次出现成块 | 单测 `tests/test_layout_treemap.py` 钉死金标准 |
 | 单图 IR | ≤ 512 KiB | 1773 / 1805 / 2025 / 1834 B |
+| 渲染 tile 数 | == 布局行数 | 8/8、8/8、6/6、8/8（`--check` 从渲染 SVG 数调色板 fill） |
 | numpy-only | `gate:imports` 通过 | 见 PR 复跑命令 |
 
 对拍等级：计划 §5.3 写 **T2（`r-treemapify`）**。当前 `pixi.toml` 还没有
 `refs-ext-layout` feature，按计划 §2.1「解不出来时该组件自动退 T3」交付：
-上面四条几何不变量 + 双渲染器门槛 + 示例视觉签收，**不降阈值**；
+上面四条几何不变量 + 「渲染 tile 数 == 布局行数」断言 + 示例视觉签收，**不降
+阈值**；**双渲染器 parity 与其余 T3 组件的收口待 B2 收口项**（本容器
+被 `libatk-bridge` 挡掉，未拿来当证据；计划 §8 的逐例 `批 / 组件` 表是唯一计数
+出处，这里不再另写一个总数）。
 `pixi run examples:sil1209:treemap -- --emit-data DIR` 已经把与 R 参考图同源的
 输入 CSV 导出好，环境解出后补 `expected.png` 即可，不改布局代码。
 
 ### 2.5 复跑
 
 ```bash
-pixi run test tests/test_layout_treemap.py       # 21 条：金标准 / 不变量 / 嵌套 / padding / start
+pixi run test tests/test_layout_treemap.py       # 24 条：金标准 / 不变量 / 嵌套 / padding / start / 裁剪 / layout 下传
 pixi run examples:sil1209:treemap:check          # 4 例几何 + IR 预算
 pixi run examples:sil1209:treemap                # 逐例写 out/*.svg|png（不入库）
 pixi run gate:imports                            # numpy-only

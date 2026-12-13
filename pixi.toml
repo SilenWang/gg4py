@@ -230,6 +230,12 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 "examples:sil1209:check" = "PYTHONPATH=src python examples/sil1209/eq_geoms.py --check"
 # 参考图产线的第一步：把 12 例的几何列导出成 CSV（默认环境，不用装 R）。
 "examples:sil1209:data" = "PYTHONPATH=src python examples/sil1209/eq_geoms.py --emit-data .pixi/sil1209-data"
+# --- SIL-1217 · B2-TREEMAP：4 例矩形树图（行 101 / 102 / 103 / 134） --------------
+# 布局在 `ggcore/layout/treemap.py`（纯 numpy，口径对齐 R treemapify），本任务只
+# 驱动示例；`-- --check` 跑面积误差 / 不重叠 / 分组包含 / 单图 IR 预算四条断言，
+# `-- --emit-data DIR` 导出与 R 参考图同源的输入 CSV（refs-ext-layout 解出后直接用）。
+"examples:sil1209:treemap" = "PYTHONPATH=src python examples/sil1209/layout_treemap.py"
+"examples:sil1209:treemap:check" = "PYTHONPATH=src python examples/sil1209/layout_treemap.py --check"
 # --- SIL-1215 · B2-VENN：5 例集合交集布局（行 106/119/126/129/147）-------------
 # 逐例出 SVG / PNG 到 examples/sil1209/out/（不入库）；`--check` 跑 T3 断言
 # （区域计数一致 / 面积误差 ≤1% / UpSet 柱高严格相等 / 单图 IR ≤ 512 KiB）。
@@ -556,6 +562,9 @@ check = { depends-on = [
   "examples:sil1209:check",
   # SIL-1215：B2-VENN 的 5 例（计数 / 面积 / UpSet 柱高 / IR 预算）。
   "examples:sil1209:venn:check",
+  # SIL-1217：4 张矩形树示例的几何 + 「渲染 tile 数 == 布局行数」（行 103 白洞回归）
+  # + 单图 IR ≤ 512 KiB；与 venn / tree / heatmap / pack 同层进 check。
+  "examples:sil1209:treemap:check",
   # SIL-1216：6 张聚类树示例的单图 IR ≤ 512 KiB（叶序 / 几何在 pytest 里）。
   "examples:sil1209:tree:check",
   # SIL-1220：聚类热图的 IR 预算 + 轨道/tile 边界 ≤ 0.1 pt（cutree 在 pytest 里）。
