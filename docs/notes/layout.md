@@ -720,3 +720,194 @@ pixi run examples:sil1209:pairs:check    # 几何 / 共享范围 / 标注放得�
 pixi run test                            # tests/test_layout_pairs.py
 pixi run gate:imports                    # 布局包仍是 numpy-only
 ```
+
+## 9. `B3-SANKEY`：桑基 / 冲积（SIL-1224，6 例）
+
+代码：`src/ggcore/layout/sankey.py`；示例：`examples/sil1209/sankey.py`
+（行 40 / 41 / 42 / 44 / 120 / 154）；测试：`tests/test_layout_sankey.py`（38 条）。
+本组件**没有第二套布局引擎**：桑基与冲积是同一份几何，冲积只是把宽表按相邻两列
+计数成链路后交给同一个 `sankey_layout()`。
+
+### 9.1 API
+
+| 入口 | 输入 | 说明 |
+| --- | --- | --- |
+| `sankey_layout(links, ...)` | `(source, target, value)` 序列 / `{source, target, value}` 映射 / `ColumnTable` | 桑基主入口；同一 `(source, target)` 自动求和 |
+| `alluvial_layout(data, axes, weight=...)` | 宽表 + 列名序列（+ 计数列） | 冲积图；类别顺序 = 首次出现顺序 |
+| `SankeyGraph.from_links(...)` | 同上 + `nodes` / `layers` / `labels` | 校验过的图（节点、分层、聚合链路），供调用方自己算排序 |
+| `barycenter_order(graph, *, initial=None, iterations=24)` | 图 | 返回 `Ordering(orders, crossings, initial_crossings, iterations)` |
+| `link_crossings(graph, orders)` | 图 + 每列顺序 | 相邻两列之间的交叉数（只数同 gap 的链路对） |
+
+`layers` 三种写法：`{节点名: 列号}`、`[[第 0 列…], [第 1 列…]]`、或省略（按最长
+路径分层，源点在第 0 列；DAG 用 Kahn 拓扑序判定，有环直接报错）。给「每列一组」
+的序列时，扁平化后的顺序同时是**节点初始顺序**。
+
+`sankey_layout()` 返回 `LayoutResult`（复用 SIL-1215 的骨架）：
+
+- `table`：节点矩形，一行一个节点，行序 = 放置顺序（列优先、列内从上到下）。
+  列：`id` / `name` / `label` / `layer` / `index` / `value` / `xmin` / `xmax` /
+  `ymin` / `ymax` / `x` / `y`。
+- `layers["links"]`：端口表，一行一条（聚合后的）链路。列：`id` / `source` /
+  `target` / `source_name` / `target_name` / `value` / `thickness` / `layer` /
+  `layer_to` / `x0` / `x1` / `y0_top` / `y0_bottom` / `y1_top` / `y1_bottom` /
+  `port0` / `port1`。
+- `layers["bands"]`：流量带多边形（每行一个顶点，`group`/`link` 是同一条链路，
+  `key` 是**源节点名**，供 `aes(fill=key)` 按源上色）；上沿从左端到右端、下沿
+  从右端回左端，`geom_polygon` 直接吃。
+- `meta`：`ky` / `xlim` / `ylim` / `node_width` / `node_gap` / `n_layers` /
+  `n_nodes` / `n_links` / `max_thickness` / `iterations` / `crossings` /
+  `initial_crossings` / `imbalance` / `orders` / `layer_totals`。
+- `order`：节点 id 的放置顺序；`bounds`：节点占用矩形（裁回画布后）。
+
+### 9.2 坐标契约
+
+- **一个全局比例 `ky`**：节点高度 = `node_value · ky`，流量带厚度 =
+  `value · ky`。`node_value = max(入, 出)`。`ky` 取各列都放得下的最大值：
+  `ky = min_l (H − gap·(k_l − 1)) / Σ_l value`。因此「流量带宽严格等于计数
+  比例」是**同一个常数**意义下的等式（不是逐列各自归一化，也不是 d3 的
+  「每列各自撑满」）。
+- 每列**整体垂直居中**：列内容高 `ky·Σvalue + gap·(k_l−1)`，从
+  `ymin + (H + content)/2` 往下摞；`node_gap` 是列内相邻节点的缝（数据单位）。
+- 列 x：第 `l` 列左边界 `xmin + l·(W − width)/(L−1)`，`width = node_width`。
+  `node_width` 必须小到列间不重叠（`2·width < W/(L−1)`），否则报错。
+- 端口：出边在节点右边界、入边在左边界；节点内按「对端在本列的顺序位置 →
+  对端 id → 链路 id」排，两侧各自垂直居中。节点两侧流量和不等时（`imbalance`），
+  较小的一侧在上下各留一半空；**端口不越过节点边界**。
+- 流量带：一条水平切线的三次 Bézier 上沿 + 反向的下沿，用骨架的
+  `tessellate()` 按弦高误差离散（默认 `max_chord_error=5e-4`，按 288 pt 面板
+  折算 ≈ 0.14 pt；`min_segments=16`）。坐标在出表前裁回 `xlim`/`ylim`——Bézier
+  在浮点上会越界 1 ULP，裁掉才不会让 `scale_*_continuous(limits=…)` 把整条带的
+  点 censor 成 NA（与 §2.2 的 TREEMAP 同一处理）。
+- 确定性：无随机数、无 `set`/哈希序遍历；两次构建逐字节相同（`--sha` 跨进程
+  可用，见 9.6）。
+
+### 9.3 分层与重心排序
+
+1. **分层**：`layers` 省略时按最长路径：源点 `0`，其余
+   `layer[v] = max(layer[u]) + 1`（`u → v`）。Kahn 拓扑序同时负责有环判定；
+   链路必须 `layer[source] < layer[target]`（只许从左到右）。
+2. **重心**：前向扫描按「前驱位置（按链路 value 加权）的平均」排，后向扫描按
+   后继排；没有邻居的节点重心取**当前位置**（不会因为没有偏好被扔到列首）。
+   每层排完立刻更新位置（逐层 Gauss–Seidel，标准 Sugiyama）。
+3. **并列**：`np.lexsort((input_index, barycenter))`——先比重心值、再比节点
+   输入索引，**与遍历历史无关**。这是「同层顺序与重心法夹具一致」的口径。
+4. **收敛与选轮**：最多 `iterations` 轮「前向 + 后向」；交叉数不增的一轮才收，
+   相等时取更晚的一轮（否则「本来就不交叉」的图会原地返回输入顺序、重心法等于
+   没跑）；只有排序让交叉数变多时才退回初始顺序。`order="input"` 完全不排。
+5. 交叉数只统计**相邻两列之间**的链路（跨多列的链路不计入）。
+
+夹具（测试与 `--check` 共用同一张图）：
+
+```text
+A→E  B→D  C→F   D→G  E→H  F→G     （3 列：ABC / DEF / GH）
+输入顺序: [A,B,C] [D,E,F] [G,H]    交叉 2
+重心顺序: [A,B,C] [E,D,F] [H,G]    交叉 0（2 轮收敛）
+```
+
+### 9.4 冲积图（`alluvial_layout`）
+
+- 输入是**宽表**（每行一个观测）；`axes` 是类别列序列（≥ 2），`weight` 是计数
+  列（省略时每行算 1）。相邻两列的 (类别, 类别) 计数就是链路；同一组合求和。
+- 类别顺序 = **首次出现顺序**（不是字母序），跨进程稳定；节点 `name` 是
+  `"<列名>#<类别>"`、`label` 是类别本身，节点表额外带 `axis` 列（= 列号）。
+  列名或类别里出现 `#` 会直接报错（分隔符有歧义）。
+- 缺失（`na_mask` / NaN / None）或 `weight <= 0` 的行**整行丢掉**，条数记在
+  `meta["dropped"]`。
+- `order` 默认 `"input"`：冲积图的类别顺序通常有语义（否 / 是、1st / 2nd）；
+  要交叉最小化时显式传 `order="barycenter"`。桑基默认相反。
+- 因为每行的观测在每个轴只计一次，相邻两列的链路总量严格相等（Titanic 夹具
+  2201 / 2201），节点值 = 该轴该类别的计数。
+
+### 9.5 6 例与已知差异
+
+| 行 | 示例 | 布局用法 | 与源站的有意差异 |
+| ---: | --- | --- | --- |
+| 40 | Most basic Sankey（networkD3） | `sankey_layout`，重心排序 | 用 gg4py 的配色 / 间距；节点标签内嵌 |
+| 41 | Customize colors（networkD3） | 同上，换色板 | 流量按**源**上色（networkD3 可按链路给色，本轮不做逐链路色板） |
+| 42 | Energy consumption（networkD3） | 4 列、重心排序 | 数据是等价的确定性合成集（320 单位，级级平衡），不是原站数据 |
+| 44 | Sankey bump chart（ggsankey + shadowtext） | 5 列等权节点，`order="input"` 锁名次 | 名次=列内顺序；文字用**八向 halo**（8 个白色 `text` + 实心字），不是真 `stroke`（IR 无该字段） |
+| 120 | Alluvial plot（SRplot / ggalluvial） | `alluvial_layout` + `weight="n"` | 类别顺序按首次出现（ggalluvial 默认按因子水平）；中间轴名内嵌 |
+| 154 | sankey + dot plot（SRplot） | 左冲积 + 右富集点图，`wrap_plots` 并排 | 点图只复刻 GeneRatio / Count / p.adjust 三个通道，检验与多重比较不在本轮 |
+
+行 44 的 halo 口径与 `examples/sil1209/eq_anno.py` 的 `plot_113` 一致：8 个偏移
+各画一层白色 `text`，再画实心字；偏移用数据单位，1.2 pt ≈ 0.0018（5.6×4.0 in
+面板）。**不改 IR**；若视觉签收过不了这一关，由 leader 评估给 `text` 加 stroke，
+不在本任务里扩 IR。
+
+### 9.6 验收：T3（T2 待打开）
+
+计划 §6.3 的 T2 是 `r-ggalluvial` 的 PNG 2% / 1%。当前 `pixi.toml` 没有
+`refs-ext-layout` feature（归 SIL-1236 统一产出），按 2026-12-13 的裁决走 **T3**：
+
+```
+pixi run test tests/test_layout_sankey.py      # 38 条：几何 / 端口 / 排序 / 冲积 / 确定性
+pixi run examples:sil1209:sankey:check         # 6 例的 T3 断言（挂在 pixi run check）
+pixi run examples:sil1209:sankey -- --sha      # 6 例 IR 的合并 sha256（跨进程各跑一次）
+pixi run gate:imports                          # numpy-only
+pixi run gate:determinism                      # 序列化确定性（占位 scene；本组件另有 --sha）
+pixi run docs:upstream-map:check               # 新模块已登记
+```
+
+`--check` 的实测（`4.8×3.6` / `5.9×4.4` / `7.0×4.4` / `5.4×4.0` / `9.4×4.3` in，
+dpi 150，面板尺寸从 gtable 实测后换算 pt）：
+
+| 行 | 节点 | 链路 | 单图 IR | 节点 y/高度偏差（≤0.1 pt） | 端口对齐 | 带宽/计数偏差（≤1e-12） | 交叉（输入→重心） | 场景 polygon 组 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| 40 | 8 | 12 | 11 968 B | `2.725e-14 pt` | `6.814e-15 pt` | `8.674e-19` | 6 → 6 | 12 |
+| 41 | 8 | 12 | 11 973 B | `2.725e-14 pt` | `6.814e-15 pt` | `8.674e-19` | 6 → 6 | 12 |
+| 42 | 15 | 24 | 19 109 B | `1.682e-14 pt` | `0` | `0` | 30 → 18 | 24 |
+| 44 | 30 | 24 | 25 532 B | `0` | `0` | `0` | 8 → 8（`order="input"`） | 24 |
+| 120 | 8 | 12 | 14 614 B | `0` | `0` | `5.421e-20` | 7 → 7（`input`） | 12 |
+| 154 | 14 | 17 | 59 600 B | `0` | `0` | `0` | 23 → 23（`input`） | 17 |
+
+- 「节点 y/高度」= 把布局表换算到实测面板高度后，与**独立重算**的「按
+  `value·ky` 从列顶居中往下摞」逐节点比；偏差是浮点噪声级（门槛 0.1 pt）。
+- 「带宽/计数偏差」= `max |thickness/value − ky|`；同一个 `ky` 是构造出来的。
+- 「场景 polygon 组」= 从 IR 场景数 `polygon` 节点，与链路数严格相等（渲染腿的
+  冒烟计数；节点矩形数 ≥ 节点数）。6 例合计 101 组。
+- 确定性：`--sha` 在 `PYTHONHASHSEED=0/12345/77` 三个进程里都是
+  `7ef96d9d2dd00fa1b1c0871014a9d1626bf62a6f177aebfd2aade854dfff4319`。
+- 40/41 是 K₃,₂ 全连接（每源每载各一条），两列各有 3 次不可避免的交叉，重心法
+  不能降到 0——这不是回归，`--check` 只断言「不增」；夹具与 42 才是降到 0 / 18
+  的证据。
+- 120/154 用 `order="input"`，所以「交叉数」是类别顺序的真实交叉，不参与
+  重心法的下降证据。
+
+以后打开 T2 的步骤（不在本轮范围）：由 SIL-1236 建 `refs-ext-layout`
+（R 4.5.3 + `r-ggalluvial`）→ 用下面的片段对 6 例出 `expected.png` → 在
+`docs/cases/` 建 `tolerance = { png = 0.02 }` 的 T2 case，`meta.toml` 的 `ref`
+指到 R 脚本。布局代码不用改，数据已经是示例里唯一来源。
+
+```r
+library(ggplot2); library(ggalluvial)
+df <- read.csv("row-120.csv")   # Class, Sex, Survived, n（与 Python 侧同源）
+p <- ggplot(df, aes(axis1 = Class, axis2 = Sex, axis3 = Survived, y = n)) +
+  geom_alluvium(aes(fill = Class)) +
+  geom_stratum(width = 0.5, fill = "grey90", colour = "grey30") +
+  geom_text(stat = "stratum", aes(label = after_stat(stratum))) +
+  scale_x_discrete(limits = c("Class", "Sex", "Survived"), expand = c(.05, .05)) +
+  theme_void()
+png("expected.png", width = 5.4, height = 4.0, units = "in", res = 96)
+print(p); dev.off()
+```
+
+### 9.7 已知限制
+
+- 只支持**有向无环**、且链路一律从左到右；同层链路与自环直接报错。
+- 端口顺序是「对端位置」的近似交叉最小化，不做真正的**端口级**交叉最小化
+  （那需要排序变量与线性规划，超出本轮）。
+- 跨多列的链路只画一条 S 形带，不拆成逐列分段（`networkD3` / `ggalluvial`
+  都是逐列段）；本组的 6 例全是相邻列链路。
+- `alluvial_layout` 只接受宽表 + 计数列，不读因子 levels（类别顺序 = 首次出现）；
+  需要别的顺序时用 `sankey_layout` 自己给 `nodes` / `layers`。
+- 冲积图的“正确”视觉顺序（stratum 标签位置、轴名）由示例层决定，布局层不管。
+
+### 9.8 复现
+
+```bash
+pixi run examples:sil1209:sankey          # 写 examples/sil1209/out/<行号>-<slug>.{svg,png}
+pixi run examples:sil1209:sankey -- --only 44
+pixi run examples:sil1209:sankey:check    # 6 例 T3 断言 + 实测数字
+pixi run examples:sil1209:sankey -- --sha # 跨进程比 IR sha256
+pixi run test tests/test_layout_sankey.py
+```

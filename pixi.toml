@@ -268,6 +268,15 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 # 复跑几何断言（格子边界 ≤ 0.1 pt、行列范围共享、标注放得下）并打印实测数字。
 "examples:sil1209:pairs:check" = "PYTHONPATH=src python examples/sil1209/layout_pairs.py --check"
 
+# --- SIL-1224 · B3-SANKEY：6 例桑基 / 冲积图（行 40/41/42/44/120/154）--------------
+# 布局在 `ggcore.layout.sankey`（最长路径分层 + 重心排序 + 流量带离散）；逐例写
+# out/<行号>-<slug>.svg|.png（不入库）。`-- --check` 复跑 T3 断言：节点 y/高度
+# ≤ 0.1 pt、流量带宽 = 计数比例（同一个 ky）、端口对齐、IR ≤ 512 KiB、场景多边形
+# 数 == 链路数、重心排序夹具（交叉 2 → 0）；`-- --sha` 打 6 例 IR 的合并 sha256，
+# 跨进程跑两次应逐字节相同。
+"examples:sil1209:sankey" = "PYTHONPATH=src python examples/sil1209/sankey.py"
+"examples:sil1209:sankey:check" = "PYTHONPATH=src python examples/sil1209/sankey.py --check"
+
 # X2: weekly diff of upstream R/ against the pinned ggplot2 commit.
 "upstream:diff" = "python tools/upstream_diff.py"
 
@@ -574,6 +583,9 @@ check = { depends-on = [
   "examples:sil1209:pack:check",
   # SIL-1219：散点矩阵的格子边界 / 共享范围 / 标注放得下。
   "examples:sil1209:pairs:check",
+  # SIL-1224：6 张桑基 / 冲积示例的 T3 断言（节点 y/高度、带宽比例、端口对齐、
+  # 重心排序夹具、单图 IR ≤ 512 KiB、场景 polygon 数 == 链路数）。
+  "examples:sil1209:sankey:check",
   "gate:imports",
   "gate:contourpy-lazy",
   "gate:ir-json",
