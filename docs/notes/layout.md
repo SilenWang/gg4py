@@ -329,7 +329,7 @@ start_k = (k−1)·cell + gap_pt·#{缝隙 < k}        # 第 k 格左/上边界
 - **每一格的轴边界与对应 tile 的列/行宽共用同一个边界函数**（`_cell_starts`），
   所以轨道边界与 tile 边界在浮点上逐位相等（实测 0，验收门槛 0.1 pt）。
 - 轨道类型：数值列按 **continuous**（`value` 是原值），其余按 **discrete**
-  （`level` 是最多；`value` 是按 `sorted(unique)` 定的 level 下标）。缺失值进
+  （`level` 是离散标签本身；`value` 是按 `sorted(unique)` 定的 level 下标）。缺失值进
   `value` 的 `na_mask`、`level` 为空串，颜色由调用方给（pheatmap `na_col`）。
 - 轨道名不画：pheatmap 的 `annotation_names_*` 是装饰项，调用方按需补 ``text``
   节点；布局只给坐标。
@@ -360,10 +360,16 @@ start_k = (k−1)·cell + gap_pt·#{缝隙 < k}        # 第 k 格左/上边界
 **T2 兜底**：计划 §5.6 的 T2 参考是 `r-pheatmap`，需要 `refs-ext` 环境；
 本仓 `pixi.toml` 只有 `refs`（`r-base` + `jsonlite` 等），**没有 `refs-ext`，
 也没有 `r-pheatmap`**，所以拿不到 pheatmap 自己的 PNG 参考（2% / 1%）。按计划
-§2.1 的兜底条款，本组件以 **T3** 交付：权威 cutree/缝隙夹具（base R 生成）+
-几何数值断言 + 双渲染器门槛（示例 IR）+ 源站截图人工签收。**不改验收阈值**；
-`refs-ext` 落地后补两档 PNG（2% / 1%）并把示例的 `source` 从 `t3` 改成
-`refs-ext`。
+§2.1 的兜底条款走 **T3**，两条证据腿的现状分开写清楚：
+
+- **权威夹具 + 几何断言 = 已交付**：cutree/缝隙夹具由 base R 4.5.3 生成，
+  tile / 轨道边界 / 树端的数值断言见上；
+- **双渲染器 + 源站截图 = 待 B2 收口**：行 124 还没有 `docs/cases` 条目，
+  双渲染器（parity）复跑与源站截图人工签收要等 `refs-ext-layout`
+  （`refs-ext` 环境 + parity 复跑）。
+
+**不改验收阈值**；`refs-ext` 落地后补两档 PNG（2% / 1%），并把上面待收口的
+两条证据腿补上。
 
 复跑：
 

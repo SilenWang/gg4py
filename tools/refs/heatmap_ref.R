@@ -8,7 +8,8 @@
 #
 #   1. `cutree` 的 k / h 两种切分——簇号按**原始观测号**扫描编号（R
 #      `hclust-utils.c` 的 `for(l = 1; l <= n; ...)`），h 的换算按
-#      `n − #{height ≤ h + 1e-8}`；
+#      `k = n − #{height ≤ h}`（高度恰好等于 h 的合并算进低的一侧；R 4.5.3
+#      没有 R-devel 那个 `+1e-8`）；
 #   2. `pheatmap::find_gaps()` 的缝隙位置——`cutree(tree, k)[tree$order]`
 #      相邻两格簇号变化处（1-based）。
 #
@@ -17,7 +18,7 @@
 # 等它落地后补，本夹具是 T3 兜底里的「权威切分参考」。
 #
 # `digits = NA` = 按 double 的最短往返精度输出，避免 R 侧打印截断把 h 的
-# 1e-8 边界吃掉。
+# 边界（高度恰好等于 h 的那一层）吃掉。
 
 suppressPackageStartupMessages(library(jsonlite))
 

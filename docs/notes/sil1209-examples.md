@@ -259,8 +259,10 @@ pheatmap）。示例数据是固定的 4 个基因块 × 2 个样本组（`defau
 
 **档位**：计划 §5.6 的 T2 参考是 `r-pheatmap`，需要 `refs-ext` 环境；本仓
 `pixi.toml` 只有 `refs`，没有 `refs-ext`、也没有 `r-pheatmap`，按计划 §2.1
-的兜底条款按 **T3** 交付（权威 cutree 夹具 + 几何数值断言 + 双渲染器 + 源站
-截图人工签收），不改 2% / 1% 的阈值；`refs-ext` 落地后补 PNG 对拍。
+的兜底条款走 **T3**：**权威夹具 + 几何断言 = 已交付**（R 4.5.3 夹具 +
+`tests/test_layout_heatmap.py`）；**双渲染器 + 源站截图 = 待 B2 收口**（行 124
+还没有 `docs/cases` 条目，parity 复跑与截图签收要等 `refs-ext-layout`）。
+不改 2% / 1% 的阈值；`refs-ext` 落地后补 PNG 对拍并补齐这两条腿。
 
 画廊入口会把这张热图拼进 `sil1209.{svg,png}`（总览 23 张）：
 

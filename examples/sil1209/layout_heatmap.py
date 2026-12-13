@@ -23,9 +23,11 @@ pixi run examples:sil1209:heatmap:check   # IR ≤ 512 KiB + 轨道/tile 对齐 
 ```
 
 T2 兜底：仓库 `pixi.toml` 没有 `refs-ext` 环境，`r-pheatmap` 装不出来，所以
-没有 pheatmap 自己的 PNG 参考（2% / 1%）。切分与缝隙用 R 4.5.3 的 base R
-夹具守（`tests/fixtures/heatmap_cutree.json`），几何用数值断言守（
-`tests/test_layout_heatmap.py`），配色与轨道观感走源站截图人工签收。
+没有 pheatmap 自己的 PNG 参考（2% / 1%）。**权威夹具 + 几何断言 = 已交付**：
+切分与缝隙用 R 4.5.3 的 base R 夹具守（`tests/fixtures/heatmap_cutree.json`），
+几何用数值断言守（`tests/test_layout_heatmap.py`）。**双渲染器 + 源站截图 =
+待 B2 收口**：行 124 还没有 `docs/cases` 条目，parity 复跑与源站截图签收要等
+`refs-ext-layout`。
 """
 
 from __future__ import annotations
