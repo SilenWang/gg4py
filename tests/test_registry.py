@@ -74,6 +74,8 @@ EXPECTED = {
         "circle",
         "likert",
         "pie",
+        # SIL-1231：河流图（居中堆叠 + 平滑基线的 geom，不是 position）
+        "stream",
     ),
     "stat": (
         "identity",
