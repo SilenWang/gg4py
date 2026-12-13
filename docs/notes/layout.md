@@ -119,7 +119,7 @@ VENN 用）；`layer(name)` 取附加图层。新组件不要再往 `__init__.py
 对拍等级：计划 §5.3 写 **T2（`r-treemapify`）**。当前 `pixi.toml` 还没有
 `refs-ext-layout` feature，按计划 §2.1「解不出来时该组件自动退 T3」交付：
 上面四条几何不变量 + 「渲染 tile 数 == 布局行数」断言 + 示例视觉签收，**不降
-阈值**；**双渲染器 parity 与其余 T3 组件的 parity 收口待 B2 收口项**（本容器
+阈值**；**双渲染器 parity 与其余 T3 组件的收口待 B2 收口项**（本容器
 被 `libatk-bridge` 挡掉，未拿来当证据；计划 §8 的逐例 `批 / 组件` 表是唯一计数
 出处，这里不再另写一个总数）。
 `pixi run examples:sil1209:treemap -- --emit-data DIR` 已经把与 R 参考图同源的

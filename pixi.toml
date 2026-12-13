@@ -556,6 +556,9 @@ check = { depends-on = [
   "examples:sil1209:check",
   # SIL-1215：B2-VENN 的 5 例（计数 / 面积 / UpSet 柱高 / IR 预算）。
   "examples:sil1209:venn:check",
+  # SIL-1217：4 张矩形树示例的几何 + 「渲染 tile 数 == 布局行数」（行 103 白洞回归）
+  # + 单图 IR ≤ 512 KiB；与 venn / tree / heatmap / pack 同层进 check。
+  "examples:sil1209:treemap:check",
   # SIL-1216：6 张聚类树示例的单图 IR ≤ 512 KiB（叶序 / 几何在 pytest 里）。
   "examples:sil1209:tree:check",
   # SIL-1220：聚类热图的 IR 预算 + 轨道/tile 边界 ≤ 0.1 pt（cutree 在 pytest 里）。
