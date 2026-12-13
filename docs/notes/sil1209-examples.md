@@ -212,22 +212,22 @@ squarified 算法；排序 / 并列 / 嵌套口径见 `docs/notes/layout.md` §2
 
 | 行 | 原例（R Graph Gallery / SRplot） | 函数 | 布局 | 验收 |
 | ---: | --- | --- | --- | --- |
-| 101 | Most basic treemap with R | `plot_101` | squarified，单层 8 tile | T3（几何 + 双渲染器） |
+| 101 | Most basic treemap with R | `plot_101` | squarified，单层 8 tile | T3（几何 + 渲染断言；parity 待 B2 收口） |
 | 102 | Treemap with subgroups | `plot_102` | squarified + `subgroup="continent"` | T3 |
 | 103 | Customize your R treemap | `plot_103` | `start="topright"`，`layout="scol"` | T3 |
 | 134 | treemap（SRplot） | `plot_134` | squarified + `subgroup="region"` | T3 |
 
 ### 实测（`pixi run examples:sil1209:treemap:check`）
 
-| 行 | tile 数 | 面积误差 | 重叠面积 | 分组包含 | 单图 IR |
-| ---: | ---: | ---: | ---: | --- | ---: |
-| 101 | 8 | 4.822e-16 | 0 | yes | 2025 B |
-| 102 | 8 | 2.411e-16 | 0 | yes | 1805 B |
-| 103 | 6 | 1.542e-16 | 0 | yes | 1834 B |
-| 134 | 8 | 3.747e-16 | 0 | yes（仅浮点 3.838e-17） | 1773 B |
+| 行 | tile 数 | 渲染 | 面积误差 | 重叠面积 | 分组包含 | 单图 IR |
+| ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| 101 | 8 | 8/8 | 4.822e-16 | 0 | yes | 2025 B |
+| 102 | 8 | 8/8 | 2.411e-16 | 0 | yes | 1805 B |
+| 103 | 6 | 6/6 | 5.782e-16 | 0 | yes | 1834 B |
+| 134 | 8 | 8/8 | 3.747e-16 | 0 | yes（仅浮点 3.838e-17） | 1773 B |
 
 门槛：面积误差 ≤ 0.5%、无重叠、子 tile 在分组矩形与 `[0, 1]` 内、单图 IR
-≤ 512 KiB。21 条单测在 `tests/test_layout_treemap.py`（金标准坐标、稳定降序、
+≤ 512 KiB。24 条单测在 `tests/test_layout_treemap.py`（金标准坐标、稳定降序、
 嵌套顺序、padding、四种 start、丢 NA / 非正值）。
 
 ### 为什么是 T3（参考未入库）
@@ -235,7 +235,10 @@ squarified 算法；排序 / 并列 / 嵌套口径见 `docs/notes/layout.md` §2
 计划 §5.3 写 T2（`r-treemapify`），但 `pixi.toml` 还没有 `refs-ext-layout`
 feature/environment；按计划 §2.1 的兜底条款退 T3，不降阈值。**参考未入库的
 理由只有这一条**，不是算法不确定：布局已按 treemapify 的源码逐条移植，金标准
-坐标在 `tests/test_layout_treemap.py`。
+坐标在 `tests/test_layout_treemap.py`。复审补了两处：`start` 镜像的 1 ULP
+越界在出表前裁回 `xlim/ylim`（行 103 的 "Other" 因此不再被 scale censor 丢掉），
+`layout=` 已从 `treemapify()` 下传到 `squarify()`（srow/scol 与 `squarify()` 逐
+坐标一致，9 组随机夹具 `max|Δ| ≤ 2.44e-15`）。
 
 参考实现的基准要写清：**行 101–103 的原始出处是 R Graph Gallery 用
 `treemap::treemap()`（mosaic）画的，不是 treemapify**；拿 treemapify 当 T2
@@ -247,8 +250,43 @@ feature/environment；按计划 §2.1 的兜底条款退 T3，不降阈值。**�
 ### 复现
 
 ```bash
-pixi run test tests/test_layout_treemap.py       # 21 条单测
+pixi run test tests/test_layout_treemap.py       # 24 条单测
 pixi run examples:sil1209:treemap:check          # 4 例几何 + IR 预算
 pixi run examples:sil1209:treemap                # 写 examples/sil1209/out/*.svg|png
 pixi run examples:sil1209:treemap -- --emit-data .pixi/sil1209-data
+```
+
+## B2-TREE · 聚类树布局（6 例，SIL-1216）
+
+代码 `examples/sil1209/layout_tree.py`；每例一个 `plot_<行号>()`，布局全部走
+`ggcore.layout.tree`（计划 §5.2）。示例数据是固定的 4 组 × 6 个二维点
+（`default_rng(1216)`），average linkage 在示例里用 numpy 现算成 `(n−1)×3`
+linkage——**内核只接收现成的树，不做距离计算**。
+
+| 行 | 原例 | 函数 | 投影 | 画法 |
+| ---: | --- | --- | --- | --- |
+| 96 | Introduction to tree diagram with R and ggraph | `plot_96` | rectangular | 叶端散点 + 4 个切分簇着色 |
+| 97 | Dendrogram customization with R and ggraph | `plot_97` | rectangular | 分支按簇着色、线宽加大（dendextend 风格） |
+| 98 | Interactive dendrogram with R | `plot_98` | rectangular | **静态首帧**：只高亮被 hover 的叶，zoom/brush 不在本轮 |
+| 99 | Circular dendrogram with R and ggraph | `plot_99` | circular | 叶标签沿切线旋转 |
+| 100 | Customized dendrogram with R and dendextend | `plot_100` | diagonal | 斜向边（`geom_edge_diagonal` 简化语义）+ 着色分支 |
+| 121 | Dendrogram（SRplot） | `plot_121` | rectangular | 叶端一列簇色条，热图（SIL-1220）前置 |
+
+几何口径与夹具（叶序与 R `hclust$order` 34/34 逐位一致；矩形段 ≤0.1 pt、圆形
+角度 ≤0.05°、圆弧弦高 ≤0.15 pt、跨进程 sha256 相同）写在
+`docs/notes/layout.md` §2 与 `tests/test_layout_tree.py`。
+
+**档位**：计划 §5.2 的 T2 参考（`r-dendextend` / `r-ggraph`）需要
+`refs-ext-layout`，本仓库 `pixi.toml` 尚未解出该环境；按计划 §2.1 兜底条款，
+6 例按 **T3** 交付（几何夹具 + 双渲染器 + 源站截图人工签收），
+`refs-ext-layout` 落地后再补 PNG 2% / 1%。
+
+画廊入口会把 6 张树图拼进 `sil1209.{svg,png}`（总览改为 5 列）：
+
+```bash
+pixi run examples:sil1209                        # 重画总览（含 6 张树图）
+pixi run examples:sil1209:tree                    # 只写 out/ 下 6 例
+pixi run examples:sil1209:tree:check              # 单图 IR ≤ 512 KiB
+pixi run -e refs refs:tree                       # 重生成 3 组 hclust 夹具（需 R）
+pixi run test -- tests/test_layout_tree.py       # 叶序 / 几何 / 确定性
 ```
