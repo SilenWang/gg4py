@@ -60,6 +60,7 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 | `ggcore.layout` | — | `LayoutResult` / `assemble_table()` / `tessellate()` | 已实现 | SIL-1215 建立的布局骨架；SIL-1209 §2 的「布局只返回坐标表」契约，见 `docs/notes/layout.md` |
 | `ggcore.layout.tree` | —（扩展包 `ggraph` / `dendextend` 的树布局语义） | `layout_tree()`（矩形 / 圆形 / 斜向三投影） | 已实现 | SIL-1216：叶序与 R `hclust$order` 34/34 逐位一致，矩形段 ≤0.1 pt；`tests/test_layout_tree.py` |
 | `ggcore.layout.heatmap` | —（扩展包 `pheatmap`） | `layout_heatmap()`（行列聚类顺序 + 切分 + 注释轨道） | 已实现 | SIL-1220：`cutree()` / `find_gaps()` 与 R 4.5.3 夹具逐位一致，tile 矩形 ≤0.1 pt；`tests/test_layout_heatmap.py` |
+| `ggcore.layout.sankey` | —（扩展包 `ggalluvial` / `ggsankey` / `networkD3` 的桑基语义） | `sankey_layout()` / `alluvial_layout()` / `barycenter_order()` / `link_crossings()` | 已实现 | SIL-1224：最长路径分层 + 重心排序（并列按 (重心值, 输入索引)）+ 全局 ky 的流量带离散；6 例见 `examples/sil1209/sankey.py`，口径 `docs/notes/layout.md` §14。缺口：T2（r-ggalluvial）参考图未接入，当前 T3 |
 | `ggcore.layout.treemap` | —（扩展包 `treemapify` 2.5.x 的 squarified 布局） | `treemapify()` / `squarify()`（降序 + 稳定排序、`worst_ar()` 选 k） | 已实现 | SIL-1217：逐条移植 `treemapify::treemap_squarified()` / `tile_row()` / `tile_column()`；5 例（行 101/102/103/104/134，104 为 SIL-1227 的交互首帧）面积误差 ≤0.5%、嵌套与 padding 见 `docs/notes/layout.md` §2，`tests/test_layout_treemap.py` 24 条。T3：treemapify 2.5.6 坐标最大偏差 ≤8.9e-16 只作补证，参考 PNG 未过 2%（§2.4 / §8.3） |
 
 ## geom 绘制层

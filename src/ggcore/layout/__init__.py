@@ -250,3 +250,24 @@ __all__ += [
     "voronoi_cells",
     "voronoi_treemap",
 ]
+
+# SIL-1224 · B3-SANKEY：桑基 / 冲积布局。骨架保持原样，这里只追加导出
+# （与 PACK / TREEMAP 同一种加法；`sankey.py` 反向 import 本模块的骨架，
+# 所以放在文件末尾、不挪到顶部）。
+from ggcore.layout.sankey import Ordering as Ordering  # noqa: E402
+from ggcore.layout.sankey import SankeyError as SankeyError  # noqa: E402
+from ggcore.layout.sankey import SankeyGraph as SankeyGraph  # noqa: E402
+from ggcore.layout.sankey import alluvial_layout as alluvial_layout  # noqa: E402
+from ggcore.layout.sankey import barycenter_order as barycenter_order  # noqa: E402
+from ggcore.layout.sankey import link_crossings as link_crossings  # noqa: E402
+from ggcore.layout.sankey import sankey_layout as sankey_layout  # noqa: E402
+
+__all__ += [
+    "Ordering",
+    "SankeyError",
+    "SankeyGraph",
+    "alluvial_layout",
+    "barycenter_order",
+    "link_crossings",
+    "sankey_layout",
+]
