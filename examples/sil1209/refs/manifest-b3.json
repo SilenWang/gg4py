@@ -1,0 +1,128 @@
+{
+  "signature": "sil1209-b3-refs/1",
+  "generated_at": "2026-12-13T22:17:02Z",
+  "versions": {
+    "resvg": "0.47.0",
+    "chord": {
+      "package": "circlize",
+      "version": "0.4.18",
+      "r": "4.5.3"
+    },
+    "pattern": {
+      "package": "ggpattern",
+      "version": "1.3.1",
+      "ggplot2": "4.0.3",
+      "r": "4.5.3"
+    }
+  },
+  "thresholds": {
+    "angle_deg": 0.05,
+    "png_fraction": 0.02,
+    "png_mean": 0.01
+  },
+  "chord": [
+    {
+      "component": "chord",
+      "row": 27,
+      "sectors": 6,
+      "flows": 14,
+      "sector_max_delta_deg": 0.0,
+      "width_max_delta_deg": 0.0,
+      "status": "pass"
+    },
+    {
+      "component": "chord",
+      "row": 28,
+      "sectors": 25,
+      "flows": 100,
+      "sector_max_delta_deg": 0.0,
+      "width_max_delta_deg": 0.0,
+      "status": "pass"
+    },
+    {
+      "component": "chord",
+      "row": 34,
+      "sectors": 72,
+      "flows": 152,
+      "sector_max_delta_deg": 0.0,
+      "width_max_delta_deg": 0.0,
+      "status": "pass"
+    },
+    {
+      "component": "chord",
+      "row": 36,
+      "sectors": 4,
+      "flows": 16,
+      "sector_max_delta_deg": 0.0,
+      "width_max_delta_deg": 0.0,
+      "status": "pass"
+    }
+  ],
+  "pattern": [
+    {
+      "component": "pattern",
+      "row": 23,
+      "image_fraction": 0.010525,
+      "mean": 0.00298,
+      "size": "288x288",
+      "tier": "T2",
+      "t2_ok": true,
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "component": "pattern",
+      "row": 111,
+      "image_fraction": 0.264239,
+      "mean": 0.148857,
+      "size": "288x288",
+      "tier": "T3 补证",
+      "t2_ok": false,
+      "status": "pass",
+      "detail": "ggpattern 的 pattern_spacing 单位是 cm/npc，ggcore 的 spacing 是 tile 相对间距；密度语义不同源"
+    }
+  ],
+  "na": [
+    {
+      "component": "stream",
+      "rows": [
+        22,
+        25
+      ],
+      "package": "ggstream",
+      "channels": [
+        "conda-forge (linux-64 + noarch): `pixi search r-ggstream` → 0 条",
+        "bioconda: `pixi search -c bioconda r-ggstream` → 0 条",
+        "CRAN: 2025-11-07 已归档（issues not corrected）；archive 只到 0.1.0 / 2021-05-06"
+      ],
+      "conclusion": "T2 N/A：R 侧参考实现不可得；按计划 §2.1 走 T3（几何断言 + dual + 源站截图人工签收）"
+    },
+    {
+      "component": "radar",
+      "rows": [
+        118,
+        133
+      ],
+      "package": "ggradar",
+      "channels": [
+        "conda-forge (linux-64 + noarch): `pixi search r-ggradar` → 0 条",
+        "bioconda: `pixi search -c bioconda r-ggradar` → 0 条",
+        "CRAN: `cran.r-project.org/web/packages/ggradar/index.html` → 404；Archive 目录也 404"
+      ],
+      "conclusion": "T2 永久不可得：CRAN 没有这个包；按计划 §2.1 记 N/A，几何由 `examples:sil1234:check` 的雷达角度 / 顶点断言守"
+    },
+    {
+      "component": "scales",
+      "rows": [
+        20
+      ],
+      "package": "ggnewscale",
+      "channels": [
+        "conda-forge r-ggnewscale 0.5.2 与钉住的 ggplot2 4.0.3 组合会把 group 映射打散（面积图变成 36 个组 / 36 个图例键），参考图不可信（SIL-1232 实测）",
+        "本仓库没有 `refs-ext-geom-ggnewscale` 环境（SIL-1232 交付时即按 T3 口径）",
+        "`docs/cases/sil1209-newscale-two-scales/` 从未建：原 docstring 写的 T2 case 不存在"
+      ],
+      "conclusion": "T2 N/A：签收口径改为 dual（`examples:sil1209:newscale:dual`，行 20）"
+    }
+  ]
+}

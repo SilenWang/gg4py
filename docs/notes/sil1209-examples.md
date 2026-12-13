@@ -829,8 +829,10 @@ p = (
 - `--check` 断言两套标度（fill 离散 3 水平 / colour@1 连续梯度）各自训练、
   两张图例（`Series` / `Temperature (°C)`）都在 IR 里、单图 IR ≤512 KiB、
   同进程两次构建 `sha256` 一致（实测 IR 53,429 B）；
-- 双渲染器门槛由全量 `pixi run viewer:parity:report:check:measure` 兜住
-  （本任务不动渲染器，IR 节点类型与数量不变）；
+- 双渲染器门槛**不能**指望全量 `viewer:parity`：549 例矩阵里没有行 20，
+  parity 根本不渲染这张图。SIL-1240 补了 `pixi run examples:sil1209:newscale:dual`
+  （`examples:sil1209:b3-dual -- --row 20`）：图级差 **0.000%** / 均值差
+  **0.016%**（涂色 270:270），过与 `viewer:parity` 同源的四条判据；
 - 零位移：不调用 `new_scale_*()` 的既有 549 例矩阵与 311 份上游快照逐字节不变，见 PR 里的
   `pixi run snapshots:check` 全量输出。参考图产线留给后续 `refs-ext-newscale`
   任务（与 SIL-1236 的 `refs-ext-layout` 同一套做法）。
@@ -843,17 +845,34 @@ p = (
 
 | 行 | 原例（来源） | 函数 | 组件 | 档 | 产物 |
 | ---: | --- | --- | --- | --- | --- |
-| 23 | Area chart with gradient（R Graph Gallery） | `plot_23` | `geom_area_pattern(pattern="gradient")` | T3 | `out/023-area-gradient.*` |
-| 111 | Black and white barchart with textures（R Graph Gallery） | `plot_111` | `geom_bar_pattern`（stripe / crosshatch / circle） | T3 | `out/111-bar-textures.*` |
-| 118 | Radar chart with ggradar（R Graph Gallery） | `plot_118` | `geom_radar`（3 组 × 4 轴） | T3 | `out/118-radar-ggradar.*` |
-| 133 | radar chart（SRplot） | `plot_133` | `geom_radar`（3 组 × 6 轴，填充面积） | T3 | `out/133-radar-srplot.*` |
+| 23 | Area chart with gradient（R Graph Gallery） | `plot_23` | `geom_area_pattern(pattern="gradient")` | T2 | `out/023-area-gradient.*` |
+| 111 | Black and white barchart with textures（R Graph Gallery） | `plot_111` | `geom_bar_pattern`（stripe / crosshatch / circle） | T3（T2 未通过，见下） | `out/111-bar-textures.*` |
+| 118 | Radar chart with ggradar（R Graph Gallery） | `plot_118` | `geom_radar`（3 组 × 4 轴） | T3（T2 N/A） | `out/118-radar-ggradar.*` |
+| 133 | radar chart（SRplot） | `plot_133` | `geom_radar`（3 组 × 6 轴，填充面积） | T3（T2 N/A） | `out/133-radar-srplot.*` |
 
-### 为什么整组走 T3
+### 档位：图案 23 是 T2，图案 111 与雷达是 T3
 
-仓库还没有 `refs-ext-geom`（计划 §2.1 列的 `r-ggpattern` / `r-ggradar`）：
-`r-ggradar` 不在 CRAN / conda-forge（只有 GitHub），`r-ggpattern` 虽然可解，但
-单为 2 例图案另起一条 R 环境会把 `pixi.lock` 拖进本任务不必要的大改动。按
-§2.1 的兜底条款整组退 **T3**：几何不变量 + 双渲染器门槛 + 源站截图人工签收。
+SIL-1240 建了 `refs-ext-geom` feature，`r-ggpattern` / `r-circlize` 各自一个
+independent solve-group（`refs-ext-geom-ggpattern` / `refs-ext-geom-circlize`），
+不阻塞其它组件：
+
+- **行 23 图案 = T2**：R `ggpattern 1.3.1` 的同图参考（同数据、同参数、同
+  4×4 in、两侧同一个 resvg 光栅器；标题 / 轴文字叶子两侧都 `element_blank()`，
+  只比图案与面板），实测图级 **1.052%** / 均值 **0.298%**（门槛 2% / 1%）✅。
+  参考产线 `pixi run -e refs-ext-geom-ggpattern refs:ext-geom:pattern`，
+  比对 `pixi run examples:sil1209:b3-refs:check`。
+- **行 111 图案 = T3 补证**：参考图能出，但 `pattern_spacing` 的单位不同源
+  （ggpattern 是 cm / npc，`TilePattern` 是 tile 相对间距），实测图级
+  **26.424%** / 均值 **14.886%**，不构成 T2；按计划 §2.1 记 T3，几何断言与
+  dual 数字（`examples:sil1234:dual`）仍然有效。这是有意记录的不通过数字，
+  不靠改阈值抹平。
+- **行 118 / 133 雷达 = T2 N/A**：`r-ggradar` 在 conda-forge / bioconda 都是
+  0 条（`pixi search`），CRAN 的 `packages/ggradar/index.html` 与 Archive 目录
+  都是 404（只有 GitHub）；按 §2.1 记 N/A，几何由 `examples:sil1234:check`
+  的角度 / 顶点断言守。检索证据在
+  `examples/sil1209/refs/manifest-b3.json` 的 `na` 段。
+
+整组仍保留 T3 的兜底：几何不变量 + 双渲染器门槛 + 源站截图人工签收。
 
 ### 几何实测（`pixi run examples:sil1234:check`）
 
@@ -864,8 +883,8 @@ p = (
 | 118 | 9 962 B | 角度误差 0.000000°（门槛 0.05°），顶点误差 0.000019 pt（门槛 0.1 pt） |
 | 133 | 12 622 B | 角度误差 0.000013°，顶点误差 0.000013 pt |
 
-4 例单图 IR 都 ≤ 512 KiB；同进程两次构建 sha256 一致。tile 的尺寸 / 原点等于
-**整层 bbox**（与 SIL-833 的 `pattern()` 口径一致），内容首节点是铺满 bbox 的
+4 例单图 IR 都 ≤ 512 KiB；同进程两次构建 sha256 一致。**tile = 层 bbox
+（断言相等）**（与 SIL-833 的 `pattern()` 口径一致），内容首节点是铺满 bbox 的
 底色矩形；条纹 / 圆点 / 方阵都裁在 bbox 内。
 
 ### 双渲染器实测（`pixi run examples:sil1234:dual`）
@@ -945,6 +964,10 @@ bill_depth → flipper_length → body_mass，自正上方顺时针）、网格�
 门槛：基线采样偏差 ≤ 0.15 pt（计划 §6.10）、单图 IR ≤ 512 KiB、同进程两次构建
 sha256 一致；另断言 `mirror` 对称（`top + bottom == 0`）、相邻带严格相接、无负带宽、
 折线盖住整个数据范围。
+
+双渲染器腿（`pixi run examples:sil1209:b3-dual -- --row 22 --row 25`，与
+`viewer:parity` 同一份判据）实测：行 22 图级 **0.000%** / 均值 **0.010%**、
+行 25 图级 **0.000%** / 均值 **0.007%**，两例都过 0.5% / 1% 门槛。
 
 ### 两例的降级说明
 
@@ -1234,26 +1257,27 @@ pixi run examples:sil1209:theme:check       # IR ≤ 512 KiB + 两次构建 sha2
 是硬断言（R 的 `m > quantile(m, 0.6)` 是严格大于，示例用
 `np.nextafter(q, inf)` 抬阈值，不改 API 的 `≥` 语义）；单图 IR ≤ 512 KiB。
 
-### 为什么整组走 T3
+### T2：circlize 扇区角 / 流量宽（SIL-1240 接上）
 
-计划 §6.1 写 T2（`r-circlize`），只比「扇区与流量宽度」，ribbon 形状本来就走
-T3 视觉签收。仓库目前还没有 `refs-ext-layout`（由 SIL-1236 建），按计划 §2.1
-的兜底条款整组走 **T3**，阈值不降。`refs-ext-layout` 落地后：
+计划 §6.1 的 T2 是 `r-circlize`，只比「扇区起止角与流量宽度」。SIL-1240 建了
+`refs-ext-geom-circlize`（`r-circlize 0.4.18` + `ggplot2 4.0.3`），
+`tools/refs/layout_chord_ref.R` 用全矩阵跑 `chordDiagram()`，导出扇区角与每条
+流量的角宽。实测（`pixi run examples:sil1209:b3-refs:check`）：
 
-- 行 28 / 36 用 `read.csv()` + `chordDiagram()` / `chorddiag()` 出 `expected.png`，
-  比 PNG 2% / 1% 与扇区 / 流量宽度；
-- 行 27 是手写 `circos.link()` 的定制版（页面 122 源码），只比扇区与流量宽度；
-- 行 29–32 / 35 是 circlize 的通用环状图，参考图逐参数固定后按 PNG 2% / 1%；
-- ribbon 曲线仍按 T3 人工签收（计划 §6.1 原文）。
+| 行 | 扇区 | 流量 | 扇区角 max\|Δ\| | 流量宽 max\|Δ\| | 结论 |
+| ---: | ---: | ---: | ---: | ---: | --- |
+| 27 | 6 | 14 | 0.000° | 0.000° | ✅ T2 |
+| 28 | 25 | 100 | 0.000° | 0.000° | ✅ T2 |
+| 34 | 72（9 面板） | 152 | 0.000°（比角跨度） | 0.000° | ✅ T2 |
+| 36 | 4 | 16 | 0.000° | 0.000° | ✅ T2 |
 
-T2 参考未入库的理由只有「环境还没有 `refs-ext-layout`」这一条；布局口径与
-`--emit-data` 导出的 CSV 已经就位，接上 R 不用改布局代码。
+门槛 0.05°。三处参考口径差异（行 28 的 `big.gap` / 全局旋转、行 34 的零行和
+扇区顺序、行 27 的 reduce）写在 `docs/notes/layout.md` §15.3，不靠改阈值抹平。
+ribbon 形状仍按 T3：dual（`examples:sil1209:chord:dual`）四例图级 **0.000%**、
+均值 **0.002% / 0.004% / 0.002% / 0.002%**，过 0.5% / 1% 门槛。
 
-**证据腿归口**：`viewer:parity:report:check:measure` 需要 `viewer:build` 资产，
-本机没有 Chromium / `web/viewer/dist`，扩环境不在本子任务范围。本轮**双渲染器
-门槛 + 人工视觉签收待 `refs-ext-layout` / B2 收口承接，归口 SIL-1236**，与
-B2 的 33 例 parity 汇总、SIL-1221 的 T3 腿走同一条收口线，不随本子任务
-静默消失。
+**证据腿归口**：从 SIL-1236 转到这里——`refs-ext-geom` + `b3-refs` + `b3-dual`
+都在本任务交付，不再只靠一句话挂着。
 
 ### 复现
 

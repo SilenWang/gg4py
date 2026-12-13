@@ -401,6 +401,25 @@ def check() -> int:
     return 0
 
 
+def emit_data(directory: Path) -> int:
+    """把行 23 / 111 的输入写成 CSV（R ggpattern 参考图同源，SIL-1240）。"""
+    import csv
+
+    directory.mkdir(parents=True, exist_ok=True)
+    with (directory / "pattern-row-023.csv").open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["xValue", "yValue"])
+        writer.writerows(zip(AREA_X, AREA_Y, strict=True))
+    with (directory / "pattern-row-111.csv").open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["name", "val", "kind", "angle", "spacing"])
+        writer.writerows(
+            zip(BAR_NAMES, BAR_VALUES, BAR_PATTERNS, BAR_ANGLES, BAR_SPACING, strict=True)
+        )
+    print(f"wrote pattern-row-023.csv / pattern-row-111.csv 到 {directory}")
+    return 0
+
+
 def render(directory: Path) -> int:
     from gg4py import ggsave
 
@@ -418,7 +437,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--out", type=Path, default=Path(".pixi/sil1234"), metavar="DIR")
+    parser.add_argument("--emit-data", type=Path, metavar="DIR")
     options = parser.parse_args(argv)
+    if options.emit_data is not None:
+        return emit_data(options.emit_data)
     if options.check:
         return check()
     return render(options.out)

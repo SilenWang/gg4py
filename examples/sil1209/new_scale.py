@@ -8,13 +8,18 @@
                 + new_scale_colour() + scale_colour_gradient(...) + geom_line(aes(colour = "temp"))
 
 `new_scale_*()` 是 **opt-in**：不调用它时图层的 `scale_key` 为空，走 M1-4 的
-「一个美学一个标度」原路径（既有 case 逐字节不变）。本示例是 T2 证据的
-Python 侧：`docs/cases/sil1209-newscale-two-scales/` 与 R（ggplot2 4.0.3 +
-ggnewscale）同图对拍 PNG 2% / 均值 1%。
+「一个美学一个标度」原路径（既有 case 逐字节不变）。
+
+**档位是 T3，不是 T2**：`docs/cases/sil1209-newscale-two-scales/` 这个 case 从未
+建过，conda-forge 的 ggnewscale 0.5.2 与钉住的 ggplot2 4.0.3 组合会把 `group`
+映射打散（面积图变成 36 个组、36 个图例键），R 参考图不可信。按计划 §2.1 走
+T3：几何 / 图例断言 + 双渲染器门槛（`viewer:parity` 的 549 例矩阵没有这张图，
+所以有独立的 dual 入口，见下）。
 
 ```
 pixi run examples:sil1209:newscale          # 写 out/020-new-scale.{svg,png}
 pixi run examples:sil1209:newscale:check    # 两套标度 / 图例 / IR 预算 / 确定性
+pixi run examples:sil1209:newscale:dual     # 行 20 的 dual（resvg vs Chromium）
 ```
 """
 

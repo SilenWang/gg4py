@@ -1680,6 +1680,9 @@ pixi run test tests/test_layout_sankey.py
 
 ## 15. `B3-CHORD`：环状 / 弦图（SIL-1222，10 例；R Graph Gallery 行 27–36）
 
+本节编号顺延在 §14（SANKEY）之后，与 §13（EDGE）/ §14 共用 `tessellate()` 与
+「布局只输出列、绘制走现有 geom」的契约（§1.1 / §1.2）。
+
 代码：`src/ggcore/layout/chord.py`；示例：`examples/sil1209/layout_chord.py`
 （行 27–36）。10 例都是同一套「圆周分弧 + 轨道 + 连线」的定制，所以交付
 **一个 API + 10 个示例**：`chord_layout()` 管矩阵 / 边表 → 弦图，
@@ -1734,7 +1737,7 @@ pixi run test tests/test_layout_sankey.py
   是每条轨道的高度（npc）或条数；`circular_points()` 的 `y` 用 `ylim` 归一化
   到轨道内 → 外。
 
-### 15.3 数据与期望图来源（T2 未接入 → T3）
+### 15.3 数据与期望图来源（T2 已接入：扇区角 / 流量宽度）
 
 - **原始出处**：R Graph Gallery 弦图页的 10 个例子——行 27/28 = 页面 122 /
   123（`migest` 移民矩阵与 20×5 邻接矩阵），29–32 = 224/225/226/227（基本
@@ -1748,31 +1751,41 @@ pixi run test tests/test_layout_sankey.py
   API 的 `reduce` 语义是「≥ reduce」，示例把阈值取成 `np.nextafter(q, inf)`
   以保留 14 条；`--check` 对行 27 硬断言 `links == 14`，防止回退。
   `--emit-data DIR` 导出每例输入 CSV，R 侧直接 `read.csv()`。
-- **为什么是 T3**：计划 §6.1 写 T2（`r-circlize`），但本仓库的 `pixi.toml`
-  还没有 `refs-ext-layout` feature/environment（由 SIL-1236 建）。按计划 §2.1
-  的兜底条款，10 例全部按 **T3** 交付：几何断言（分弧 / 流量宽度 / ribbon
-  偏差 / 标签）+ 双渲染器门槛 + 人工视觉签收。**阈值不降**：T2 落地后只比
-  「扇区起止角与流量宽度」（`r-circlize` 的 `chordDiagram()` 输出），ribbon
-  形状仍走 T3 人工签收——这是计划 §6.1 的原话。
-- **证据腿归口**：`viewer:parity:report:check:measure` 需要 `viewer:build`
-  资产（本机没有 Chromium / `web/viewer/dist`，扩环境不在本子任务范围），
-  所以本轮**双渲染器门槛 + 人工视觉签收待 `refs-ext-layout` / B2 收口承接，
-  归口 SIL-1236**——与 B2 的 33 例 parity 汇总、1221 的 T3 腿同一条收口线，
-  不随 SIL-1222 单独静默消失。
-- `refs-ext-layout` 落地后，最小对拍片段（以行 28 为例）：
+- **T2 归口（SIL-1240 接上）**：计划 §6.1 的 T2 是 `r-circlize`，只比
+  「扇区起止角与流量宽度」。SIL-1240 建了 `refs-ext-geom-circlize`
+  environment（`r-circlize 0.4.18` + `ggplot2 4.0.3` + `svglite`，独立
+  solve-group），`tools/refs/layout_chord_ref.R` 用 **全矩阵** 跑
+  `chordDiagram()` 并导出扇区角与每条流量的角宽：
 
-  ```r
-  library(circlize)
-  df <- read.csv("row-028.csv")
-  m <- xtabs(value ~ source + target, data = df)
-  png("expected.png", width = 4.8, height = 4.8, units = "in", res = 96)
-  chordDiagram(m, transparency = 0.5)
-  dev.off()
+  - 行 27 / 36：方阵，`start.degree = 90`、`clock.wise = TRUE`、gap 4° / 2°，
+    与 `chord_layout()` 的 `gap_degree` 同值；
+  - 行 28：20×5 非方阵。circlize 的默认是 `big.gap = 10`（行组与列组之间）+
+    `small.gap = 1`（组内），本实现只有均匀 `gap_degree`，所以 R 侧显式把
+    `small.gap` / `big.gap` 都设成 1 才是同一口径；**源站页面用默认 10/1**，
+    这一层版式差异记在这里。
+  - 行 34：9 个 8×8 矩阵里有「行和为 0、只有入向」的扇区，circlize 会把它们从
+    行组挪到列组之后（扇区顺序不同）；所以这一例比每个扇区的**角跨度**与流量
+    角宽，不比起止角。非方阵还有一处全局旋转（20×5 实测 +3.25°，随
+    `nr − nc` 线性变化），参考脚本把首扇区归一化回 90° 再写 CSV——全局旋转不是
+    版式差异。
+  - 行 27 的 R 页面先 `subset(m > quantile(m, 0.6))` 再画，扇区会跟着缩小；
+    本仓库的 `reduce` 口径是「扇区不变、丢掉的流量留空档」，所以只比与 reduce
+    无关的扇区角与流量角宽，**不比流量的起止位置**。
+
+  实测（`pixi run examples:sil1209:b3-refs:check`）：行 27 / 28 / 34 / 36 的
+  扇区角最大偏差 **0.000°**、流量角宽最大偏差 **0.000°**（门槛 0.05°），
+  四例都是 ✅ T2。ribbon 形状仍按 T3 双渲染器 + 人工视觉签收。
+- **证据腿归口**：ribbon 形状与标签的两渲染器腿归 **SIL-1240**
+  （`examples:sil1209:b3-dual`，行 27/28/34/36 的 dual 数字见 §15.4），
+  不再只靠本条文字挂着。
+- 复跑命令：
+
+  ```bash
+  pixi run examples:sil1209:chord-data     # 导出 row-027/028/034/036.csv
+  pixi run -e refs-ext-geom-circlize refs:ext-geom:chord
+  pixi run examples:sil1209:b3-refs        # 重写 manifest-b3.json
+  pixi run examples:sil1209:b3-refs:check   # 只复算、比对阈值
   ```
-
-  行 27 是手写 `circos.link()` 的定制版（页面 122 的源码），行 36 是
-  `chorddiag(m, groupColors = ...)` 的静态首帧；两者都只比扇区与流量宽度，
-  不比 ribbon 曲线。
 
 ### 15.4 验收与实测
 
@@ -1803,6 +1816,16 @@ pixi run test tests/test_layout_sankey.py
 
 组合图（行 31 的 2×2、行 34 的 3×3）是 `wrap_plots()` 的 `Patchwork`，不能
 直接走 `build_scene()`，IR 预算按面板求和；出图仍是整张组合图。
+
+双渲染器腿（`pixi run examples:sil1209:chord:dual`，同一份 `run_scene()` 口径：
+涂色集合相等、墨迹包围盒 ≤1 pt、墨迹对称差 ≤0.5%、均值 ≤1%）：
+
+| 行 | 图级差 | 均值差 | 涂色 | 结论 |
+| ---: | ---: | ---: | ---: | --- |
+| 27 | 0.000% | 0.002% | 16:16 | ✅ pass |
+| 28 | 0.000% | 0.004% | 21:21 | ✅ pass |
+| 34 | 0.000% | 0.002% | 20:20 | ✅ pass |
+| 36 | 0.000% | 0.002% | 11:11 | ✅ pass |
 
 ### 15.5 复现
 

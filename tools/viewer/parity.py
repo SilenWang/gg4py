@@ -92,7 +92,14 @@ _PAINTED = {
 #: 画，查看器直接内联），把缺省黑色算进来会让「整页只有一张位图」的 case 凭空多
 #: 一种颜色（SIL-867：`geom-raster` 涂色集合 1:2，位图本身像素差 0.000%）。
 #: 参与「涂色集合」的属性（只留颜色与透明度，见模块头的理由）。
-_STYLE_KEYS = ("fill", "fill-opacity", "stroke", "stroke-opacity", "opacity")
+_STYLE_KEYS = (
+    "fill",
+    "fill-opacity",
+    "stroke",
+    "stroke-opacity",
+    "stroke-width",
+    "opacity",
+)
 #: SVG 的层叠缺省值（skia 只写与缺省不同的属性，查看器会写全）。
 _DEFAULTS = {
     "fill": "#000000",
@@ -102,14 +109,30 @@ _DEFAULTS = {
     "opacity": "1",
 }
 
+#: CSS / SVG 具名色 → 十六进制。B3 的 theme 预览（SIL-1240）里 ggthemes 的
+#: `excel` 主题写 `silver`，查看器侧原样输出、skia 侧落 `#c0c0c0`；不归一化
+#: 就会把同一颜色当成两种。
 _NAMED_COLOURS = {
     "white": "#ffffff",
     "black": "#000000",
     "red": "#ff0000",
     "green": "#008000",
     "blue": "#0000ff",
+    "silver": "#c0c0c0",
+    "gray": "#808080",
+    "grey": "#808080",
     "transparent": "none",
 }
+
+
+def _alpha_key(alpha: float) -> str:
+    """不透明度的比较键：保留 2 位小数。
+
+    查看器把 `fill-opacity="0.55"` 落成 `rgba(..., 140/255)` → 0.549，skia 侧
+    仍是 0.55；两位小数是肉眼不可分的量化（SIL-1240 的 sankey 6 例）。
+    """
+    value = round(float(alpha), 2)
+    return "0" if value == 0 else f"{value:g}"
 
 
 @dataclass
@@ -249,7 +272,8 @@ def _painted_colours(element: ET.Element, inherited: dict[str, str]) -> set[tupl
             if colour == "none":
                 continue
             alpha = group * float(style.get(opacity_key, "1") or 1)
-            found.add((colour, f"{round(alpha, 3):g}"))
+            if alpha > 0:
+                found.add((colour, _alpha_key(alpha)))
     for child in element:
         found |= _painted_colours(child, style)
     return found
@@ -299,19 +323,25 @@ def normalised_palette(svg_path: Path) -> set[tuple[str, str]]:
     def add_paint(colour: str, alpha: float) -> None:
         reference = _URL_REF.match(colour)
         if reference is None:
-            palette.add((colour, f"{round(alpha, 3):g}"))
+            if alpha > 0:
+                palette.add((colour, _alpha_key(alpha)))
             return
         key = reference.group(1)
         if key in gradients:
             for stop_colour, stop_opacity in gradients[key]:
-                palette.add((stop_colour, f"{round(alpha * float(stop_opacity), 3):g}"))
+                value = alpha * float(stop_opacity)
+                if value > 0:
+                    palette.add((stop_colour, _alpha_key(value)))
             return
         if key in patterns:
             for inner_colour, inner_alpha in patterns[key]:
-                palette.add((inner_colour, f"{round(alpha * float(inner_alpha), 3):g}"))
+                value = alpha * float(inner_alpha)
+                if value > 0:
+                    palette.add((inner_colour, _alpha_key(value)))
             return
         # 引用不到定义（例如 mask）：保留原样，让集合差自己报出来。
-        palette.add((colour, f"{round(alpha, 3):g}"))
+        if alpha > 0:
+            palette.add((colour, _alpha_key(alpha)))
 
     def walk(element: ET.Element, inherited: dict[str, str]) -> None:
         tag = _local(element.tag)
@@ -320,9 +350,19 @@ def normalised_palette(svg_path: Path) -> set[tuple[str, str]]:
         style = _element_style(element, inherited)
         if tag in _PAINTED:
             group = float(style.get("opacity", "1") or 1)
+            # 线宽 0 的描边画不出任何东西：skia 侧直接不落节点（SIL-1240 的
+            # sankey 用 `linewidth = 0` 的纸色描边当带底），查看器侧仍会输出一条
+            # `stroke="white" stroke-width="0"`。像素完全一致，这类不可见描边
+            # 不该算进「涂色集合」。
+            try:
+                stroke_width = float(style.get("stroke-width", "1") or 1)
+            except ValueError:
+                stroke_width = 1.0
             for role, opacity_key in (("fill", "fill-opacity"), ("stroke", "stroke-opacity")):
                 colour = style.get(role, _DEFAULTS[role])
                 if colour == "none":
+                    continue
+                if role == "stroke" and stroke_width <= 0:
                     continue
                 alpha = group * float(style.get(opacity_key, "1") or 1)
                 add_paint(colour, alpha)
