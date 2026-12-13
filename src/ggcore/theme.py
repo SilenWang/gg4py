@@ -2229,8 +2229,9 @@ theme_gray = theme_grey
 # - `theme_fivethirtyeight()` / `theme_wsj()` / `theme_stata()` 从
 #   `theme_grey()` 派生（上游 `theme_foundation()`：先抹掉所有元素的
 #   `colour` / `fill`，再给根元素 line/rect/text 重新上色）；
-# - `theme_economist()` 与 `theme_hc()` 是局部主题：上游只写覆盖，解析时才落到
-#   调用方的默认主题上（ggcore 的 `resolve_theme()` 以 `theme_get()` 为底）。
+# - `theme_economist()` 从裸 `theme()` 起写覆盖，但上游最后传了 `complete = TRUE`，
+#   是完整主题；只有 `theme_hc()` 是 partial（解析时才落到调用方的默认主题上，
+#   ggcore 的 `resolve_theme()` 以 `theme_get()` 为底）。
 #
 # 只复刻颜色 / 字号 / 线宽 / 网格 / 边距；字体族按上游参数透传，但仓库不打包
 # serif / mono 字面（见 docs/notes/theme.md「回退与跳过项」），所以示例不换字体。
@@ -2648,9 +2649,9 @@ def theme_stata(
 ) -> Theme:
     """ggthemes `theme_stata()`：Stata 的 `s2color` 默认配色。
 
-    ggthemes 7.0 另外提供 `s2mono` / `s1color` / `stcolor` / `stsj` 等 13 种
-    scheme；本次只复刻默认的 `s2color`（issue 的 8 主题清单没有要求其它
-    scheme），其它取值会明确报错而不是静默给错配色。
+    ggthemes 7.0 另外提供 `s2mono` / `s1color` / `stcolor` / `stsj` 等 12 种
+    scheme（13 种含默认 `s2color`）；本次只复刻默认的 `s2color`（issue 的 8
+    主题清单没有要求其它 scheme），其它取值会明确报错而不是静默给错配色。
     """
     scheme = "s2color" if scheme is None else scheme
     if scheme != "s2color":

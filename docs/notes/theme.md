@@ -219,8 +219,9 @@ build_plot(plt).layers[0].data["stroke"]  # 1.5（= base_size / 22）
 
 `theme_foundation()` 的语义照抄上游：先抹掉 `theme_grey()` 里每个元素的
 `colour` / `fill`（解析时从根元素继承），再给 `line` / `rect` / `text` 重新上色。
-`theme_economist()` / `theme_hc()` 是 **partial**：`resolve_theme()` 以
-`theme_get()`（默认 `theme_grey()`）为底合并；其余 6 个是 `complete`。
+只有 `theme_hc()` 是 **partial**：`resolve_theme()` 以 `theme_get()`（默认
+`theme_grey()`）为底合并；其余 7 个（含 `theme_economist()`，上游函数体最后
+传了 `complete = TRUE`）都是 `complete`。
 `theme_stata()` 的 12 个非默认 scheme 未纳入本次范围，传其它值会明确报
 `ThemeError`，不静默给错配色。
 

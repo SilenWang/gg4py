@@ -56,8 +56,9 @@ preview <- function(base_theme) {
     # 字体是本次的「跳过项」（仓库不打包上游主题点名的字体，见
     # docs/notes/theme.md）。T2 的像素口径只比背景 / 面板 / 网格 / 轴线 /
     # 边距；文本颜色与字号由主题参数表逐项对拍，不靠 PNG。
-    # 把 colour 设成 NA（而不是 blank）：主题可能显式定义了叶子元素
-    # （`axis.text.x` 等），blank 父元素时子元素仍按自己的定义画。
+    # `HIDE_TEXT` 列到的是**叶子**元素（`axis.text.x` / `axis.title.y` 等），
+    # 直接 `element_blank()` 每一条：只 blank 父元素不够，子元素会按自己的
+    # 定义继续画。Python 侧 `theme_ggthemes.py` 用同一张表、同样 blank。
     do.call(theme, stats::setNames(
       lapply(HIDE_TEXT, function(name) element_blank()),
       HIDE_TEXT
