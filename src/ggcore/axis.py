@@ -379,16 +379,49 @@ def axis_breaks(scale: Any, params: Any, axis: str) -> tuple[tuple[Any, ...], tu
     """
     breaks = tuple(scale.breaks())
     labels = tuple(scale.labels())
-    if bool(getattr(scale, "discrete", False)) or not hasattr(scale, "breaks_in"):
+    if not bool(getattr(scale, "discrete", False)) and hasattr(scale, "breaks_in"):
+        continuous = getattr(params, "continuous_ranges", None)
+        if continuous is not None and axis in continuous:
+            low, high = continuous[axis]
+            sized = tuple(scale.breaks_in(low, high))
+            if sized != breaks:
+                breaks, labels = sized, tuple(scale.labels_in(sized))
+    return _drop_break_gap(params, axis, breaks, labels)
+
+
+def _drop_break_gap(
+    params: Any,
+    axis: str,
+    breaks: tuple[Any, ...],
+    labels: tuple[Any, ...],
+) -> tuple[tuple[Any, ...], tuple[Any, ...]]:
+    """断轴：丢掉落在断口里的主刻度（标签一并丢，保持一一对应）。
+
+    `coord_break()` 的面板映射在断口里返回 NaN，位置层本来也会过滤；这里显式
+    过滤一次，是为了让"断口处没有刻度 / 网格线"成为轴阶段的契约（次要刻度
+    不经过 `axis_breaks()`，仍靠 `position_of()` 的 NaN 过滤）。
+    """
+    mapping = getattr(params, "breaks", None)
+    if not mapping:
         return breaks, labels
-    continuous = getattr(params, "continuous_ranges", None)
-    if continuous is None or axis not in continuous:
+    brk = mapping.get(axis)
+    if brk is None:
         return breaks, labels
-    low, high = continuous[axis]
-    sized = tuple(scale.breaks_in(low, high))
-    if sized == breaks:
-        return breaks, labels
-    return sized, tuple(scale.labels_in(sized))
+    kept_breaks: list[Any] = []
+    kept_labels: list[Any] = []
+    for value, label in zip(breaks, labels, strict=True):
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            # 离散 / 非数值断点不属于断轴口径，原样保留。
+            kept_breaks.append(value)
+            kept_labels.append(label)
+            continue
+        if brk.in_gap(number):
+            continue
+        kept_breaks.append(value)
+        kept_labels.append(label)
+    return tuple(kept_breaks), tuple(kept_labels)
 
 
 def _tick_positions(
