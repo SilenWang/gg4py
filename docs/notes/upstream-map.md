@@ -106,6 +106,13 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 | --- | --- | --- | --- | --- |
 | `ggcore.coord` | `R/coord-cartesian-.R:78`、`R/coord-fixed.R`、`R/coord-flip.R`、`R/coord-transform.R`、`R/coord-polar.R`、`R/coord-radial.R`、`R/coord-sf.R`、`R/coord-map.R` | `coord_cartesian()` / `coord_fixed()` / `coord_equal()` / `coord_flip()` / `coord_trans()` / `coord_polar()` / `coord_radial()` / `coord_sf()` / `coord_map()` / `coord_quickmap()` | 部分实现 | 缺口：`coord_map()` / `coord_sf()` 的 mapproj 只移植了 `mercator` / `azequalarea`，其它投影显式报 `CoordError`；极坐标下的 `coord_munch` 只覆盖 rect / polygon 图层。其余范围 / expand / clip / 越界计数见 `docs/notes/coord.md` §8 |
 
+## layout
+
+| Python 模块 | 上游文件:行 | 上游符号 | 状态 | 依据 / 缺口 |
+| --- | --- | --- | --- | --- |
+| `ggcore.layout` | — | 布局算法包：`PackResult` / `pack_circles()` / `pack_hierarchy()` / `relax_overlaps()` | 部分实现 | SIL-1218（计划 §5.4）先落地圆装箱；venn / tree / treemap / pairs / heatmap 由 SIL-1215–1220 补。坐标契约见 `docs/notes/layout.md` §1 |
+| `ggcore.layout.pack` | packcircles 的 front-chain（Wang et al. 2006）、`d3.pack` 的层级半径口径 | `pack_circles()` / `pack_hierarchy()` / `relax_overlaps()` / `PackNode` / `PackResult` | 已实现 | SIL-1218：几何 / 跨进程确定性 / 性能在 `tests/test_layout_pack.py`（25 条）与 `pixi run bench:layout-pack`；8 例见 `examples/sil1209/layout_pack.py`，口径 `docs/notes/layout.md` §2 |
+
 ## facet
 
 | Python 模块 | 上游文件:行 | 上游符号 | 状态 | 依据 / 缺口 |

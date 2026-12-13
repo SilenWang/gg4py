@@ -202,3 +202,46 @@ pixi run gate:pyodide                       # 544 条 case 在 CPython / Pyodide
 pixi run -e refs examples:sil1209:refs      # 重画 12 张 expected.svg（需 R 4.5.3）
 pixi run cases:matrix                       # 逐例渲染 + 像素对拍 + 重写 matrix.md
 ```
+
+## B2-PACK · 圆装箱布局（8 例，SIL-1218）
+
+代码 `examples/sil1209/layout_pack.py`；布局在 `src/ggcore/layout/pack.py`，
+坐标契约与算法写在 `docs/notes/layout.md` 的 PACK 一节。逐例一个 `plot_<行号>()`，
+行号即 SIL-1196 158 行清单的 `seq`。
+
+| 行 | 原例（R Graph Gallery / SRplot） | 函数 | 档 | 产物 | 说明 |
+| ---: | --- | --- | --- | --- | --- |
+| 88 | Basic circle packing with one level | `plot_88` | T3 | `out/088-pack-basic-one-level.*` | 15 个命名圆 + 根圆 |
+| 89 | Circle packing customization with R | `plot_89` | T3 | `out/089-pack-custom-flat.*` | 按 4 类上色 |
+| 90 | Circle packing customization with R（同名第二例） | `plot_90` | T3 | `out/090-pack-custom-flat-twins.*` | 按值分箱 + 粗描边 |
+| 91 | Basic Circle packing with several hierarchy level | `plot_91` | T3 | `out/091-pack-hierarchy.*` | 3 组 / 7 子组 / 16 叶 |
+| 92 | Customized Circle packing with R and ggraph | `plot_92` | T3 | `out/092-pack-custom-hierarchy.*` | 层级 + 全部叶子标签 |
+| 93 | Circular packing with hidden first level of hierarchy | `plot_93` | T3 | `out/093-pack-hidden-first-level.*` | 只画叶子 + 组标签 |
+| 94 | Zoomable circle packing with R and circlePacker | `plot_94` | T3 | `out/094-pack-zoomable-first-frame.*` | 只画前两层的静态首帧 |
+| 157 | circle packing（SRplot） | `plot_157` | T3 | `out/157-pack-srplot.*` | 20 项单层 + 浅色 5 类 |
+
+### 为什么整组走 T3
+
+计划 §5.4 把圆装箱归到 **T2**（`r-packcircles`），只比「包含 / 半径」，位置走
+**T3** 视觉签收——迭代解不唯一。仓库目前没有 `refs-ext`（r-packcircles）环境，
+与上面蜂群两例同一兜底口径：
+
+- 几何不变量是**数值断言**，不是肉眼签收：包含于根圆、非祖先不重叠（交叠面积
+  ≤ 1e-6）、叶子半径比 ∝ √value（相对误差 ≤ 1e-6）；`--check` 逐例断言，
+  `tests/test_layout_pack.py` 另有 25 条单测（含**真起两个子进程**比跨进程 sha256）；
+- 8 例 IR 都过双渲染器门槛（`pixi run gate:pyodide` 覆盖全量 case）；
+- 参考图仍是「同一份坐标用核心 geom 画出来」的视觉基线。
+
+`refs-ext` 落地后应补 8 条的 T2 参考（PNG 2% / 1%），位置差异仍按 T3 签收。
+
+### 复现
+
+```bash
+pixi run examples:sil1209:pack            # 逐例写 out/<行号>-<slug>.{svg,png}
+pixi run examples:sil1209:pack -- --only 91
+pixi run examples:sil1209:pack:check      # IR ≤ 512 KiB + 包含 / 不重叠 / 半径比
+pixi run bench:layout-pack                # 1k ≤ 1.2 s、5k 只要求不崩
+```
+
+性能实测（本机）：1k 圆 0.56 s、5k 圆 ≈ 10 s；口径与门槛写在
+`docs/notes/layout.md` §2.3。**不挂进 `check`**：数字随 runner 抖动。
