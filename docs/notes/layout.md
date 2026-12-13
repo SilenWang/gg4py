@@ -1677,3 +1677,139 @@ pixi run examples:sil1209:sankey -- --only 44
 pixi run examples:sil1209:sankey:check    # 6 例 T3 断言 + 实测数字
 pixi run examples:sil1209:sankey -- --sha # 跨进程比 IR sha256
 pixi run test tests/test_layout_sankey.py
+
+## 15. `B3-CHORD`：环状 / 弦图（SIL-1222，10 例；R Graph Gallery 行 27–36）
+
+代码：`src/ggcore/layout/chord.py`；示例：`examples/sil1209/layout_chord.py`
+（行 27–36）。10 例都是同一套「圆周分弧 + 轨道 + 连线」的定制，所以交付
+**一个 API + 10 个示例**：`chord_layout()` 管矩阵 / 边表 → 弦图，
+`circular_layout()` 管通用环状轨道，`circular_points()` / `circular_rect()` /
+`circular_axis()` / `link_ribbons()` 把数据列接到轨道与手动连线上。
+
+### 15.1 算法（对齐 circlize 的口径）
+
+1. **扇区大小**：方阵取 `行和 + 列和`（circlize `chordDiagram()` 的
+   `sum = rowSum + colSum`）；非方阵的纯起点扇区取行和、纯终点扇区取列和。
+   `gap_degree` 是相邻扇区的角度缝，`n` 个扇区留 `n` 条缝，总弧长
+   `360 - n·gap`；弧长按 `value` 精确分摊（端点角度由公式直接算，不走采样）。
+2. **方向**：默认 `clockwise`（`clock.wise = TRUE`），从 `start_degree` 顺时针；
+   `counterclockwise` 反过来。行 35 用 0° 逆时针，让扇区 a 正好落在第一象限。
+3. **扇区内的 x 轴**：`[0, 行和 + 列和]`。**入向流量**占 `[0, 列和]`，**出向
+   流量**占 `[列和, 列和 + 行和]`，两者各自按矩阵行 / 列序累加——这是行 122
+   `circos.link()` 手写与行 123 `chordDiagram()` 共用的一套坐标。
+4. **ribbon**：端点落在扇区内弧 `r = radius - track_height` 上，两条边界是三次
+   Bézier，控制点 `(1 - link_height) × 端点`（默认 1 → 圆心）。离散统一走
+   `ggcore.layout.tessellate()`，`max_chord_error` 按 **0.15 pt = 1/144×0.15
+   npc** 传入，所以「ribbon 边界与理想曲线偏差」由构造保证 ≤ 0.15 pt。
+   自环（`source == target`）连接同一扇区的出向半区与入向半区。
+5. **`reduce`**：只画 `≥ reduce` 的流量；被丢掉的流量**不再占用弧位**（留空
+   档），扇区大小仍按完整矩阵。与行 122 的「先定扇区、再按 60% 分位筛连线」
+   一致。`link_order="value"` 按流量降序 + 稳定序画（行 27 用）。
+6. **标签**：锚点在最外圈外 `label_pad`，沿切线旋转；`θ ∈ (90°, 270°)` 时翻
+   180° 并把 `hjust` 置 1，文字不会倒置、也压不到弧。`label_pad` 是按字号
+   取的经验值（不是断言）：取 `≥ 2 × 字号` 时视觉留白足够，3 pt 字号约
+   0.042 npc，默认 0.05、行 27 取 0.09；`--check` 实际断言的是锚点半径
+   ≥ `radius + label_pad` 与角度在 `[-90°, 90°]` 两条（见 §15.4）。
+7. **刻度**（`circular_axis()`）：`major` 可以给数量（等分）或绝对刻度值
+   （行 27 传 `np.arange(0, 75, 5)` 覆盖最大扇区，`circular_axis()` 再按各
+   扇区 `xlim` 过滤，等价 R 的逐扇区 `seq(0, floor(xmax), 5)`：Australia 到
+   60、China 到 45、Japan 到 55）；`direction="outside"` 是 `h="top"`，
+   `"inside"` 是 `h="bottom"`（行 35）。刻度值不做 R 的 `pretty()`，等分口径
+   写死在这里。
+
+确定性：没有随机数、没有哈希序；同一输入跨进程 `sha256` 相同
+（`tests/test_layout_chord.py` 用子进程对拍）。环状轮廓按 0.5° 步长采样，扇区
+端点角度**不受采样影响**（公式直接算），所以 0.05° 门槛是构造性的。
+
+### 15.2 输入形态
+
+- `chord_layout(matrix)`：二维非负矩阵；`shape` 相同且 `names` 单列表时是方阵
+  （行列共用一个扇区）。未命名的方阵默认名字 `1..n`；非方阵默认
+  `row-*` / `col-*`，且行名、列名**不允许重名**（否则一个扇区同时代表起点和
+  终点，语义有歧义）。
+- `chord_layout(edges=[(src, dst, value)])`：边表 → 方阵；重复边按 `table()`
+  口径**求和**；起点 / 终点集合必须一致。
+- `{起点: {终点: 值}}` 的映射同样接受（缺项按 0）。
+- `circular_layout({扇区: x 数据列})`：扇区弧长 ∝ `xmax - xmin`；`tracks`
+  是每条轨道的高度（npc）或条数；`circular_points()` 的 `y` 用 `ylim` 归一化
+  到轨道内 → 外。
+
+### 15.3 数据与期望图来源（T2 未接入 → T3）
+
+- **原始出处**：R Graph Gallery 弦图页的 10 个例子——行 27/28 = 页面 122 /
+  123（`migest` 移民矩阵与 20×5 邻接矩阵），29–32 = 224/225/226/227（基本
+  环状图、定制、图表类型、多轨道），33 = 228（`circos.link()` 点 / 区 / 区），
+  34 = 229（`layout(1:9)` 九宫格），35 = 230（`canvas.xlim/ylim` 局部圆），
+  36 = chorddiag 交互首帧。
+- **数据同源**：行 27 用页面 122 的移民矩阵（÷1e4）与 `r/g/b` 列配色，行 36
+  用 chorddiag 文档的 4×4 发色矩阵，逐值与 R 源码一致；其余用固定 seed 的
+  合成数据（`default_rng(行号)`），因为 R 原文本身就是 `sample()` /
+  `runif()`。行 27 的流量裁剪按 R 的 `m > quantile(m, 0.6)`（**严格大于**）：
+  API 的 `reduce` 语义是「≥ reduce」，示例把阈值取成 `np.nextafter(q, inf)`
+  以保留 14 条；`--check` 对行 27 硬断言 `links == 14`，防止回退。
+  `--emit-data DIR` 导出每例输入 CSV，R 侧直接 `read.csv()`。
+- **为什么是 T3**：计划 §6.1 写 T2（`r-circlize`），但本仓库的 `pixi.toml`
+  还没有 `refs-ext-layout` feature/environment（由 SIL-1236 建）。按计划 §2.1
+  的兜底条款，10 例全部按 **T3** 交付：几何断言（分弧 / 流量宽度 / ribbon
+  偏差 / 标签）+ 双渲染器门槛 + 人工视觉签收。**阈值不降**：T2 落地后只比
+  「扇区起止角与流量宽度」（`r-circlize` 的 `chordDiagram()` 输出），ribbon
+  形状仍走 T3 人工签收——这是计划 §6.1 的原话。
+- **证据腿归口**：`viewer:parity:report:check:measure` 需要 `viewer:build`
+  资产（本机没有 Chromium / `web/viewer/dist`，扩环境不在本子任务范围），
+  所以本轮**双渲染器门槛 + 人工视觉签收待 `refs-ext-layout` / B2 收口承接，
+  归口 SIL-1236**——与 B2 的 33 例 parity 汇总、1221 的 T3 腿同一条收口线，
+  不随 SIL-1222 单独静默消失。
+- `refs-ext-layout` 落地后，最小对拍片段（以行 28 为例）：
+
+  ```r
+  library(circlize)
+  df <- read.csv("row-028.csv")
+  m <- xtabs(value ~ source + target, data = df)
+  png("expected.png", width = 4.8, height = 4.8, units = "in", res = 96)
+  chordDiagram(m, transparency = 0.5)
+  dev.off()
+  ```
+
+  行 27 是手写 `circos.link()` 的定制版（页面 122 的源码），行 36 是
+  `chorddiag(m, groupColors = ...)` 的静态首帧；两者都只比扇区与流量宽度，
+  不比 ribbon 曲线。
+
+### 15.4 验收与实测
+
+`pixi run examples:sil1209:chord:check`（已挂进 `pixi run check` 的
+`depends-on`）复跑四条断言并打印数字：
+
+| 行 | 扇区 | 连线 | 总弧长 | ribbon 偏差 | 单图 IR | 说明 |
+| ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 27 | 6 | 14 | 336.0° | 0.0721 pt | 76.0 KiB | `> 60%` 分位裁到 14 条，gap 4° |
+| 28 | 25 | 100 | 335.0° | 0.0688 pt | 127.5 KiB | 20×5 邻接矩阵 |
+| 29 | 8 | — | 352.0° | — | 33.7 KiB | 圆环散点 + 刻度 |
+| 30 | 8 | — | 352.0° | — | 35.1 KiB | 加高轨道 + 浅紫背景 |
+| 31 | 8 | — | 352.0° | — | 154.5 KiB | 4 面板 IR 之和 |
+| 32 | 8 | — | 352.0° | — | 87.4 KiB | 3 轨道 |
+| 33 | 8 | 3 | 352.0° | — | 22.1 KiB | 3 条手动连线 |
+| 34 | 8 | 152 | 344.0° | 0.0692 pt | 377.1 KiB | 9 面板 IR 之和 |
+| 35 | 4 | — | 360.0° | — | 7.7 KiB | 局部圆（第一象限） |
+| 36 | 4 | 16 | 352.0° | 0.0741 pt | 41.6 KiB | 静态首帧 |
+
+门槛：扇区起止角由公式算出（0.05° 门槛是构造性的）；ribbon 偏差 ≤ 0.15 pt；
+标签锚点半径 ≥ `radius + label_pad` 且角度在 `[-90°, 90°]`；行 27 的
+`links == 14` 是硬断言；刻度上界也是硬断言：每扇区最大 major 刻度 =
+`step × floor(xmax / step)`（即 R `tail(seq(0, floor(xmax), step), 1)`，行 27
+实测 Australia 60 / China 45 / Japan 55）；单图 IR ≤ 512 KiB。
+`tests/test_layout_chord.py` 另有 28 条单测：分弧 / 出向入向偏移 /
+`reduce` 留空档 / 自环 / 边表与矩阵等价 / 非方阵 / 刻度 / 多边形闭合 /
+跨进程 sha256。
+
+组合图（行 31 的 2×2、行 34 的 3×3）是 `wrap_plots()` 的 `Patchwork`，不能
+直接走 `build_scene()`，IR 预算按面板求和；出图仍是整张组合图。
+
+### 15.5 复现
+
+```bash
+pixi run examples:sil1209:chord          # 10 例 → out/<行号>-<slug>.svg|png
+pixi run examples:sil1209:chord:check    # 分弧 / ribbon / 标签 / IR 断言
+pixi run test -- tests/test_layout_chord.py
+pixi run gate:imports                    # 布局包仍是 numpy-only
+pixi run examples:sil1209:chord -- --emit-data .pixi/sil1209-data
+```

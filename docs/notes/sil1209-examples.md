@@ -1191,3 +1191,78 @@ pixi run examples:sil1209:theme:check       # IR ≤ 512 KiB + 两次构建 sha2
 这 8 张是**主题**的 T2 参考图，不是新的图形 case：同一份数据/geom 只是换主题，
 进 `docs/cases/` 会让矩阵与快照清单无谓增长。参考图与 SVG 都落在
 `tests/fixtures/theme_png/`，由 `tests/test_theme_png_parity.py` 使用。
+
+## B3-CHORD · 环状 / 弦图（10 例，SIL-1222）
+
+计划 §6.1、行 27–36。代码 `src/ggcore/layout/chord.py`（纯 numpy：圆周分弧 +
+间隙 + 排序 + 三次 Bézier ribbon），示例 `examples/sil1209/layout_chord.py`。
+10 例是同一套「分弧 + 轨道 + 连线」的定制，所以是**一个 API + 10 个示例**：
+`chord_layout()` 管矩阵 / 边表 → 弦图，`circular_layout()` 管通用环状轨道，
+`circular_points()` / `circular_rect()` / `circular_axis()` / `link_ribbons()`
+把数据列接到轨道与手动连线上。不改 IR / 渲染器、不新增 geom。
+
+| 行 | 原例（R Graph Gallery） | 函数 | 画法 | 档 |
+| ---: | --- | --- | --- | --- |
+| 27 | Advanced chord diagram（migration，页面 122） | `plot_27` | 移民矩阵；严格 `> 60%` 分位裁到 14 条、按流量大小绘制、扇区白条 + 刻度 | T3 |
+| 28 | Advanced chord diagram（adjacency，页面 123） | `plot_28` | 20×5 矩阵、25 扇区、半透明 ribbon | T3 |
+| 29 | Introduction to the circlize package（224） | `plot_29` | 8 扇区圆环散点 + 刻度 | T3 |
+| 30 | Circular chart customization（225） | `plot_30` | 加高轨道、浅紫背景、外置刻度 + 次刻度 | T3 |
+| 31 | Available circular chart types（226） | `plot_31` | 2×2：散点 / 折线 / 竖线 / 直方图 | T3 |
+| 32 | Circular chart with several tracks（227） | `plot_32` | 3 条轨道（散点 / 大点 / 竖线），只首轨带刻度 | T3 |
+| 33 | Introduction to chord diagram（228） | `plot_33` | 8 扇区 + 三条手动 `circos.link()`（点→点、点→区、区→区） | T3 |
+| 34 | Display several chord diagrams（229） | `plot_34` | 3×3 九宫格，每格一个 8×8 弦图 | T3 |
+| 35 | Draw part of the circular chart only（230） | `plot_35` | 4 扇区、裁到第一象限，只显示扇区 a 的竖线与刻度 | T3 |
+| 36 | Interactive chord diagram（chorddiag） | `plot_36` | 4×4 发色矩阵的**静态首帧**；交互不在本轮 | T3 |
+
+### 实测（`pixi run examples:sil1209:chord:check`）
+
+| 行 | 扇区 | 连线 | 总弧长 | ribbon 偏差 | 单图 IR |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 27 | 6 | 14 | 336.0° | 0.0721 pt | 76.0 KiB |
+| 28 | 25 | 100 | 335.0° | 0.0688 pt | 127.5 KiB |
+| 29 | 8 | — | 352.0° | — | 33.7 KiB |
+| 30 | 8 | — | 352.0° | — | 35.1 KiB |
+| 31 | 8 | — | 352.0° | — | 154.5 KiB（4 面板之和） |
+| 32 | 8 | — | 352.0° | — | 87.4 KiB |
+| 33 | 8 | 3 | 352.0° | — | 22.1 KiB |
+| 34 | 8 | 152 | 344.0° | 0.0692 pt | 377.1 KiB（9 面板之和） |
+| 35 | 4 | — | 360.0° | — | 7.7 KiB |
+| 36 | 4 | 16 | 352.0° | 0.0741 pt | 41.6 KiB |
+
+门槛：扇区起止角由公式直接算（0.05° 是构造性的）；ribbon 边界与理想 Bézier
+偏差 ≤ 0.15 pt；标签锚点半径 ≥ 外圈 + `label_pad`；行 27 的 `links == 14`
+是硬断言（R 的 `m > quantile(m, 0.6)` 是严格大于，示例用
+`np.nextafter(q, inf)` 抬阈值，不改 API 的 `≥` 语义）；单图 IR ≤ 512 KiB。
+
+### 为什么整组走 T3
+
+计划 §6.1 写 T2（`r-circlize`），只比「扇区与流量宽度」，ribbon 形状本来就走
+T3 视觉签收。仓库目前还没有 `refs-ext-layout`（由 SIL-1236 建），按计划 §2.1
+的兜底条款整组走 **T3**，阈值不降。`refs-ext-layout` 落地后：
+
+- 行 28 / 36 用 `read.csv()` + `chordDiagram()` / `chorddiag()` 出 `expected.png`，
+  比 PNG 2% / 1% 与扇区 / 流量宽度；
+- 行 27 是手写 `circos.link()` 的定制版（页面 122 源码），只比扇区与流量宽度；
+- 行 29–32 / 35 是 circlize 的通用环状图，参考图逐参数固定后按 PNG 2% / 1%；
+- ribbon 曲线仍按 T3 人工签收（计划 §6.1 原文）。
+
+T2 参考未入库的理由只有「环境还没有 `refs-ext-layout`」这一条；布局口径与
+`--emit-data` 导出的 CSV 已经就位，接上 R 不用改布局代码。
+
+**证据腿归口**：`viewer:parity:report:check:measure` 需要 `viewer:build` 资产，
+本机没有 Chromium / `web/viewer/dist`，扩环境不在本子任务范围。本轮**双渲染器
+门槛 + 人工视觉签收待 `refs-ext-layout` / B2 收口承接，归口 SIL-1236**，与
+B2 的 33 例 parity 汇总、SIL-1221 的 T3 腿走同一条收口线，不随本子任务
+静默消失。
+
+### 复现
+
+```bash
+pixi run examples:sil1209:chord                 # 10 例 → out/<行号>-<slug>.svg|png
+pixi run examples:sil1209:chord:check           # 分弧 / ribbon / 标签 / IR
+pixi run test -- tests/test_layout_chord.py     # 28 条单测
+pixi run examples:sil1209:chord -- --emit-data .pixi/sil1209-data
+```
+
+行 31 / 34 是 `wrap_plots()` 的组合图，IR 预算按面板求和（`Patchwork` 不走
+`build_scene()`）；出图仍是整张组合图。

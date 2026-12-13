@@ -271,3 +271,33 @@ __all__ += [
     "link_crossings",
     "sankey_layout",
 ]
+
+# SIL-1222（B3-CHORD）：弦图 / 环状布局的公开名只在这里追加导出。
+# 放在文件末尾是刻意的：``chord.py`` 反向 import ``LayoutResult`` / ``tessellate``，
+# 骨架必须先定义完再导入组件，否则循环导入。与 SANKEY / EDGE / NETWORK 并行改
+# 本文件时按「骨架留 main、导出各自追加」处理。
+from ggcore.layout.chord import (  # noqa: E402
+    ARC_STEP_DEGREES,
+    ChordFlow,
+    CircularError,
+    chord_layout,
+    circular_axis,
+    circular_layout,
+    circular_points,
+    circular_rect,
+    link_ribbons,
+    ribbon_deviation,
+)
+
+__all__ += [
+    "ARC_STEP_DEGREES",
+    "ChordFlow",
+    "CircularError",
+    "chord_layout",
+    "circular_axis",
+    "circular_layout",
+    "circular_points",
+    "circular_rect",
+    "link_ribbons",
+    "ribbon_deviation",
+]

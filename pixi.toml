@@ -388,6 +388,16 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 "examples:sil1209:pairs" = "PYTHONPATH=src python examples/sil1209/layout_pairs.py"
 # 复跑几何断言（格子边界 ≤ 0.1 pt、行列范围共享、标注放得下）并打印实测数字。
 "examples:sil1209:pairs:check" = "PYTHONPATH=src python examples/sil1209/layout_pairs.py --check"
+
+# --- SIL-1222 · B3-CHORD：10 例环状 / 弦图（行 27–36）-----------------------
+# 布局在 `ggcore.layout.chord`（纯 numpy：分弧 + 间隙 + 排序 + Bézier ribbon），
+# 示例只把 `LayoutResult` 转成 geom_polygon / geom_segment / geom_text 的几何列；
+# 逐例产物写 `examples/sil1209/out/<行号>-<slug>.{svg,png}`（不入库）。
+# `--check` 跑 T3 断言：扇区弧长 ∝ value、总弧长 = 360 − n·gap、ribbon 边界与
+# 理想 Bézier 偏差 ≤ 0.15 pt、标签锚点在外圈之外、行 27 `links == 14`、
+# 每扇区最大 major 刻度 = step × floor(xmax / step)、单图 IR ≤ 512 KiB。
+"examples:sil1209:chord" = "PYTHONPATH=src python examples/sil1209/layout_chord.py"
+"examples:sil1209:chord:check" = "PYTHONPATH=src python examples/sil1209/layout_chord.py --check"
 # --- SIL-1223 · B3-EDGE：3 例层次边捆绑（行 37 / 38 / 39）-------------------
 # 布局在 `ggcore.layout.edge`（树路径 + 角度平滑 + strength 混合 + 折线离散），
 # 示例只把长表折线交给现有 `geom_path`；`--check` 断言端点 / 控制点 / 弦高
@@ -784,6 +794,8 @@ check = { depends-on = [
   "examples:sil1209:pack:check",
   # SIL-1219：散点矩阵的格子边界 / 共享范围 / 标注放得下。
   "examples:sil1209:pairs:check",
+  # SIL-1222：弦图 10 例的分弧 / ribbon 偏差 / 标签 / 行 27 的 links==14 / 刻度上界 / IR。
+  "examples:sil1209:chord:check",
   # SIL-1224：6 张桑基 / 冲积示例的 T3 断言（节点 y/高度、带宽比例、端口对齐、
   # 重心排序夹具、标签可读性、单图 IR ≤ 512 KiB、场景 polygon 数 == 链路数）。
   "examples:sil1209:sankey:check",
