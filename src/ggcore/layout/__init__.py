@@ -211,3 +211,22 @@ def tessellate(
     if closed:
         out = np.vstack([out, out[0]])
     return out
+
+
+# B3-LABEL-AVOID（SIL-1228）：追加导出，不改上面的骨架。放在文件末尾是 B2 定下的
+# 规矩——并行任务的冲突面只有下面几行 import，按字母序追加即可。
+from ggcore.layout.label import DEFAULT_SIZE_PT as LABEL_DEFAULT_SIZE_PT  # noqa: E402
+from ggcore.layout.label import LabelError as LabelError  # noqa: E402
+from ggcore.layout.label import label_sizes as label_sizes  # noqa: E402
+from ggcore.layout.label import repel_labels as repel_labels  # noqa: E402
+from ggcore.layout.textpath import TextPathError as TextPathError  # noqa: E402
+from ggcore.layout.textpath import textpath_layout as textpath_layout  # noqa: E402
+
+__all__ += [
+    "LABEL_DEFAULT_SIZE_PT",
+    "LabelError",
+    "TextPathError",
+    "label_sizes",
+    "repel_labels",
+    "textpath_layout",
+]
