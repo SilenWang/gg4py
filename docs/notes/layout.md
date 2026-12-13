@@ -1471,7 +1471,6 @@ pixi run examples:sil1209:edge:check           # 3 例几何 + IR 预算（打�
 pixi run examples:sil1209:edge                 # 写 examples/sil1209/out/037..039-*.svg|png
 pixi run gate:imports                          # 布局包仍是 numpy-only
 ```
-```
 
 ## 14. `B3-SANKEY`：桑基 / 冲积（SIL-1224，6 例）
 
@@ -1677,6 +1676,7 @@ pixi run examples:sil1209:sankey -- --only 44
 pixi run examples:sil1209:sankey:check    # 6 例 T3 断言 + 实测数字
 pixi run examples:sil1209:sankey -- --sha # 跨进程比 IR sha256
 pixi run test tests/test_layout_sankey.py
+```
 
 ## 15. `B3-CHORD`：环状 / 弦图（SIL-1222，10 例；R Graph Gallery 行 27–36）
 
