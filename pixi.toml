@@ -257,6 +257,15 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 # 与 `examples:sil1209:check` 同口径，跑 IR 编码不落盘，所以能进 CI。
 "examples:sil1209:pack:check" = "PYTHONPATH=src python examples/sil1209/layout_pack.py --check"
 
+# --- SIL-1228 · B3-LABEL-AVOID：7 例标签避让 + 沿路径文字（行 1/2/3/7/9/17/110） ---
+# 布局在 `ggcore/layout/label.py`（确定性避让）与 `ggcore/layout/textpath.py`
+# （逐 glyph 沿路径）；示例只把结果接回 geom_text / geom_segment。
+# `--check` 断言：两两 bbox 不重叠（1 pt 余量，兜底表与设备度量各量一遍）/ 迭代
+# ≤200 轮 / 沿路径 glyph 锚点到折线距离 == offset（≤0.5 pt）/ 单图 IR < 100 KiB /
+# 两次构建 sha256 一致。产物逐例写 `examples/sil1209/out/<行号>-<slug>.{svg,png}`。
+"examples:sil1209:label" = "PYTHONPATH=src python examples/sil1209/layout_label.py"
+"examples:sil1209:label:check" = "PYTHONPATH=src python examples/sil1209/layout_label.py --check"
+
 # --- SIL-1221 · B2-GEOM：8 例独立 geom（likert / bump / 圆 / 弧 / 饼图） --------------
 # 逐例写 out/<行号>-<slug>.svg|.png；`-- --check` 追加几何断言、IR 预算与构建确定性。
 "examples:sil1221" = "PYTHONPATH=src python examples/sil1209/geom_1221.py"
@@ -574,6 +583,9 @@ check = { depends-on = [
   "examples:sil1209:pack:check",
   # SIL-1219：散点矩阵的格子边界 / 共享范围 / 标注放得下。
   "examples:sil1209:pairs:check",
+  # SIL-1228：7 例标签避让 / 沿路径文字——bbox 不重叠（1 pt 余量）与 glyph
+  # 锚点 ≤0.5 pt 两条验收，逐例单图 IR < 100 KiB。
+  "examples:sil1209:label:check",
   "gate:imports",
   "gate:contourpy-lazy",
   "gate:ir-json",

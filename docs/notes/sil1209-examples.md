@@ -461,3 +461,86 @@ pixi run bench:layout-pack                # 1k ≤ 1.2 s、5k 只要求不崩
 
 性能实测（本机）：1k 圆 0.72 s（空载 0.56 s）、5k 圆 ≈ 10.7 s；口径与门槛写在
 `docs/notes/layout.md` §7.4。**性能门槛不挂进 `check`**：数字随 runner 抖动。
+
+## B3-LABEL-AVOID · 标签避让与沿路径文字（7 例，SIL-1228）
+
+代码 `examples/sil1209/layout_label.py`；布局在 `src/ggcore/layout/label.py`
+（确定性避让）与 `src/ggcore/layout/textpath.py`（逐 glyph 沿路径），坐标契约与
+算法写在 `docs/notes/layout.md` §9 / §10。逐例一个 `plot_<行号>()`，行号即
+SIL-1196 158 行清单的 `seq`。
+
+| 行 | 原例 | 函数 | 能力 | 标签 / glyph | 档 | 产物 |
+| ---: | --- | --- | --- | ---: | --- | --- |
+| 1 | Scatter plot with trend lines and labels on top | `plot_1` | 沿路径文字 | 2 / 27 | T3 | `out/001-label-textpath-trend.*` |
+| 2 | Scatterplot with automatic text repel | `plot_2` | 标签避让 | 16 | T3 | `out/002-label-repel-auto.*` |
+| 3 | Scatter plot with regression line and labels | `plot_3` | 标签避让 | 8 | T3 | `out/003-label-repel-regression.*` |
+| 7 | Connected scatter plot with labels | `plot_7` | 标签避让 | 12 | T3 | `out/007-label-repel-connected.*` |
+| 9 | Density plot with labels on lines | `plot_9` | 沿路径文字 | 3 / 39 | T3 | `out/009-label-textpath-density.*` |
+| 17 | Line chart with rich text labels at line ends | `plot_17` | 标签避让 | 4 | T3 | `out/017-label-repel-line-ends.*` |
+| 110 | Parallel coordinates with labels at the right | `plot_110` | 标签避让 | 6 | T3 | `out/110-label-repel-parallel.*` |
+
+### 做法
+
+- **避让**（行 2/3/7/17/110）：`repel_labels()` 先按输入顺序做 8 方向 × 24 环的
+  贪心候选，再用最多 200 轮 Jacobi 成对排斥；每步都夹回面板内。输出
+  `x / y / label / angle / shift_pt / moved`，位移超过 1.5 pt 的另出
+  `layers["leaders"]`（直接喂 `geom_segment()`）。没有 RNG，跨进程逐位相同。
+- **沿路径**（行 1/9）：把数据坐标折线按 0.25 pt 加密，按弧长求每个 glyph 的
+  锚点与局部切线角（IR 逆时针）；`upright` 在切线朝左时把整段翻正并倒序排字。
+  一条标签拆成多个 `geom_text(angle=)` 行，**不改 IR、不改渲染器**。
+- **面板几何不是估的**：先构建不含标签层的基础图，用 `plot_layout()` 量
+  `panel_boxes` 的物理尺寸（cm → pt）、从 `panel_params.x_range` /
+  `y_range` 读含 expand 的范围；基础图用 `coord_cartesian()` 锁死范围，加标签
+  不会改变面板。行 9 的图例必须在**量面板之前**关掉，否则面板变窄、字形落不到
+  最终曲线上。基础图另加 `plot.margin = margin(4, 4, 4, 4)`：避让只保证标签不出
+  面板，贴边字形的外沿会顶到页面边，4 pt 页边距留这圈余量。
+
+### 实测（`pixi run examples:sil1209:label:check`）
+
+| 行 | 迭代 | 收敛 | 最小实际间隙（1 pt 余量后） | 设备度量再量 | 引线 | IR |
+| ---: | ---: | :---: | ---: | ---: | ---: | ---: |
+| 2 | 0 | ✅ | **+1.217 pt**（+0.217） | +1.490 pt | 15 | 1,831 B |
+| 3 | 0 | ✅ | **+11.889 pt**（+10.889） | +12.162 pt | 8 | 2,433 B |
+| 7 | 0 | ✅ | **+5.011 pt**（+4.011） | +5.268 pt | 12 | 1,842 B |
+| 17 | 0 | ✅ | **+21.143 pt**（+20.143） | +21.410 pt | 4 | 2,609 B |
+| 110 | 0 | ✅ | **+1.531 pt**（+0.531） | +1.775 pt | 6 | 3,581 B |
+
+沿路径两例：glyph 锚点偏差 **2.84e−14 pt**（行 1）/ **1.42e−14 pt**（行 9），
+点到原始折线偏差 3.47e−05 / 3.52e−03 pt，门槛都是 0.5 pt；IR 5,693 B /
+18,538 B（text 节点 18 / 40），均低于 100 KiB。`kerning_delta_pt` 最大
++0.315 pt（行 9 的 `Group A, n=12`），其余 ≤1.4e−14 pt。两次构建 sha256 一致。
+
+**度量口径**：布局与 IR 用 `default_metrics()` 兜底表，PNG/SVG 用 `ggsave`
+的 `ShaperMetrics`；这 7 例两者宽度逐位一致（最大差 2.8e−14 pt）。`--check`
+两边都量一遍，取更差的那个报出来。裸 `build_scene()` 不传 `metrics=` 会用
+0.6 em/字符的粗兜底（同一标签 71.67 pt vs 54.70 pt，+31%），本组不使用该口径。
+
+### 为什么是 T3
+
+仓库没有 `refs-ext`（r-ggrepel / r-geomtextpath）环境，按计划 §2.1 退 **T3**：
+ggrepel 的位置本身随迭代 / 随机扰动变化，逐点对拍没有意义，只比「无重叠 +
+bbox / 墨迹」。证据是：
+
+- `examples:sil1209:label:check` 的数值断言（两两 bbox、1 pt 余量、≤200 轮、
+  glyph 锚点 ≤0.5 pt、IR < 100 KiB、两次构建 sha256）；
+- `tests/test_layout_label.py`（16 条）与 `tests/test_layout_textpath.py`
+  （13 条）：确定性跨进程、失败不假装收敛、旋转框、upright 翻转、退化输入；
+- 逐例 SVG/PNG 人工视觉签收；
+- `pixi run viewer:parity:report:check:measure` 作为仓库级双渲染器门槛复跑
+  （它枚举 `docs/cases/*` 的 `ci = true` 案例，**不覆盖本组 7 例**——本组没有
+  参考图、不是三文件 case）。
+
+与 ggrepel / geomtextpath 的观感差距逐条写在 `docs/notes/layout.md` §9.4 /
+§10.5：只避标签不避点、没有全局力模型与重排优先级、候选位置少、不丢标签、
+引线只有直线段；沿路径没有 shaping / kerning、没有富文本、参数是子集。行 17
+的富文本标签按纯文本降级，富文本属于 B3-RICH（SIL-1229）。
+
+### 复现
+
+```bash
+pixi run examples:sil1209:label            # 逐例写 out/<行号>-<slug>.{svg,png}
+pixi run examples:sil1209:label -- --only 1 9
+pixi run examples:sil1209:label:check      # 几何 / IR 预算 / 确定性
+pixi run pytest -q tests/test_layout_label.py tests/test_layout_textpath.py
+pixi run gate:imports                      # 布局包仍是 numpy-only
+```
