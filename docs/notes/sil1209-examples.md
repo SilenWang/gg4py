@@ -8,6 +8,7 @@
 | `examples/sil1209/eq_geoms.py` | 每例一个 `plot_<行号>()`；几何列（多边形顶点、tile 中心、蜂群坐标）显式算好 |
 | `examples/sil1209/gen_refs.R` | 参考图产线；R 侧只 `library(ggplot2)` + `library(svglite)` |
 | `docs/cases/sil1209-eq-*` | 12 个三文件 case（`plot.py` + `expected.svg` + `meta.toml`） |
+| `docs/cases/_fixtures.py` | 12 条 case 共用的纯几何函数（山脊 / 蜂群 / 华夫 / 云雨 / 半小提琴）；Pyodide 门禁会挂这个文件 |
 | `pixi.toml` | `examples:sil1209`（索引图）、`examples:sil1209:check`、`examples:sil1209:data`、`examples:sil1209:refs` |
 
 ## 12 例
@@ -29,6 +30,11 @@
 
 ## 做法
 
+- **case 自包含（Pyodide 门禁）**：`docs/cases/<case>/plot.py` 不 import
+  `examples/`（Pyodide 的挂载树只有 `src/ggcore`、`src/ggio`、case 的
+  `plot.py` 与 `docs/cases/_fixtures.py`）。几何函数放在 `_fixtures.py`，每条
+  case 自带数据与图层，只算自己那一份；`examples/sil1209/eq_geoms.py` 保留为
+  12 例的索引/断言入口，两边允许重复，像素对拍保证一致。
 - **数据同源**：`eq_geoms.py` 里的 `_ridge_polygons` / `_waffle_frame` /
   `_swarm_columns` / `_raincloud_layers` / `_half_violin_layers` 先把「要画的
   几何」算成列；`--emit-data` 把同一批列写成 CSV，`gen_refs.R` 读 CSV 后用
@@ -48,7 +54,7 @@
 
 ## 验收与实测
 
-`pixi run examples:sil1209:check`：
+`pixi run examples:sil1209:check`（已挂进 `pixi run check` 的 `depends-on`）：
 
 - 12 例 IR 均 ≤ 512 KiB（实测 1.4–15.3 KiB）；
 - 蜂群两例组内任两点中心距 ≥ `2×半径 − 0.05 pt`（断言直接在 `--check` 里跑，
@@ -90,6 +96,7 @@
 pixi run examples:sil1209                   # 重画 examples/sil1209/sil1209.png|svg（4×3 索引图）
 pixi run examples:sil1209:check             # IR 预算 + 蜂群不重叠断言
 pixi run examples:sil1209:data              # 导出 .pixi/sil1209-data/*.csv
+pixi run gate:pyodide                       # 544 条 case 在 CPython / Pyodide 两端逐字节一致
 pixi run -e refs examples:sil1209:refs      # 重画 12 张 expected.svg（需 R 4.5.3）
 pixi run cases:matrix                       # 逐例渲染 + 像素对拍 + 重写 matrix.md
 ```

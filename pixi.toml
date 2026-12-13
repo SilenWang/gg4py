@@ -508,6 +508,9 @@ check = { depends-on = [
   "viewer:gallery",
   "lint",
   "test",
+  # SIL-1211：蜂群两例的「任两点中心距 ≥ 2×半径 − 0.05 pt」断言与 12 例 IR
+  # ≤ 512 KiB 预算跟普通 CI 一起跑（审计建议；不另建 pytest 文件）。
+  "examples:sil1209:check",
   "gate:imports",
   "gate:contourpy-lazy",
   "gate:ir-json",
