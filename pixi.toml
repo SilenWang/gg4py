@@ -43,6 +43,79 @@ r-aplot = ">=0.3.2,<0.4"
 features = ["refs", "refs-ext-theme"]
 solve-group = "refs-ext-theme"
 
+# ---------------------------------------------------------------------------
+# SIL-1236 · B2 收口：`refs-ext-layout` —— 第二批布局组件的 R 参考实现。
+#
+# 第二批（VENN / TREE / TREEMAP / PACK / PAIRS / HEATMAP / GEOM）交付时仓库
+# 没有这组环境，各子任务按计划 §2.1 退 T3；这里把当时的 T2 参考实现补齐：
+# ggraph / dendextend / treemapify / packcircles / VennDiagram / UpSetR /
+# pheatmap / GGally。
+#
+# 与 `refs` 分开的三条理由：
+#   1. 这些扩展包只在出参考图时用，dev / prod / refs 都不该带；
+#   2. **每个包一个 environment + solve-group**：单个包解不出来只退掉那一组参考
+#      产线（计划 §2.1 的兜底条款），不会把其它组件一起卡死；
+#   3. r-base 4.5.* / ggplot2 4.0.3 与 `refs` 同 pin，参考图字体与版面口径一致。
+#
+# 跑法：`pixi run -e refs-ext-layout-treemapify refs:ext-layout:treemap` 等；
+# 输入 CSV 由 `pixi run examples:sil1209:layout-data` 从示例代码导出。
+# ---------------------------------------------------------------------------
+[feature.refs-ext-layout.dependencies]
+"r-base" = "4.5.*"
+# 与 refs 同一 pin：参考图的 svglite 版本、字体与版面口径要和既有参考图一致。
+r-ggplot2 = "==4.0.3"
+r-svglite = ">=2.2,<3"
+
+[environments.refs-ext-layout-ggraph]
+features = ["refs-ext-layout"]
+solve-group = "refs-ext-layout-ggraph"
+[environments.refs-ext-layout-ggraph.dependencies]
+# 2.2.2 只有 r44 build，r45 线是 2.2.1。
+r-ggraph = ">=2.2.1,<2.2.2"
+
+[environments.refs-ext-layout-dendextend]
+features = ["refs-ext-layout"]
+solve-group = "refs-ext-layout-dendextend"
+[environments.refs-ext-layout-dendextend.dependencies]
+r-dendextend = ">=1.19,<2"
+
+[environments.refs-ext-layout-treemapify]
+features = ["refs-ext-layout"]
+solve-group = "refs-ext-layout-treemapify"
+[environments.refs-ext-layout-treemapify.dependencies]
+# 布局算法钉 2.5.x（`docs/notes/layout.md` §2 的移植基准）；2.5.6 有 r45 build。
+r-treemapify = ">=2.5,<2.6"
+
+[environments.refs-ext-layout-packcircles]
+features = ["refs-ext-layout"]
+solve-group = "refs-ext-layout-packcircles"
+[environments.refs-ext-layout-packcircles.dependencies]
+r-packcircles = ">=0.3.7,<0.4"
+
+[environments.refs-ext-layout-venn]
+features = ["refs-ext-layout"]
+solve-group = "refs-ext-layout-venn"
+[environments.refs-ext-layout-venn.dependencies]
+r-venndiagram = ">=1.8,<2"
+
+[environments.refs-ext-layout-upset]
+features = ["refs-ext-layout"]
+solve-group = "refs-ext-layout-upset"
+[environments.refs-ext-layout-upset.dependencies]
+r-upsetr = ">=1.4,<2"
+
+[environments.refs-ext-layout-pheatmap]
+features = ["refs-ext-layout"]
+solve-group = "refs-ext-layout-pheatmap"
+[environments.refs-ext-layout-pheatmap.dependencies]
+r-pheatmap = ">=1.0.13,<2"
+
+[environments.refs-ext-layout-ggally]
+features = ["refs-ext-layout"]
+solve-group = "refs-ext-layout-ggally"
+[environments.refs-ext-layout-ggally.dependencies]
+r-ggally = ">=2.5,<3"
+
 [dependencies]
 python = "3.12.*"
 nodejs = "22.*"
@@ -278,6 +351,16 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 "examples:sil1209:label" = "PYTHONPATH=src python examples/sil1209/layout_label.py"
 "examples:sil1209:label:check" = "PYTHONPATH=src python examples/sil1209/layout_label.py --check"
 
+# --- SIL-1229 · B3-RICH：4 例富文本 runs + 自适应字号（行 14/19/87/105） ----------
+# 解析在 `ggcore/rich.py`，落字在 `geom_text(rich = TRUE)`（opt-in，默认路径不动），
+# tile 字号自适应在 `layout/treemap.fit_labels()`。
+# `--check` 断言：逐例 run 落点 / run 累计 advance 与整段文本 ≤0.5%（兜底表与设备
+# 度量各一遍）/ 上下标 0.7× 与 ±0.502em / 行 105 省略号截断与字号区间 / 单图 IR
+# ≤512 KiB / 两次构建 sha256 一致 / 默认 geom_text 路径未被污染。
+# 产物逐例写 `examples/sil1209/out/<行号>-<slug>.{svg,png}`（不入库）。
+"examples:sil1209:rich" = "PYTHONPATH=src python examples/sil1209/rich.py"
+"examples:sil1209:rich:check" = "PYTHONPATH=src python examples/sil1209/rich.py --check"
+
 # --- SIL-1226 · B3-VORONOI：1 例 Voronoi 树图（行 136） -------------------------
 # 布局在 `ggcore.layout.voronoi`（Bowyer–Watson + 半平面裁剪 + 固定轮数 Lloyd）；
 # 示例只接 geom_polygon / geom_path / geom_text。`--check` 断言面积和 / 凸性 /
@@ -331,6 +414,10 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 "examples:sil1209:theme:check" = "PYTHONPATH=src python examples/sil1209/theme_ggthemes.py --check"
 "examples:sil1209:signif" = "PYTHONPATH=src python examples/sil1209/signif.py"
 "examples:sil1209:signif:check" = "PYTHONPATH=src python examples/sil1209/signif.py --check"
+# SIL-1232：行 20 多色阶（new_scale_colour）。两套标度各自训练、两张图例不合并、
+# 单图 IR ≤512 KiB、同进程两次构建 sha256 一致。
+"examples:sil1209:newscale" = "PYTHONPATH=src python examples/sil1209/new_scale.py"
+"examples:sil1209:newscale:check" = "PYTHONPATH=src python examples/sil1209/new_scale.py --check"
 # --- SIL-1231 · B3-STREAM：2 例河流图（行 22 / 25，居中堆叠 + 平滑基线）-------------
 # geom 在 `ggcore/geom/stream.py`；逐例写 out/<行号>-<slug>.svg|png。
 # `-- --check` 追加几何断言（对称 / 相接 / 覆盖数据范围 / 基线采样偏差 ≤ 0.15 pt）、
@@ -340,6 +427,20 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 # T3 的双渲染器腿：同一份 IR 走 resvg（skia SVG）与 Chromium（查看器 DOM SVG），
 # 产物落 .pixi/sil1231/dual/（并排图 + dual.json）。
 "examples:sil1231:dual" = { cmd = "PYTHONPATH=src python examples/sil1209/stream_dual_render.py", depends-on = ["viewer:build", "viewer:browsers"] }
+
+# --- SIL-1236 · B2 收口：33 例双渲染器门槛 + T2 参考图 ------------------------
+# 33 例是 `examples/sil1209/` 的示例，不是三文件 case，`viewer:parity` 的清单
+# 扫不到；判据复用同一条 `run_scene()`（涂色集合 / 包围盒 / 墨迹差）。
+# `:report` 只有全量 33 例才写报告，`:check` 是静态层（清单 / 计数 / 档位同源）。
+"examples:parity" = { cmd = "PYTHONPATH=src python tools/viewer/examples_parity.py", depends-on = ["viewer:build", "viewer:browsers"] }
+"examples:parity:check" = "PYTHONPATH=src python tools/viewer/examples_parity.py --check"
+# 与 R 参考实现同源的输入 CSV（treemapify 的 tile 输入、packcircles 的 value 表）。
+"examples:sil1209:layout-data" = "PYTHONPATH=src python tools/refs/export_layout_data.py .pixi/sil1209-layout-data"
+# T2 参考值的复跑与逐例比对（不需要 R：R 侧产物已入库）。
+"examples:sil1209:t2-refs" = "PYTHONPATH=src python tools/refs/layout_refs.py"
+"examples:sil1209:t2-refs:check" = "PYTHONPATH=src python tools/refs/layout_refs.py --check"
+# 1221 的签收基线（自渲染 PNG 的 sha256 / 尺寸 + signoff=pending_manual）。
+"examples:sil1209:refs:1221-manifest" = "PYTHONPATH=src python tools/refs/signoff_1221.py"
 
 # X2: weekly diff of upstream R/ against the pinned ggplot2 commit.
 "upstream:diff" = "python tools/upstream_diff.py"
@@ -534,6 +635,17 @@ r-ggthemes = "==7.0.0"
 # 与 `examples/sil1209/theme_ggthemes.py` 的 `preview_plot()` 同数据、同 geom。
 "refs:theme:png" = "Rscript tools/refs/theme_cases_ref.R && PYTHONPATH=src python tools/refs/theme_png_rasterize.py"
 
+[feature.refs-ext-layout.tasks]
+# SIL-1236：B2 收口的扩展包参考值。每个任务只在自己的 env 里跑
+# （`pixi run -e refs-ext-layout-treemapify refs:ext-layout:treemap`），
+# 输入 CSV 先由 dev 环境的 `pixi run examples:sil1209:layout-data` 导出。
+# 产物（坐标 / 参考 PNG / 叶序 / 热图顺序）入库到 `examples/sil1209/refs/`，
+# CI 不装 R；`pixi run examples:sil1209:t2-refs:check` 只读产物复算。
+"refs:ext-layout:treemap" = "LC_ALL=C.UTF-8 LANG=C.UTF-8 Rscript tools/refs/layout_treemap_ref.R .pixi/sil1209-layout-data examples/sil1209/refs"
+"refs:ext-layout:tree" = "LC_ALL=C.UTF-8 LANG=C.UTF-8 Rscript tools/refs/layout_tree_ref.R .pixi/sil1209-layout-data examples/sil1209/refs"
+"refs:ext-layout:heatmap" = "LC_ALL=C.UTF-8 LANG=C.UTF-8 Rscript tools/refs/layout_heatmap_ref.R .pixi/sil1209-layout-data examples/sil1209/refs"
+
+
 [feature.dev.tasks]
 test = "pytest -q"
 lint = "ruff check . && ruff format --check ."
@@ -663,12 +775,18 @@ check = { depends-on = [
   "examples:sil1209:pack:check",
   # SIL-1219：散点矩阵的格子边界 / 共享范围 / 标注放得下。
   "examples:sil1209:pairs:check",
+  # SIL-1236：B2 33 例收口——双渲染器报告与示例清单 / 计数 / 档位同源（静态层），
+  # 以及 T2 参考值（treemapify / dendextend / pheatmap 产物已入库）的复算。
+  "examples:parity:check",
+  "examples:sil1209:t2-refs:check",
   # SIL-1225：7 例网络图的 IR ≤ 512 KiB + 不重叠 / 端点 / 两种输入一致。
   # 性能门槛不在这里（`bench:layout-network`）：随机器抖动的数字不进 CI。
   "examples:sil1209:network:check",
   # SIL-1228：7 例标签避让 / 沿路径文字——bbox 不重叠（1 pt 余量）与 glyph
   # 锚点 ≤0.5 pt 两条验收，逐例单图 IR < 100 KiB。
   "examples:sil1209:label:check",
+  # SIL-1229：4 例富文本的逐例断言 + 双度量 advance 误差 + 行 105 截断规则。
+  "examples:sil1209:rich:check",
   # SIL-1226：Voronoi 树图 1 例——单元面积和 = 父区域（≤0.5%）、凸性、种子包含、
   # 单图 IR ≤ 512 KiB、两次构建 sha256 一致。
   "examples:sil1209:voronoi:check",
@@ -676,6 +794,8 @@ check = { depends-on = [
   # 给定、单图 IR ≤512 KiB；T1 的「与核心 geom_segment + annotate 逐字节相等」在
   # tests/test_geom_signif.py 里。
   "examples:sil1209:signif:check",
+  # SIL-1232：行 20 多色阶——两套标度 / 两张图例 / IR 预算 / 确定性。
+  "examples:sil1209:newscale:check",
   # SIL-1234：图案 tile / 内容 bbox（≤0.1 pt）与雷达角度 / 顶点（≤0.05° / 0.1 pt）。
   "examples:sil1234:check",
   # SIL-1231：2 例河流图的对称性 / 相接 / 覆盖数据范围 / 基线采样偏差 ≤ 0.15 pt，

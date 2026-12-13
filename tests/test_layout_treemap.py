@@ -5,9 +5,9 @@
 ``treemapify::treemap_squarified()`` 的逐条移植手算得到；随机 fixtures 守
 「不重叠 / 包含 / 面积误差」三条不变量。
 
-T2 参考图（``r-treemapify``）当前环境没有 ``refs-ext-layout`` feature，按计划
-§2.1 退 **T3**：本文件 + ``examples:sil1209:treemap:check`` 提供几何夹具与
-双渲染器门槛，口径不降。
+T2（``r-treemapify`` 2.5.6，``refs-ext-layout-treemapify``）：坐标腿由
+``pixi run examples:sil1209:t2-refs`` 逐 tile 比对（max|Δ| ≤ 8.9e-16）；本文件 +
+``examples:sil1209:treemap:check`` 提供几何夹具与渲染断言，口径不降。
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ import numpy as np
 import pytest
 
 from ggcore.data import Column, ColumnTable
-from ggcore.layout.treemap import TreemapError, squarify, treemapify
+from ggcore.layout.treemap import FittedLabel, TreemapError, fit_labels, squarify, treemapify
 
 UNIT = {"xlim": (0.0, 1.0), "ylim": (0.0, 1.0)}
 
@@ -355,3 +355,96 @@ def test_treemapify_forwards_layout_mode(mode: str, bounds: dict) -> None:
     got = rects_of(treemapify(data, "value", layout=mode, **bounds))
     want, _order = squarify([1.0, 1.0, 1.0], layout=mode, **bounds)
     np.testing.assert_allclose(got, want, atol=1e-12)
+
+
+# ---------------------------------------------------------------------------
+# 标签自适应字号 / 截断（B3-RICH 行 105，SIL-1229）
+# ---------------------------------------------------------------------------
+
+
+def fake_measure(text: str, size: float) -> tuple[float, float]:
+    """0.01 × 字符数 × 字号 宽、0.02 × 字号 高（单位与 rects 相同）。"""
+    return 0.01 * len(text) * float(size), 0.02 * float(size)
+
+
+ONE_TILE = np.array([[0.0, 0.0, 0.2, 0.2]])
+
+
+def fit(text: str, rects: np.ndarray = ONE_TILE, **options: object) -> FittedLabel:
+    defaults = dict(measure=fake_measure, max_size=10.0, min_size=2.0, step=0.25, inset=0.0)
+    defaults.update(options)
+    return fit_labels(rects, [text], **defaults)[0]
+
+
+def test_fit_labels_picks_the_largest_size_that_fits() -> None:
+    fitted = fit("AB")
+    assert fitted.size == 10.0
+    assert fitted.truncated is False
+    assert fitted.hidden is False
+    assert fitted.visible is True
+    assert fitted.text == "AB"
+    assert fitted.width == pytest.approx(0.2)
+
+
+def test_fit_labels_steps_down_before_truncating() -> None:
+    fitted = fit("ABCD")
+    assert fitted.size == 5.0  # 4 × 0.01 × 5 = 0.2，刚好放满 0.2 宽的内框
+    assert fitted.truncated is False
+    assert fitted.text == "ABCD"
+
+
+def test_fit_labels_truncates_with_ellipsis_at_min_size() -> None:
+    fitted = fit("ABCDEFGHIJK")
+    assert fitted.size == 2.0
+    assert fitted.truncated is True
+    assert fitted.hidden is False
+    assert fitted.text == "ABCDEFGHI…"
+    assert fitted.width <= 0.2 + 1e-12
+
+
+def test_fit_labels_hides_when_even_the_ellipsis_does_not_fit() -> None:
+    fitted = fit("ABCDEF", rects=np.array([[0.0, 0.0, 0.005, 0.2]]))
+    assert fitted.hidden is True
+    assert fitted.text == ""
+    assert fitted.visible is False
+
+
+def test_fit_labels_empty_label_is_hidden() -> None:
+    fitted = fit("")
+    assert fitted.hidden is True
+    assert fitted.text == ""
+
+
+def test_fit_labels_does_not_change_layout_coordinates() -> None:
+    """fit 只读 rects：默认 treemapify 坐标逐位不变（`treemap:check` 的第一道闸）。"""
+    data = table(country=["A", "B", "C", "D"], value=[6.0, 5.0, 3.0, 1.0])
+    before = np.column_stack(
+        [treemapify(data, "value").column(name).values for name in ("xmin", "ymin", "xmax", "ymax")]
+    )
+    snapshot = before.copy()
+    fit_labels(
+        before,
+        ["A", "B", "C", "D"],
+        measure=fake_measure,
+        max_size=10.0,
+        min_size=2.0,
+        inset=0.05,
+    )
+    again = np.column_stack(
+        [treemapify(data, "value").column(name).values for name in ("xmin", "ymin", "xmax", "ymax")]
+    )
+    np.testing.assert_array_equal(before, snapshot)
+    np.testing.assert_array_equal(again, before)
+
+
+def test_fit_labels_rejects_bad_inputs() -> None:
+    with pytest.raises(TreemapError):
+        fit_labels(np.zeros((2, 3)), ["a", "b"], measure=fake_measure, max_size=10.0)
+    with pytest.raises(TreemapError):
+        fit_labels(ONE_TILE, ["a", "b"], measure=fake_measure, max_size=10.0)
+    with pytest.raises(TreemapError):
+        fit_labels(ONE_TILE, ["a"], measure=fake_measure, max_size=10.0, min_size=11.0)
+    with pytest.raises(TreemapError):
+        fit_labels(ONE_TILE, ["a"], measure=fake_measure, max_size=10.0, step=0.0)
+    with pytest.raises(TreemapError):
+        fit_labels(ONE_TILE, ["a"], measure=fake_measure, max_size=10.0, inset=0.5)

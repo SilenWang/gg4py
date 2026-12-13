@@ -7,7 +7,7 @@
 - 边不与节点圆相交（数值断言：折线到每个叶节点圆心的距离 ≥ 圆半径）；
 - T3 视觉签收（``examples/sil1209/layout_edge.py`` 的 3 张图）。
 
-默认捆绑强度 0.85 的选择依据写在 ``docs/notes/layout.md`` §9（D3 ``curveBundle``
+默认捆绑强度 0.85 的选择依据写在 ``docs/notes/layout.md`` §13（D3 ``curveBundle``
 的 beta 默认）；这里守的是「0 = 直弦、1 = 完全沿层级、中间单调」这条语义，
 不是某个视觉阈值。
 """

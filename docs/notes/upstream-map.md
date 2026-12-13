@@ -60,7 +60,7 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 | `ggcore.layout` | — | `LayoutResult` / `assemble_table()` / `tessellate()` | 已实现 | SIL-1215 建立的布局骨架；SIL-1209 §2 的「布局只返回坐标表」契约，见 `docs/notes/layout.md` |
 | `ggcore.layout.tree` | —（扩展包 `ggraph` / `dendextend` 的树布局语义） | `layout_tree()`（矩形 / 圆形 / 斜向三投影） | 已实现 | SIL-1216：叶序与 R `hclust$order` 34/34 逐位一致，矩形段 ≤0.1 pt；`tests/test_layout_tree.py` |
 | `ggcore.layout.heatmap` | —（扩展包 `pheatmap`） | `layout_heatmap()`（行列聚类顺序 + 切分 + 注释轨道） | 已实现 | SIL-1220：`cutree()` / `find_gaps()` 与 R 4.5.3 夹具逐位一致，tile 矩形 ≤0.1 pt；`tests/test_layout_heatmap.py` |
-| `ggcore.layout.treemap` | —（扩展包 `treemapify` 2.5.x 的 squarified 布局） | `treemapify()` / `squarify()`（降序 + 稳定排序、`worst_ar()` 选 k） | 已实现 | SIL-1217：逐条移植 `treemapify::treemap_squarified()` / `tile_row()` / `tile_column()`；4 例面积误差 ≤0.5%、嵌套与 padding 见 `docs/notes/layout.md` §2，`tests/test_layout_treemap.py` 24 条。缺口：T2（r-treemapify）参考图未接入，当前 T3 |
+| `ggcore.layout.treemap` | —（扩展包 `treemapify` 2.5.x 的 squarified 布局） | `treemapify()` / `squarify()`（降序 + 稳定排序、`worst_ar()` 选 k） | 已实现 | SIL-1217：逐条移植 `treemapify::treemap_squarified()` / `tile_row()` / `tile_column()`；5 例（行 101/102/103/104/134，104 为 SIL-1227 的交互首帧）面积误差 ≤0.5%、嵌套与 padding 见 `docs/notes/layout.md` §2，`tests/test_layout_treemap.py` 24 条。T3：treemapify 2.5.6 坐标最大偏差 ≤8.9e-16 只作补证，参考 PNG 未过 2%（§2.4 / §8.3） |
 
 ## geom 绘制层
 
@@ -77,7 +77,7 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 | `ggcore.geom.point` | `R/geom-point.R:5` | `GeomPoint` + `pch` 全表 | 已实现 | M1-7；pch 0..25 的 case 见 `docs/cases/` 与 `refs:viewer-cases` |
 | `ggcore.geom.line` | `R/geom-path.R:5`、`:123`、`R/geom-freqpoly.R` | `GeomPath` / `GeomLine` / `GeomFreqpoly` | 已实现 | M1-7 + SIL-866（`freqpoly` 与 `line` 同一条绘制路径） |
 | `ggcore.geom.smooth` | `R/geom-smooth.R` | `GeomSmooth` | 已实现 | M1-7；拟合内核见 `ggcore.loess`，`method` 的缺口归 `ggcore.stat` |
-| `ggcore.geom.text` | `R/geom-text.R:5` | `GeomText` / `GeomLabel` | 已实现 | M2-7；`parse = TRUE` 走 `ggcore.plotmath` |
+| `ggcore.geom.text` | `R/geom-text.R:5` | `GeomText` / `GeomLabel` | 已实现 | M2-7；`parse = TRUE` 走 `ggcore.plotmath`；`rich = TRUE` 走 `ggcore.rich` + `rich_text_grobs()`（SIL-1229，opt-in，默认路径不变） |
 | `ggcore.geom.polygon` | `R/geom-polygon.R:8`、`R/geom-ribbon.R:5`、`R/geom-path.R`（`GeomStep`） | `GeomPolygon` / `GeomRibbon` / `GeomStep` | 已实现 | M2-S2；`geom_area` 在 `ggcore.geom.bar`（上游 `GeomArea` 继承 `GeomRibbon`） |
 | `ggcore.geom.rect` | `R/geom-rect.R`、`R/geom-tile.R`、`R/geom-raster.R` | `GeomRect` / `GeomTile` / `GeomRaster` | 已实现 | M2-S2；`raster` 的位图编码见 `ggcore.png` |
 | `ggcore.geom.image` | `R/annotation.R`（`annotation_raster()` / `GeomRasterAnn`） | `geom_image()` / `annotation_raster()` 的位图放置 | 已实现 | SIL-1214；PNG IHDR / JPEG SOF 头部解析在这里（ggio 不能反向 import），`ggio.image.read_image()` 是文件入口；IR 走已有的 `raster` 节点 |
@@ -166,11 +166,11 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 | Python 模块 | 上游文件:行 | 上游符号 | 状态 | 依据 / 缺口 |
 | --- | --- | --- | --- | --- |
 | `ggcore.layout` | — | 布局层骨架：`LayoutResult`、`assemble_table()`（别名 `column_table()`）、`tessellate()` | 已实现 | SIL-1215；只放公共类型 / 装表 / 曲线离散，算法在各子模块（避免并行任务共改一个文件） |
-| `ggcore.layout.heatmap` | — | `heatmap_layout()` / `cutree()` / `find_gaps()` / `HeatmapLayout` | 已实现 | SIL-1220：pheatmap 兼容的行列顺序、切分与注释轨道，T3 口径见 `docs/notes/layout.md` §5 |
-| `ggcore.layout.pairs` | — | `pairs_layout()` / `pairs_ranges()` / `pairs_limits()` | 已实现 | SIL-1219：n×n 等分格 + 行/列共享范围 + 对角线变量，输出 `ColumnTable`；T3 口径见 `docs/notes/layout.md` §8 |
-| `ggcore.layout.tree` | — | `tree_layout()` / `tree_nodes()` / `hclust` 兼容叶序 | 已实现 | SIL-1216：矩形 / 圆形 / 斜向三种投影，T3 口径见 `docs/notes/layout.md` §4 |
-| `ggcore.layout.venn` | — | `venn_layout()` / `chow_ruskey_layout()` / `flower_layout()` / `upset_layout()` | 部分实现 | SIL-1215：2–3 集合解析解、4 集合椭圆迭代、>4 集合转 UpSet、Chow-Ruskey 矩形划分、花瓣图；缺口：T2（r-VennDiagram / r-UpSetR）参考图未接入（`refs` 环境没有这两个包），当前 T3 口径见 `docs/notes/layout.md` |
-| `ggcore.layout.pack` | packcircles 的 front-chain（Wang et al. 2006）、`d3.pack` 的层级半径口径 | `pack_circles()` / `pack_hierarchy()` / `relax_overlaps()` / `PackNode` / `PackResult` | 已实现 | SIL-1218：几何（包含 / 非祖先不重叠 / 半径比）/ 跨进程确定性 / 性能在 `tests/test_layout_pack.py`（25 条）与 `pixi run bench:layout-pack`；8 例见 `examples/sil1209/layout_pack.py`，口径 `docs/notes/layout.md` §7。缺口：T2（r-packcircles）参考图未接入，当前 T3 |
+| `ggcore.layout.heatmap` | — | `heatmap_layout()` / `cutree()` / `find_gaps()` / `HeatmapLayout` | 已实现 | SIL-1220：pheatmap 兼容的行列顺序、切分与注释轨道，T3；pheatmap 行/列顺序对拍（36/36、10/10）是 T3 补证，见 `docs/notes/layout.md` §4 / §8.3 |
+| `ggcore.layout.pairs` | — | `pairs_layout()` / `pairs_ranges()` / `pairs_limits()` | 已实现 | SIL-1219：n×n 等分格 + 行/列共享范围 + 对角线变量，输出 `ColumnTable`；T3 口径见 `docs/notes/layout.md` §7 |
+| `ggcore.layout.tree` | — | `tree_layout()` / `tree_nodes()` / `hclust` 兼容叶序 | 已实现 | SIL-1216：矩形 / 圆形 / 斜向三种投影，T3；dendextend 叶序 24/24、高度 ≤3.75e-15 是 T3 补证，见 `docs/notes/layout.md` §3 / §8.3 |
+| `ggcore.layout.venn` | — | `venn_layout()` / `chow_ruskey_layout()` / `flower_layout()` / `upset_layout()` | 部分实现 | SIL-1215：2–3 集合解析解、4 集合椭圆迭代、>4 集合转 UpSet、Chow-Ruskey 矩形划分、花瓣图；T3：r-VennDiagram 1.8.2 / r-UpSetR 1.4.1 已解出，但两者的几何不是面积比例（VennDiagram 是 Euler 近似、UpSetR 自己摆柱位），像素参考不可比；口径见 `docs/notes/layout.md` §5.8 |
+| `ggcore.layout.pack` | packcircles 的 front-chain（Wang et al. 2006）、`d3.pack` 的层级半径口径 | `pack_circles()` / `pack_hierarchy()` / `relax_overlaps()` / `PackNode` / `PackResult` | 已实现 | SIL-1218：几何（包含 / 非祖先不重叠 / 半径比）/ 跨进程确定性 / 性能在 `tests/test_layout_pack.py`（25 条）与 `pixi run bench:layout-pack`；8 例见 `examples/sil1209/layout_pack.py`，口径 `docs/notes/layout.md` §6。T3：r-packcircles 0.3.7 已解出，但迭代解不唯一、位置不可逐点对齐；包含/半径数值断言作 T3 补证 |
 | `ggcore.layout.treemap` | —（扩展包 `treemapify` 的 squarified 布局） | `treemapify()` / `squarify()` / `TreemapError` | 已实现 | SIL-1217：矩形树图划分（降序稳定 + `worst_ar` + 三级嵌套 + padding / 四种 start）；示例 `examples/sil1209/layout_treemap.py`（行 101/102/103/134），口径 `docs/notes/layout.md` §2。缺口：T2 参考图未接入，当前 T3 |
 | `ggcore.layout.voronoi` | —（扩展包 `voronoiTreemap` / `WeightedTreemaps` 的加权 Voronoi 树图；本轮无权版本） | `voronoi_treemap()` / `voronoi_cells()` / `delaunay()` / `lloyd_relax()` / `VoronoiCells` / `VoronoiError` | 已实现 | SIL-1226：Bowyer–Watson + Delaunay 邻接半平面裁剪 + 固定轮数 Lloyd；面积和 / 凸性 / 种子包含在 `tests/test_layout_voronoi.py`（31 条，退化 15 条），示例行 136 见 `examples/sil1209/layout_voronoi.py`，口径 `docs/notes/layout.md` §12。缺口：无权版本不保证单元面积 ∝ value（加权 Voronoi 未实现），当前 T3 |
 | `ggcore.layout.label` | —（扩展包 `ggrepel` 0.9.x 的避让语义，非 ggplot2 核心） | `label_sizes()` / `repel_labels()` / `LabelError` | 已实现 | SIL-1228：确定性贪心 + Jacobi 成对排斥（≤200 轮），1 pt 余量下 bbox 两两不重叠；5 例见 `examples/sil1209/layout_label.py`（行 2/3/7/17/110），口径 `docs/notes/layout.md` §9。缺口：只避标签不避数据点、无全局力模型 / `max.overlaps`，当前 T3 |
@@ -192,6 +192,7 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 | `ggcore.metrics.fallback` | — | 无 HarfBuzz 时的 `TableMetrics`（浏览器 / Pyodide） | 已实现 | 只做逐码点 advance + 粘着规则，不做上下文 shaping——与 `gate:pyodide` 的口径一致；`docs/notes/pyodide.md` |
 | `ggshape.harfbuzz` | — | HarfBuzz 形状后端（上游由 Cairo / grid 内部承担，无对应文件） | 已实现 | M0-7：在 `ggcore` 之外（X1 门禁不允许 `ggcore` import 它）；X5 与 CanvasKit 的 advance 对拍见 `gate:metrics` |
 | `ggcore.plotmath` | grid `plotmath`（`src/library/grid/R/plotmath.R`） | `parse()` / `layout()` / `MathText` 的最小子集 | 部分实现 | 缺口：只覆盖 `geom-text-with-expressions` 快照用到的语法（希腊字母、`+`/`-`/`*`/`^`/`[]`、`sqrt`），完整 plotmath 未移植；解析不了时退回普通文本（与 R 的 `parse_safe()` 同口径） |
+| `ggcore.rich` | —（扩展包 `ggtext` / `gridtext` 的 markdown 子集，非 ggplot2 核心） | `parse()` / `plain_text()` / `RichRun` | 部分实现 | SIL-1229：`**bold**` / `*italic*` / `` `code` `` / `<span style="color:…">` / `<sup>` / `<sub>`，一个 run 一个 `text` 节点（`geom_text(rich = TRUE)`，opt-in）；示例 `examples/sil1209/rich.py`（行 14/19/87/105），口径 `docs/notes/sil1209-examples.md` 的 B3-RICH。缺口：`code` 无等宽字族（受管字体没有 mono）、不支持多行 / `<br>`、未知标记按字面降级、无 `element_markdown()` 主题级接线，当前 T3 |
 
 ## 空间数据（sf）
 

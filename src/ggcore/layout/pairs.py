@@ -6,7 +6,7 @@ ggplot、不 import ``ggcore.composition``：组合接线由调用方复用 #163
 ``wrap_plots`` / ``plot_layout`` / ``align_scales``（与 SIL-1212 的边际图同一套
 辅助函数，不另写一套）。
 
-坐标契约（与 ``docs/notes/layout.md`` §8 一致）：
+坐标契约（与 ``docs/notes/layout.md`` §7 一致）：
 
 - 默认在 ``xlim = ylim = (0, 1)`` 的归一化画布上等分；行 0 在最上方，列 0 在
   最左方（与阅读顺序、``wrap_plots(byrow=True)`` 一致）。

@@ -437,10 +437,44 @@ def _viewer_svg(page, cbor: Path, out: Path) -> Path:
     return out
 
 
-def _run_case(case, page, *, metrics, shaper, scratch: Path) -> ParityCase:
-    result = ParityCase(case=case.name, family=case.family)
+def _pad_to_common_canvas(first: Path, second: Path) -> None:
+    """把两张 PNG 补白到同一像素尺寸（不同光栅器对小数英寸的取整差 1 px）。
+
+    `examples:sil1209` 的版面是 4.4 / 8.6 in 这类小数：`316.8 px` 一条腿向上
+    取整、另一条向下取整，diff 会在 `broadcast` 处直接抛错，看起来像 6 个
+    「渲染错误」而不是 1 px 的画布差。两张图同源同内容，补白到 max 尺寸再比
+    像素差，差异区域仍是真实的渲染差。
+    """
+    from PIL import Image
+
+    with Image.open(first) as left, Image.open(second) as right:
+        width = max(left.width, right.width)
+        height = max(left.height, right.height)
+        if (left.width, left.height) == (width, height) and (
+            right.width,
+            right.height,
+        ) == (width, height):
+            return
+        for path, image in ((first, left), (second, right)):
+            if (image.width, image.height) == (width, height):
+                continue
+            canvas = Image.new("RGB", (width, height), "white")
+            canvas.paste(image.convert("RGB"), (0, 0))
+            canvas.save(path, format="PNG", dpi=(72, 72))
+
+
+def run_scene(
+    name: str, family: str, scene: Any, page, *, metrics, shaper, scratch: Path
+) -> ParityCase:
+    """一份现成 IR 走两条渲染腿（SIL-1236：非 `docs/cases` 的示例复用同一判据）。
+
+    `viewer:parity` 的清单只覆盖 `docs/cases/*`；第二批布局 / 独立 geom 的 33
+    个示例不是 case（没有 `expected.svg`，也不进快照矩阵），但「同一份 IR 两条
+    腿必须一致」这条判据与 case 无关，所以把判据抽在这里，由
+    `tools/viewer/examples_parity.py` 逐例调用。
+    """
+    result = ParityCase(case=name, family=family)
     try:
-        scene = build_scene(load_plot(case.directory), metrics=metrics)
         cbor = scratch / "scene.ggir.cbor"
         cbor.write_bytes(ir.encode(scene))
 
@@ -460,6 +494,7 @@ def _run_case(case, page, *, metrics, shaper, scratch: Path) -> ParityCase:
         screen.mkdir(exist_ok=True)
         skia_png = rasterize_svg(skia_outlined, screen / "skia.png", dpi=72, background="#ffffff")
         viewer_png = rasterize_svg(viewer_path, screen / "viewer.png", dpi=72, background="#ffffff")
+        _pad_to_common_canvas(skia_png, viewer_png)
 
         skia_palette = normalised_palette(skia_outlined)
         viewer_palette = normalised_palette(viewer_path)
@@ -500,6 +535,20 @@ def _run_case(case, page, *, metrics, shaper, scratch: Path) -> ParityCase:
         result.status = "error"
         result.detail = f"{type(error).__name__}: {error}".splitlines()[0][:400]
     return result
+
+
+def _run_case(case, page, *, metrics, shaper, scratch: Path) -> ParityCase:
+    """`docs/cases/*` 的一条 case：先建 IR，再交给 :func:`run_scene`。"""
+    try:
+        scene = build_scene(load_plot(case.directory), metrics=metrics)
+    except Exception as error:
+        result = ParityCase(case=case.name, family=case.family)
+        result.status = "error"
+        result.detail = f"{type(error).__name__}: {error}".splitlines()[0][:400]
+        return result
+    return run_scene(
+        case.name, case.family, scene, page, metrics=metrics, shaper=shaper, scratch=scratch
+    )
 
 
 # ---------------------------------------------------------------------------
