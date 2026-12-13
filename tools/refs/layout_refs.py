@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""SIL-1236：B2 的 T2 参考值对拍（treemapify / dendextend / pheatmap）。
+"""SIL-1236：B2 的 R 参考数值对拍（treemapify / dendextend / pheatmap，T3 补证）。
 
     pixi run examples:sil1209:t2-refs:check   # 逐例复算，打印表格，`--check` 校验
     pixi run examples:sil1209:t2-refs         # 重跑三方对拍并重写 manifest
@@ -222,6 +222,10 @@ def build_manifest() -> dict[str, Any]:
     return {
         "signature": "sil1209-layout-refs/1",
         "generated_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        # 归口口径：33 例 T2 = 0 / T3 = 33。本文件的坐标 / 数值对拍与 4 张参考 PNG
+        # 都是 T3 的补证，不构成 T2（像素腿 6.99–48.28% 未过 2%）。
+        "tier": "T3",
+        "note": "T2 = 0 / T3 = 33；数值 / 坐标对拍与参考 PNG 为 T3 的补证，不构成 T2",
         "thresholds": {
             "coordinate_delta": MAX_COORD_DELTA,
             "height_relative": MAX_HEIGHT_REL,
@@ -301,9 +305,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"wrote {MANIFEST.relative_to(REPO)}")
 
     if failures:
-        print(f"T2 对拍失败：{failures}", file=sys.stderr)
+        print(f"R 参考对拍失败：{failures}", file=sys.stderr)
         return 1
-    print("T2 对拍全过（3 个组件；treemapify / dendextend+hclust / pheatmap）")
+    print("R 参考对拍全过（T3 补证；treemapify / dendextend+hclust / pheatmap）")
     return 0
 
 

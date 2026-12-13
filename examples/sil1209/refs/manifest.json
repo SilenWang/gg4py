@@ -1,6 +1,8 @@
 {
   "signature": "sil1209-layout-refs/1",
-  "generated_at": "2026-12-13T18:33:56Z",
+  "generated_at": "2026-12-13T21:02:29Z",
+  "tier": "T3",
+  "note": "T2 = 0 / T3 = 33；数值 / 坐标对拍与参考 PNG 为 T3 的补证，不构成 T2",
   "thresholds": {
     "coordinate_delta": 1e-09,
     "height_relative": 1e-09,

@@ -1097,6 +1097,20 @@ GEOM_SPECS: Mapping[str, GeomSpec] = MappingProxyType(
             non_missing_aes=("value",),
             optional_aes=("radius", "inner_radius", "sweep"),
         ),
+        # SIL-1231（B3-STREAM）：河流图。堆叠与平滑都在 geom 的绘制期做，图层默认
+        # `position = "identity"`——stream 是 geom，不是 position（见
+        # `docs/notes/stream.md`）；因此这里既没有 `stat` 也没有 `position`。
+        "stream": GeomSpec(
+            ("x", "y"),
+            {
+                "colour": None,
+                "fill": "grey20",
+                "linewidth": 0.5,
+                "linetype": 1,
+                "alpha": None,
+            },
+            non_missing_aes=("x", "y"),
+        ),
     }
 )
 

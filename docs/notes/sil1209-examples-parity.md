@@ -4,7 +4,7 @@
      （`tools/viewer/parity.py` 的 `run_scene()`）：涂色集合相等、墨迹包围盒
      四边 ≤ 1 pt / 重心 ≤ 1 pt、墨迹对称差 ≤ 0.5% / 均值 ≤ 1%。数字不要手改。 -->
 
-- 生成时间：`2026-12-13T18:57:34Z`
+- 生成时间：`2026-12-13T21:03:50Z`
 - 命令：`pixi run examples:parity`
 - 清单：33 例（VENN 5 / TREE 6 / TREEMAP 4 / PACK 8 / PAIRS 1 / HEATMAP 1 / GEOM 8）
 
@@ -15,26 +15,26 @@
 | 126 | venn | `layout-venn-3sets` | T3 | 0.000% | 0.001% | 0.00 pt | 0.00 pt | 6:6 | ✅ pass |
 | 129 | venn | `layout-flower` | T3 | 0.000% | 0.002% | 0.00 pt | 0.01 pt | 12:12 | ✅ pass |
 | 147 | venn | `layout-chow-ruskey` | T3 | 0.000% | 0.004% | 0.00 pt | 0.00 pt | 20:20 | ✅ pass |
-| 96 | tree | `sil1209-tree-rect` | T2* | 0.000% | 0.017% | 0.00 pt | 0.12 pt | 6:6 | ✅ pass |
-| 97 | tree | `sil1209-tree-branches` | T2* | 0.000% | 0.017% | 0.00 pt | 0.08 pt | 6:6 | ✅ pass |
-| 98 | tree | `sil1209-tree-interactive-first-frame` | T2* | 0.000% | 0.003% | 0.00 pt | 0.05 pt | 7:7 | ✅ pass |
-| 99 | tree | `sil1209-tree-circular` | T2* | 0.000% | 0.001% | 0.00 pt | 0.02 pt | 6:6 | ✅ pass |
-| 100 | tree | `sil1209-tree-diagonal` | T2* | 0.000% | 0.006% | 0.00 pt | 0.05 pt | 6:6 | ✅ pass |
-| 121 | tree | `sil1209-tree-srplot-strip` | T2* | 0.000% | 0.001% | 0.00 pt | 0.00 pt | 6:6 | ✅ pass |
-| 101 | treemap | `treemap-basic` | T2* | 0.000% | 0.001% | 0.00 pt | 0.00 pt | 6:6 | ✅ pass |
-| 102 | treemap | `treemap-subgroups` | T2* | 0.000% | 0.000% | 0.00 pt | 0.00 pt | 7:7 | ✅ pass |
-| 103 | treemap | `treemap-custom` | T2* | 0.000% | 0.001% | 0.00 pt | 0.00 pt | 8:8 | ✅ pass |
-| 134 | treemap | `treemap-srplot` | T2* | 0.000% | 0.000% | 0.00 pt | 0.00 pt | 6:6 | ✅ pass |
-| 88 | pack | `pack-basic-one-level` | T2* | 0.000% | 0.002% | 0.00 pt | 0.00 pt | 3:3 | ✅ pass |
-| 89 | pack | `pack-custom-flat` | T2* | 0.000% | 0.001% | 0.00 pt | 0.00 pt | 6:6 | ✅ pass |
-| 90 | pack | `pack-custom-flat-twins` | T2* | 0.000% | 0.001% | 0.00 pt | 0.00 pt | 6:6 | ✅ pass |
-| 91 | pack | `pack-hierarchy` | T2* | 0.000% | 0.001% | 0.00 pt | 0.00 pt | 8:8 | ✅ pass |
-| 92 | pack | `pack-custom-hierarchy` | T2* | 0.000% | 0.002% | 0.00 pt | 0.00 pt | 7:7 | ✅ pass |
-| 93 | pack | `pack-hidden-first-level` | T2* | 0.000% | 0.001% | 0.00 pt | 0.00 pt | 5:5 | ✅ pass |
-| 94 | pack | `pack-zoomable-first-frame` | T2* | 0.000% | 0.002% | 0.00 pt | 0.00 pt | 5:5 | ✅ pass |
-| 157 | pack | `pack-srplot` | T2* | 0.000% | 0.001% | 0.00 pt | 0.00 pt | 8:8 | ✅ pass |
+| 96 | tree | `sil1209-tree-rect` | T3 | 0.000% | 0.017% | 0.00 pt | 0.12 pt | 6:6 | ✅ pass |
+| 97 | tree | `sil1209-tree-branches` | T3 | 0.000% | 0.017% | 0.00 pt | 0.08 pt | 6:6 | ✅ pass |
+| 98 | tree | `sil1209-tree-interactive-first-frame` | T3 | 0.000% | 0.003% | 0.00 pt | 0.05 pt | 7:7 | ✅ pass |
+| 99 | tree | `sil1209-tree-circular` | T3 | 0.000% | 0.001% | 0.00 pt | 0.02 pt | 6:6 | ✅ pass |
+| 100 | tree | `sil1209-tree-diagonal` | T3 | 0.000% | 0.006% | 0.00 pt | 0.05 pt | 6:6 | ✅ pass |
+| 121 | tree | `sil1209-tree-srplot-strip` | T3 | 0.000% | 0.001% | 0.00 pt | 0.00 pt | 6:6 | ✅ pass |
+| 101 | treemap | `treemap-basic` | T3 | 0.000% | 0.001% | 0.00 pt | 0.00 pt | 6:6 | ✅ pass |
+| 102 | treemap | `treemap-subgroups` | T3 | 0.000% | 0.000% | 0.00 pt | 0.00 pt | 7:7 | ✅ pass |
+| 103 | treemap | `treemap-custom` | T3 | 0.000% | 0.001% | 0.00 pt | 0.00 pt | 8:8 | ✅ pass |
+| 134 | treemap | `treemap-srplot` | T3 | 0.000% | 0.000% | 0.00 pt | 0.00 pt | 6:6 | ✅ pass |
+| 88 | pack | `pack-basic-one-level` | T3 | 0.000% | 0.002% | 0.00 pt | 0.00 pt | 3:3 | ✅ pass |
+| 89 | pack | `pack-custom-flat` | T3 | 0.000% | 0.001% | 0.00 pt | 0.00 pt | 6:6 | ✅ pass |
+| 90 | pack | `pack-custom-flat-twins` | T3 | 0.000% | 0.001% | 0.00 pt | 0.00 pt | 6:6 | ✅ pass |
+| 91 | pack | `pack-hierarchy` | T3 | 0.000% | 0.001% | 0.00 pt | 0.00 pt | 8:8 | ✅ pass |
+| 92 | pack | `pack-custom-hierarchy` | T3 | 0.000% | 0.002% | 0.00 pt | 0.00 pt | 7:7 | ✅ pass |
+| 93 | pack | `pack-hidden-first-level` | T3 | 0.000% | 0.001% | 0.00 pt | 0.00 pt | 5:5 | ✅ pass |
+| 94 | pack | `pack-zoomable-first-frame` | T3 | 0.000% | 0.002% | 0.00 pt | 0.00 pt | 5:5 | ✅ pass |
+| 157 | pack | `pack-srplot` | T3 | 0.000% | 0.001% | 0.00 pt | 0.00 pt | 8:8 | ✅ pass |
 | 5 | pairs | `pairs` | T3 | 0.000% | 0.031% | 0.00 pt | 0.51 pt | 5:5 | ✅ pass |
-| 124 | heatmap | `sil1209-heatmap-cluster` | T2* | 0.000% | 0.001% | 0.00 pt | 0.01 pt | 164:164 | ✅ pass |
+| 124 | heatmap | `sil1209-heatmap-cluster` | T3 | 0.000% | 0.001% | 0.00 pt | 0.01 pt | 164:164 | ✅ pass |
 | 95 | geom | `sil1221-likert` | T3 | 0.000% | 0.003% | 0.00 pt | 0.01 pt | 9:9 | ✅ pass |
 | 107 | geom | `sil1221-bump-basic` | T3 | 0.000% | 0.034% | 0.00 pt | 0.01 pt | 10:10 | ✅ pass |
 | 108 | geom | `sil1221-bump-custom` | T3 | 0.000% | 0.032% | 0.00 pt | 0.01 pt | 10:10 | ✅ pass |
@@ -44,40 +44,40 @@
 | 128 | geom | `sil1221-pie-matrix` | T3 | 0.000% | 0.093% | 0.00 pt | 0.00 pt | 6:6 | ✅ pass |
 | 156 | geom | `sil1221-pie-types` | T3 | 0.000% | 0.040% | 0.00 pt | 0.01 pt | 7:7 | ✅ pass |
 
-档位：**T2*** = R 参考的**坐标 / 数值腿**通过，像素腿不成立（逐组件原因见
-`docs/notes/layout.md` §8.3）；**T3** = 参考不可比，只有几何夹具 + 双渲染器
-+ 源站截图。没有一例按「放宽像素阈值」记 T2。
+档位：33 例**全部 T3**（T2 = 0）。R 参考的坐标 / 数值对拍是 T3 的补证，
+不构成 T2（依据见 `docs/notes/layout.md` §8.3）；像素腿 2% / 1% 没有一例
+通过，也没有放宽阈值。
 
-## 归口（T2 / T2* / T3）
+## 归口（T2 / T3）
 
 | 行 | 组件 | 档位 | 理由 |
 | ---: | --- | --- | --- |
-| 106 | venn | T3 | UpSetR 的柱 / 点阵几何与示例版面不同源，参考图只作并置签收 |
-| 119 | venn | T3 | 同上；7 集合 >6 是 UpSetR 的默认上限分支 |
-| 126 | venn | T3 | VennDiagram 用自身圆摆放 + base graphics，与解析解坐标不可逐像素对齐 |
+| 106 | venn | T3 | UpSetR 已解出，但柱 / 点阵由 upset() 自己摆位，与布局表不同源 |
+| 119 | venn | T3 | 同上；7 集合 >6 走 UpSetR 的默认上限分支 |
+| 126 | venn | T3 | VennDiagram 的圆是 Euler 近似、非面积比例，没有共同像素基准 |
 | 129 | venn | T3 | 花瓣图参考实现是 plotrix，不在 refs-ext-layout 清单 |
-| 147 | venn | T3 | Chow-Ruskey 无对应 R 扩展包；面积契约由夹具守 |
-| 96 | tree | T2* | dendextend 叶序 24/24 + 23 个合并高度 ≤3.75e-15；像素腿不适用（投影版式不同源） |
-| 97 | tree | T2* | 同上；分支着色是本仓库的扩展，不参与数值腿 |
-| 98 | tree | T2* | 同上；交互示例只画首帧，叶序与静态首帧一致 |
-| 99 | tree | T2* | 同上；圆形投影只复用叶序，像素腿不适用 |
-| 100 | tree | T2* | 同上；斜向投影在 dendextend 无同名版式 |
-| 121 | tree | T2* | 同上；SRplot 版式只复用叶序 / 高度 |
-| 101 | treemap | T2* | treemapify 2.5.6 坐标 max|Δ| ≤8.9e-16；PNG 腿 6.4–7.3%（103 版式裁切 48%） |
-| 102 | treemap | T2* | 同上；嵌套 padding 由 treemapify(subgroup=) 同参数给参考 |
-| 103 | treemap | T2* | 同上；start/layout 与参考同参（PNG 腿被 R 侧裁切，坐标已对到 7.2e-16） |
-| 134 | treemap | T2* | 同上；分组口径按 treemapify(subgroup=) 的 split 语义 |
-| 88 | pack | T2* | packcircles 0.3.7 解出；按计划口径只比包含 / 半径（位置走 T3） |
-| 89 | pack | T2* | 同上 |
-| 90 | pack | T2* | 同上 |
-| 91 | pack | T2* | 同上；层级版只比每个父圆的子圆包含 |
-| 92 | pack | T2* | 同上 |
-| 93 | pack | T2* | 同上 |
-| 94 | pack | T2* | 同上；交互示例只画首帧 |
-| 157 | pack | T2* | 同上 |
-| 5 | pairs | T3 | GGally 的 ggpairs 默认对角线 / 平滑与本示例的 car 口径不同，且不支持逐格版面断言 |
-| 124 | heatmap | T2* | pheatmap 1.0.13 行序 36/36 + 列序 10/10 逐位；像素腿不适用（grid 版面） |
-| 95 | geom | T3 | r-ggstatsplot 不在 refs-ext-layout 清单（T2 归 B3 独立评估） |
+| 147 | venn | T3 | Chow-Ruskey 没有对应 R 扩展包；面积契约由夹具守 |
+| 96 | tree | T3 | dendextend 叶序 24/24 + 高度 ≤3.75e-15（T3 补证）；三种投影无共同像素基准 |
+| 97 | tree | T3 | 同上；分支着色是本仓库的扩展 |
+| 98 | tree | T3 | 同上；交互示例只画首帧 |
+| 99 | tree | T3 | 同上；圆形投影只复用叶序 |
+| 100 | tree | T3 | 同上；斜向投影在 dendextend 无同名版式 |
+| 121 | tree | T3 | 同上；SRplot 版式只复用叶序 / 高度 |
+| 101 | treemap | T3 | treemapify 坐标 8.88e-16（T3 补证）；参考 PNG 6.99% 未过 2% |
+| 102 | treemap | T3 | 同上；坐标 5.00e-16、PNG 7.29% |
+| 103 | treemap | T3 | 同上；坐标 7.22e-16、PNG 48.28%（R 侧裁切） |
+| 134 | treemap | T3 | 同上；坐标 3.33e-16、PNG 6.44% |
+| 88 | pack | T3 | packcircles 已解出；迭代解不唯一，位置不可逐点对齐（数值断言在 pack:check） |
+| 89 | pack | T3 | 同上 |
+| 90 | pack | T3 | 同上 |
+| 91 | pack | T3 | 同上；层级版只比父圆包含 |
+| 92 | pack | T3 | 同上 |
+| 93 | pack | T3 | 同上 |
+| 94 | pack | T3 | 同上；交互示例只画首帧 |
+| 157 | pack | T3 | 同上 |
+| 5 | pairs | T3 | ggpairs 对角密度 / 平滑语义与示例的 car 口径不同，像素不可比 |
+| 124 | heatmap | T3 | pheatmap 行序 36/36（T3 补证）；grid 版面没有共同像素基准 |
+| 95 | geom | T3 | r-ggstatsplot 不在 refs-ext-layout 清单 |
 | 107 | geom | T3 | r-ggbump 不在 refs-ext-layout 清单 |
 | 108 | geom | T3 | 同上 |
 | 109 | geom | T3 | 同上 |
@@ -98,8 +98,7 @@
   },
   "tiers": {
     "T2": 0,
-    "T2*": 19,
-    "T3": 14
+    "T3": 33
   },
   "cases": [
     {

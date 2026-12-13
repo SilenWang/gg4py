@@ -211,3 +211,42 @@ def tessellate(
     if closed:
         out = np.vstack([out, out[0]])
     return out
+
+
+# B3-LABEL-AVOID（SIL-1228）：追加导出，不改上面的骨架。放在文件末尾是 B2 定下的
+# 规矩——并行任务的冲突面只有下面几行 import，按字母序追加即可。
+from ggcore.layout.label import DEFAULT_SIZE_PT as LABEL_DEFAULT_SIZE_PT  # noqa: E402
+from ggcore.layout.label import LabelError as LabelError  # noqa: E402
+from ggcore.layout.label import label_sizes as label_sizes  # noqa: E402
+from ggcore.layout.label import repel_labels as repel_labels  # noqa: E402
+from ggcore.layout.textpath import TextPathError as TextPathError  # noqa: E402
+from ggcore.layout.textpath import textpath_layout as textpath_layout  # noqa: E402
+
+__all__ += [
+    "LABEL_DEFAULT_SIZE_PT",
+    "LabelError",
+    "TextPathError",
+    "label_sizes",
+    "repel_labels",
+    "textpath_layout",
+]
+
+# B3-VORONOI（SIL-1226）：只追加导出，不改上面的骨架；放在文件末尾是 B2 定下的
+# 规矩——并行任务的冲突面只有下面几行 import，按字母序追加即可。
+from ggcore.layout.voronoi import DEFAULT_LLOYD_ROUNDS as VORONOI_DEFAULT_LLOYD_ROUNDS  # noqa: E402
+from ggcore.layout.voronoi import VoronoiCells as VoronoiCells  # noqa: E402
+from ggcore.layout.voronoi import VoronoiError as VoronoiError  # noqa: E402
+from ggcore.layout.voronoi import delaunay as delaunay  # noqa: E402
+from ggcore.layout.voronoi import lloyd_relax as lloyd_relax  # noqa: E402
+from ggcore.layout.voronoi import voronoi_cells as voronoi_cells  # noqa: E402
+from ggcore.layout.voronoi import voronoi_treemap as voronoi_treemap  # noqa: E402
+
+__all__ += [
+    "VORONOI_DEFAULT_LLOYD_ROUNDS",
+    "VoronoiCells",
+    "VoronoiError",
+    "delaunay",
+    "lloyd_relax",
+    "voronoi_cells",
+    "voronoi_treemap",
+]

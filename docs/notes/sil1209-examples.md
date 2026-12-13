@@ -203,19 +203,20 @@ pixi run -e refs examples:sil1209:refs      # 重画 12 张 expected.svg（需 R
 pixi run cases:matrix                       # 逐例渲染 + 像素对拍 + 重写 matrix.md
 ```
 
-## B2-TREEMAP · 矩形树布局（4 例，SIL-1217）
+## B2-TREEMAP · 矩形树布局（5 例，SIL-1217；行 104 由 SIL-1227 补首帧）
 
 代码 `src/ggcore/layout/treemap.py`（纯 numpy，逐条对齐 `treemapify` 2.5.x 的
 squarified 算法；排序 / 并列 / 嵌套口径见 `docs/notes/layout.md` §2），示例
-`examples/sil1209/layout_treemap.py`。4 例都只输出 `ColumnTable`，用现有
+`examples/sil1209/layout_treemap.py`。5 例都只输出 `ColumnTable`，用现有
 `geom_rect` + `geom_text` 绘制，**内核零改动、不新增 geom / IR / 渲染器**。
 
 | 行 | 原例（R Graph Gallery / SRplot） | 函数 | 布局 | 验收 |
 | ---: | --- | --- | --- | --- |
-| 101 | Most basic treemap with R | `plot_101` | squarified，单层 8 tile | T2*（坐标 8.88e-16；PNG 腿 6.99%） |
-| 102 | Treemap with subgroups | `plot_102` | squarified + `subgroup="continent"` | T2*（坐标 5.00e-16） |
-| 103 | Customize your R treemap | `plot_103` | `start="topright"`，`layout="scol"` | T2*（坐标 7.22e-16；PNG 腿被 R 裁切） |
-| 134 | treemap（SRplot） | `plot_134` | squarified + `subgroup="region"` | T2*（坐标 3.33e-16） |
+| 101 | Most basic treemap with R | `plot_101` | squarified，单层 8 tile | T3（补证：与 treemapify 对拍 tile 坐标 8.88e-16；PNG 腿 6.99%） |
+| 102 | Treemap with subgroups | `plot_102` | squarified + `subgroup="continent"` | T3（补证：坐标 5.00e-16） |
+| 103 | Customize your R treemap | `plot_103` | `start="topright"`，`layout="scol"` | T3（补证：坐标 7.22e-16；PNG 腿被 R 裁切） |
+| 104 | Interactive Treemap in R（**静态首帧**） | `plot_104` | squarified + `subgroup="group"` | T3（交互不在本轮范围） |
+| 134 | treemap（SRplot） | `plot_134` | squarified + `subgroup="region"` | T3（补证：坐标 3.33e-16） |
 
 ### 实测（`pixi run examples:sil1209:treemap:check`）
 
@@ -224,20 +225,45 @@ squarified 算法；排序 / 并列 / 嵌套口径见 `docs/notes/layout.md` §2
 | 101 | 8 | 8/8 | 4.822e-16 | 0 | yes | 2025 B |
 | 102 | 8 | 8/8 | 2.411e-16 | 0 | yes | 1805 B |
 | 103 | 6 | 6/6 | 5.782e-16 | 0 | yes | 1834 B |
+| 104 | 9 | 9/9 | 5.048e-16 | 0（仅浮点 5.338e-17） | yes | 2706 B |
 | 134 | 8 | 8/8 | 3.747e-16 | 0 | yes（仅浮点 3.838e-17） | 1773 B |
 
 门槛：面积误差 ≤ 0.5%、无重叠、子 tile 在分组矩形与 `[0, 1]` 内、单图 IR
 ≤ 512 KiB。24 条单测在 `tests/test_layout_treemap.py`（金标准坐标、稳定降序、
 嵌套顺序、padding、四种 start、丢 NA / 非正值）。
 
-### T2 参考（坐标腿通过、像素腿如实记录）
+### 行 104：交互示例的静态首帧（SIL-1227）
 
-`refs-ext-layout-treemapify` 已解出（treemapify 2.5.6）。4 例逐 tile 四边坐标
-`max|Δ| = 8.88e-16 / 5.00e-16 / 7.22e-16 / 3.33e-16`，**坐标级 T2 通过**；参考
-PNG 图级 / 均值 = 6.993% / 1.646%、7.293% / 2.012%、48.281% / 25.815%、
-6.439% / 1.168%，**像素腿没过 2% / 1%，也不放宽**（差异在 R 的字体 / 描边，
-103 还有 R 侧 `coord_fixed()` + 标题的裁切）。机读结论
-`examples/sil1209/refs/manifest.json`，复跑 `pixi run examples:sil1209:t2-refs`。
+源站 [Interactive Treemap in R](https://r-graph-gallery.com/237-interactive-treemap)
+（#237）用 `treemap` + `d3treeR` 画一张可点击 zoom 的 d3 图：`group` 三个、
+`subgroup` 九个（13/5/22/12/11/7/3/1/23），`palette = "Set2"`、`type = "index"`。
+**交互本身不在本轮范围**（计划 §6.6 / §9 的「4 例交互只画静态首帧」），这里只取
+它的**数据、配色与嵌套结构**：
+
+- 数据：9 行原样进 `DATA[104]`；`subgroup` 编号跨组重新开始，所以配色键是
+  `tile = "group/subgroup"`（布局列本身不改）。
+- 配色：组基色是 Set2 的 `#66C2A5` / `#FC8D62` / `#8DA0CB`；9 个 tile 的色阶取自
+  d3tree2 导出的 widget JSON（`#4BAF7F`…`#747DB7`），不是按基色重新插值猜的。
+- 嵌套：`subgroup="group"` 两层，分组包围盒用白色边线；组名标在分组左上角。
+- 最小 tile（value = 1、3 与 value = 5 的扁条）短边 < 0.12 npc，文字层省略
+  （tile 照画）——源站 treemap 对放不下的标签同样省略，这里只是把规则写死。
+
+双渲染器证据用 `pixi run examples:sil1209:treemap:dual` 复跑：同一份 IR 分别走
+`SkiaSvgDevice → resvg` 与浏览器查看器 → Chromium，两张 288 × 288 PNG 并排拼成
+`out/dual/side-by-side.png`，并打印墨迹包围盒 / 重心差与二值墨迹对称差。入库的
+证据图在 `examples/sil1209/evidence/`；几何断言数字只认
+`examples:sil1209:treemap:check`。
+
+### T3 的补证：与 R 实现做过数值对拍（不构成 T2）
+
+`refs-ext-layout-treemapify` 已解出（treemapify 2.5.6）。**4 例（101 / 102 /
+103 / 134）的 R 对拍是 T3 的补证，不构成 T2**：逐 tile 四边坐标
+`max|Δ| = 8.88e-16 / 5.00e-16 / 7.22e-16 / 3.33e-16`，但参考 PNG 图级 / 均值 =
+6.993% / 1.646%、7.293% / 2.012%、48.281% / 25.815%、6.439% / 1.168%，
+**没有一例 ≤2%，也不放宽**（差异在 R 的字体 / 描边，103 还有 R 侧
+`coord_fixed()` + 标题的裁切）。行 104 是 SIL-1227 的交互首帧，没有 R 参考。
+机读结论 `examples/sil1209/refs/manifest.json`（`tier = T3`），复跑
+`pixi run examples:sil1209:t2-refs`。
 布局本身仍按 treemapify 源码逐条移植，金标准坐标在
 `tests/test_layout_treemap.py`。复审补了两处：`start` 镜像的 1 ULP
 越界在出表前裁回 `xlim/ylim`（行 103 的 "Other" 因此不再被 scale censor 丢掉），
@@ -255,7 +281,7 @@ PNG 图级 / 均值 = 6.993% / 1.646%、7.293% / 2.012%、48.281% / 25.815%、
 
 ```bash
 pixi run test tests/test_layout_treemap.py       # 24 条单测
-pixi run examples:sil1209:treemap:check          # 4 例几何 + IR 预算
+pixi run examples:sil1209:treemap:check          # 5 例几何 + IR 预算
 pixi run examples:sil1209:treemap                # 写 examples/sil1209/out/*.svg|png
 pixi run examples:sil1209:treemap -- --emit-data .pixi/sil1209-data
 ```
@@ -280,9 +306,9 @@ linkage——**内核只接收现成的树，不做距离计算**。
 角度 ≤0.05°、圆弧弦高 ≤0.15 pt、跨进程 sha256 相同）写在
 `docs/notes/layout.md` §2 与 `tests/test_layout_tree.py`。
 
-**档位**：`r-dendextend` 1.19.1 已解出，T2 的数值腿（叶序 24/24、23 个合并高度
-≤3.75e-15）通过，记 **T2***（SIL-1236）；像素腿不适用（三种投影的版式与
-`r-ggraph` 默认输出不同源）。双渲染器见 `docs/notes/layout.md` §8.2。
+**档位**：**T3**。`r-dendextend` 1.19.1 已解出，R 对拍（叶序 24/24、23 个合并
+高度 ≤3.75e-15）是 T3 的补证，不构成 T2——三种投影的版式与 `r-ggraph` 默认
+输出不同源，PNG 2% / 1% 没有共同基准。双渲染器见 `docs/notes/layout.md` §8.2。
 
 画廊入口会把 6 张树图拼进 `sil1209.{svg,png}`（总览改为 5 列）：
 
@@ -313,10 +339,10 @@ pheatmap）。示例数据是固定的 4 个基因块 × 2 个样本组（`defau
 逐位守（5 个 case），tile 矩形 ≤0.1 pt，注释轨道边界与对应 tile 列/行宽
 **实测 0 pt**（门槛 0.1 pt），树端与 tile 中心实测 0 pt。
 
-**档位**：`r-pheatmap` 1.0.13 已解进 `refs-ext-layout-pheatmap`：行序 36/36、
-列序 10/10 与示例逐位一致（**T2***）。缝隙不比——pheatmap 1.0.13 不回传
-`cutree` 的 gaps，仍由 R 4.5.3 的 base R 夹具 + `tests/test_layout_heatmap.py`
-守。像素腿不适用（grid 版面与示例手工版面不同源）。双渲染器：
+**档位**：**T3**。`r-pheatmap` 1.0.13 已解进 `refs-ext-layout-pheatmap`，行序
+36/36、列序 10/10 是 T3 的补证，不构成 T2（pheatmap 的 grid 版面与示例手工
+版面没有共同像素基准）。缝隙不比——pheatmap 1.0.13 不回传 `cutree` 的 gaps，
+仍由 R 4.5.3 的 base R 夹具 + `tests/test_layout_heatmap.py` 守。双渲染器：
 `pixi run examples:parity -- --row 124`。
 
 画廊入口会把这张热图拼进 `sil1209.{svg,png}`（总览 23 张）：
@@ -327,6 +353,8 @@ pixi run examples:sil1209:heatmap                  # 只写 out/124-sil1209-heat
 pixi run examples:sil1209:heatmap:check            # IR ≤ 512 KiB + 轨道↔tile ≤ 0.1 pt
 pixi run -e refs refs:heatmap                     # 重生成 cutree 夹具（需 R 4.5.3）
 pixi run test -- tests/test_layout_heatmap.py      # cutree / 几何 / 轨道对齐
+```
+
 ## B2-GEOM · 独立 geom：bump / arc / pie / likert（8 例，SIL-1221）
 
 计划 §5.7。代码 `examples/sil1209/geom_1221.py`（每例一个 `plot_<行号>()`），
@@ -437,9 +465,9 @@ pixi run snapshots:check               # 311/311，既有 549 例零位移
 
 ### 为什么整组走 T3
 
-计划 §5.4 把圆装箱归到 **T2**（`r-packcircles`），只比「包含 / 半径」，位置走
-**T3** 视觉签收——迭代解不唯一。`r-packcircles` 0.3.7 已解进
-`refs-ext-layout-packcircles`；T2 的数值口径由下面的断言承担：
+**T3**：计划 §5.4 的 T2 要求 PNG 2% / 1%，而迭代解不唯一（位置不能逐点对齐），
+像素腿没有共同基准。`r-packcircles` 0.3.7 已解进
+`refs-ext-layout-packcircles`；T3 的数值补证由下面的断言承担：
 
 - 几何不变量是**数值断言**，不是肉眼签收：包含于根圆、非祖先不重叠（交叠面积
   ≤ 1e-6）、叶子半径比 ∝ √value（相对误差 ≤ 1e-6）；`--check` 逐例断言，
@@ -460,3 +488,335 @@ pixi run bench:layout-pack                # 1k ≤ 1.2 s、5k 只要求不崩
 
 性能实测（本机）：1k 圆 0.72 s（空载 0.56 s）、5k 圆 ≈ 10.7 s；口径与门槛写在
 `docs/notes/layout.md` §6.4。**性能门槛不挂进 `check`**：数字随 runner 抖动。
+
+## B3-LABEL-AVOID · 标签避让与沿路径文字（7 例，SIL-1228）
+
+代码 `examples/sil1209/layout_label.py`；布局在 `src/ggcore/layout/label.py`
+（确定性避让）与 `src/ggcore/layout/textpath.py`（逐 glyph 沿路径），坐标契约与
+算法写在 `docs/notes/layout.md` §9 / §10。逐例一个 `plot_<行号>()`，行号即
+SIL-1196 158 行清单的 `seq`。
+
+| 行 | 原例 | 函数 | 能力 | 标签 / glyph | 档 | 产物 |
+| ---: | --- | --- | --- | ---: | --- | --- |
+| 1 | Scatter plot with trend lines and labels on top | `plot_1` | 沿路径文字 | 2 / 27 | T3 | `out/001-label-textpath-trend.*` |
+| 2 | Scatterplot with automatic text repel | `plot_2` | 标签避让 | 16 | T3 | `out/002-label-repel-auto.*` |
+| 3 | Scatter plot with regression line and labels | `plot_3` | 标签避让 | 8 | T3 | `out/003-label-repel-regression.*` |
+| 7 | Connected scatter plot with labels | `plot_7` | 标签避让 | 12 | T3 | `out/007-label-repel-connected.*` |
+| 9 | Density plot with labels on lines | `plot_9` | 沿路径文字 | 3 / 39 | T3 | `out/009-label-textpath-density.*` |
+| 17 | Line chart with rich text labels at line ends | `plot_17` | 标签避让 | 4 | T3 | `out/017-label-repel-line-ends.*` |
+| 110 | Parallel coordinates with labels at the right | `plot_110` | 标签避让 | 6 | T3 | `out/110-label-repel-parallel.*` |
+
+### 做法
+
+- **避让**（行 2/3/7/17/110）：`repel_labels()` 先按输入顺序做 8 方向 × 24 环的
+  贪心候选，再用最多 200 轮 Jacobi 成对排斥；每步都夹回面板内。输出
+  `x / y / label / angle / shift_pt / moved`，位移超过 1.5 pt 的另出
+  `layers["leaders"]`（直接喂 `geom_segment()`）。没有 RNG，跨进程逐位相同。
+- **沿路径**（行 1/9）：把数据坐标折线按 0.25 pt 加密，按弧长求每个 glyph 的
+  锚点与局部切线角（IR 逆时针）；`upright` 在切线朝左时把整段翻正并倒序排字。
+  一条标签拆成多个 `geom_text(angle=)` 行，**不改 IR、不改渲染器**。
+- **面板几何不是估的**：先构建不含标签层的基础图，用 `plot_layout()` 量
+  `panel_boxes` 的物理尺寸（cm → pt）、从 `panel_params.x_range` /
+  `y_range` 读含 expand 的范围；基础图用 `coord_cartesian()` 锁死范围，加标签
+  不会改变面板。行 9 的图例必须在**量面板之前**关掉，否则面板变窄、字形落不到
+  最终曲线上。基础图另加 `plot.margin = margin(4, 4, 4, 4)`：避让只保证标签不出
+  面板，贴边字形的外沿会顶到页面边，4 pt 页边距留这圈余量。
+
+### 实测（`pixi run examples:sil1209:label:check`）
+
+| 行 | 迭代 | 收敛 | 最小实际间隙（1 pt 余量后） | 设备度量再量 | 引线 | IR |
+| ---: | ---: | :---: | ---: | ---: | ---: | ---: |
+| 2 | 0 | ✅ | **+1.217 pt**（+0.217） | +1.490 pt | 15 | 1,831 B |
+| 3 | 0 | ✅ | **+11.889 pt**（+10.889） | +12.162 pt | 8 | 2,433 B |
+| 7 | 0 | ✅ | **+5.011 pt**（+4.011） | +5.268 pt | 12 | 1,842 B |
+| 17 | 0 | ✅ | **+21.143 pt**（+20.143） | +21.410 pt | 4 | 2,609 B |
+| 110 | 0 | ✅ | **+1.531 pt**（+0.531） | +1.775 pt | 6 | 3,581 B |
+
+沿路径两例：glyph 锚点偏差 **2.84e−14 pt**（行 1）/ **1.42e−14 pt**（行 9），
+点到原始折线偏差 3.47e−05 / 3.52e−03 pt，门槛都是 0.5 pt；IR 5,693 B /
+18,538 B（text 节点 18 / 40），均低于 100 KiB。`kerning_delta_pt` 最大
++0.315 pt（行 9 的 `Group A, n=12`），其余 ≤1.4e−14 pt。两次构建 sha256 一致。
+
+**度量口径**：布局与 IR 用 `default_metrics()` 兜底表，PNG/SVG 用 `ggsave`
+的 `ShaperMetrics`；这 7 例两者宽度逐位一致（最大差 2.8e−14 pt）。`--check`
+两边都量一遍，取更差的那个报出来。裸 `build_scene()` 不传 `metrics=` 会用
+0.6 em/字符的粗兜底（同一标签 71.67 pt vs 54.70 pt，+31%），本组不使用该口径。
+
+### 为什么是 T3
+
+仓库没有 `refs-ext`（r-ggrepel / r-geomtextpath）环境，按计划 §2.1 退 **T3**：
+ggrepel 的位置本身随迭代 / 随机扰动变化，逐点对拍没有意义，只比「无重叠 +
+bbox / 墨迹」。证据是：
+
+- `examples:sil1209:label:check` 的数值断言（两两 bbox、1 pt 余量、≤200 轮、
+  glyph 锚点 ≤0.5 pt、IR < 100 KiB、两次构建 sha256）；
+- `tests/test_layout_label.py`（16 条）与 `tests/test_layout_textpath.py`
+  （13 条）：确定性跨进程、失败不假装收敛、旋转框、upright 翻转、退化输入；
+- 逐例 SVG/PNG 人工视觉签收；
+- `pixi run viewer:parity:report:check:measure` 作为仓库级双渲染器门槛复跑
+  （它枚举 `docs/cases/*` 的 `ci = true` 案例，**不覆盖本组 7 例**——本组没有
+  参考图、不是三文件 case）。
+
+与 ggrepel / geomtextpath 的观感差距逐条写在 `docs/notes/layout.md` §9.4 /
+§10.5：只避标签不避点、没有全局力模型与重排优先级、候选位置少、不丢标签、
+引线只有直线段；沿路径没有 shaping / kerning、没有富文本、参数是子集。行 17
+的富文本标签按纯文本降级，富文本属于 B3-RICH（SIL-1229）。
+
+
+### 复现
+
+```bash
+pixi run examples:sil1209:label            # 逐例写 out/<行号>-<slug>.{svg,png}
+pixi run examples:sil1209:label -- --only 1 9
+pixi run examples:sil1209:label:check      # 几何 / IR 预算 / 确定性
+pixi run pytest -q tests/test_layout_label.py tests/test_layout_textpath.py
+pixi run gate:imports                      # 布局包仍是 numpy-only
+```
+
+## B3-NETWORK · 网络布局（7 例，SIL-1225）
+
+代码 `examples/sil1209/layout_network.py`；布局在 `src/ggcore/layout/network.py`，
+坐标契约、初值 / 轮数 / 收敛判据 / 退化输入与 T3 口径写在
+`docs/notes/layout.md` §11。逐例一个 `plot_<行号>()`，行号即 SIL-1196 158 行
+清单的 `seq`。
+
+| 行 | 原例（R Graph Gallery） | 函数 | 布局 | 档 | 产物 | 说明 |
+| ---: | --- | --- | --- | --- | --- | --- |
+| 46 | Network graph layouts with R and igraph | `plot_46` | FR / KK / circle / layered | T3 | `out/046-network-four-layouts.*` | 同一张网络的 2×2 四布局 |
+| 47 | Network chart with R and igraph: chart parameters | `plot_47` | FR | T3 | `out/047-network-chart-parameters.*` | 节点配色 / 大小 / 标签 |
+| 48 | Map variable to node and links feature | `plot_48` | FR | T3 | `out/048-network-node-link-features.*` | 边权映射到线宽 |
+| 49 | Clustering result visualization with network diagram | `plot_49` | FR | T3 | `out/049-network-clustering.*` | 固定 4 社团着色，跨社团边变细 |
+| 50 | Network with node size based on edge number | `plot_50` | FR | T3 | `out/050-network-degree-size.*` | 节点面积 ∝ 度数 |
+| 51 | Network chart with R and igraph from any type of input | `plot_51` | FR | T3 | `out/051-network-any-input.*` | 边表 vs 邻接矩阵，同一布局 |
+| 52 | Interactive network chart with R | `plot_52` | FR | T3 | `out/052-network-interactive-first-frame.*` | 只画静态首帧，交互不在范围 |
+
+### 为什么整组走 T3
+
+位置本身不能与源站逐点对齐（力导向 / 应力解不唯一），T2 需要
+`r-igraph` / `r-ggraph` 的 `expected.png` 按 2% / 1% 对拍；仓库当前的
+`refs` 环境没有这两个包，`refs-ext-layout` 尚未落地。按计划 §2.1 退 **T3**：
+
+- 几何不变量是数值断言：不重叠（中心距 ≥ 两半径和 − 1e-6）、边端点与节点
+  坐标一致、同进程两次构建 IR 字节相同；`--check` 逐面板断言并打印数字，
+  `tests/test_layout_network.py` 另有 54 条单测（含跨进程 sha256）；
+- 节点半径与绘制尺寸同口径：示例把 `geom_point(size = s_mm)` 按面板宽度换算成
+  布局单位再传给 `node_radius`，所以「布局说不重叠」与「画出来不重叠」一致；
+- 这 7 例不是 `docs/cases/*/plot.py`，不新增 case 基线，`snapshots:check`
+  仍是 311/311；视觉签收看 `out/*.svg|png`；
+- 边穿点是**软断言**（行 46 的 layered 有 2 条跨层长边压过同列节点），
+  只打印不判红；`refs-ext-layout` 解出后补 T2 的 PNG 2% / 1%。
+
+### 复现
+
+```bash
+pixi run examples:sil1209:network          # 逐例写 out/<行号>-<slug>.{svg,png}
+pixi run examples:sil1209:network -- --only 46
+pixi run examples:sil1209:network:check    # IR ≤ 512 KiB + 不重叠 + 两种输入一致
+pixi run bench:layout-network              # 10k/50k FR ≤ 1.5 s（3 次取最好）
+```
+
+性能实测（本机）：FR 10k 节点 / 50k 边 1.10 s；circle 10k 81 ms；layered
+10k/50k 349 ms。门槛与实测同 `docs/notes/layout.md` §11.5。
+
+## B3-SIGNIF · 显著性标注（2 例，SIL-1230）
+
+代码 `examples/sil1209/signif.py`；`plot_10()` / `plot_84()` 只画标注，p 值与检验
+由调用方给。括号走 `ggcore.geom.signif.annotate_signif()`：一对比 = 3 段现有
+`segment`（左竖 / 横 / 右竖）+ 1 个现有 `text`，返回 `LayerGroup`，`p + 组` 按顺序
+追加两层。**不新增 IR 图元、不改 ggskia 与 viewer**。
+
+| 行 | 原例 | 函数 | 档 | 产物 | 文案（调用方映射） |
+| ---: | --- | --- | :---: | --- | --- |
+| 10 | Violin plot with ggstatsplot | `plot_10` | T1 | `out/010-signif-violin.*` | `***` / `*` / `ns` |
+| 84 | Add statistical details to charts with ggstatsplot | `plot_84` | T1 | `out/084-signif-bar.*` | `***` / `**` / `p = 0.041` |
+
+行 10 是三组小提琴 + 箱线 + 固定偏移的散点（不用随机抖动，两次构建逐字节相同），
+三对比较分别架在 9.9 / 9.9 / 10.8；行 84 是三根柱 + 误差棒，两对同级比较 + 一对
+跨级比较，最后一对故意用 `p = 0.041` 而不是星号，证明**符号映射在内核之外**。
+
+### T1 口径：参考是核心 `geom_segment` + `annotate()`
+
+规模更大的 ggstatsplot 参考不在本轮范围（计划 §6.9），所以 T1 的「上游」写成同一
+张图用核心图元手搓：`annotate("segment", x=[x1, x1, x2], y=[y, top, top], …)`
++ `annotate("text", x=(x1+x2)/2, y=top, label=…)`。`tests/test_geom_signif.py`
+用同一份 `signif_segments()` 生成参考，断言两路 **SVG 逐字节相等**、**IR 逐字节
+相等**（含 3 个括号的图层顺序）。
+
+`annotate_signif()` 的三处刻意收窄：
+
+1. `p` 只校验 0..1 并记进 `LayerGroup.meta`；换 `p` 不换 `label` 时图逐字节不变
+   （测试 `test_p_is_recorded_but_does_not_change_the_drawing`）；
+2. 符号映射由调用方给：`*` / `**` / `***` / `ns` / `p = …` 都在示例里，
+   内核没有阈值表、没有统计检验依赖（`gate:imports` 仍是 numpy-only）；
+3. 坐标全在数据空间（`y` = 括号下端、`height` = 竖直段高、`text_offset` = 文字
+   额外偏移）；不提供 npc，避免跨图复用时和数据的 expand 脱钩。
+
+### 实测（`pixi run examples:sil1209:signif:check`）
+
+端点偏差的算法：`build_plot()` 拿 `panel_params.x_range` / `y_range`，
+`plot_layout()` 拿面板盒（cm），把数据坐标按**面板局部** pt 投出来（IR 原语挂在
+`panel-1` 视口里，坐标不含页边距），再与 IR `segments` 缓冲逐分量比。
+
+| 行 | 括号对数 | 最大端点偏差 | IR | sha256 前 12 位 |
+| ---: | ---: | ---: | ---: | --- |
+| 10 | 3 | 1.0e−5 pt | 30,587 B | `bb1078c9a327` |
+| 84 | 3 | 4.0e−6 pt | 5,110 B | `afe25525a9d8` |
+
+门槛 0.1 pt（计划 §6.9），实测最大 1.0e−5 pt（float32 量化），差 4 个数量级。
+两例同进程两次构建 `sha256` 一致，单图 IR 均远低于 512 KiB。
+
+### 与 ggsignif / ggstatsplot 的已知差异
+
+- 不做检验、不做多重比较、不自动算 `y_position`（括号高度/位置由调用方在数据
+  空间给）；也没有 `step_increase` 的自动叠放——多对比较的纵向排布写在示例里。
+- 文本不做碰撞避让；标签重叠时应叠用 B3-LABEL-AVOID 的 `repel_labels()`，
+  本组两例的括号间距已够。
+- 括号只有「左竖 + 横 + 右竖」三段形态，没有 ggsignif 的 `tip_length = 0`
+  单横线形态；需要单横线时直接用 `annotate("segment")`。
+
+### 复现
+
+```bash
+pixi run examples:sil1209:signif            # 逐例写 out/<行号>-<slug>.{svg,png}
+pixi run examples:sil1209:signif:check      # 端点 ≤0.1 pt / 文案 / IR 预算 / 确定性
+pixi run test tests/test_geom_signif.py
+pixi run gate:imports                      # 内核仍只依赖 numpy
+```
+
+## B3-STREAM · 河流图 geom_stream（2 例，SIL-1231）
+
+代码 `src/ggcore/geom/stream.py`（居中堆叠 + 归一化高斯核回归的平滑基线，离散成
+每条带一个 `polygon`）；示例 `examples/sil1209/geom_stream.py`。语义、参数口径与
+和 `geom_area` + `position_stack` 的差别见 `docs/notes/stream.md`。
+
+| 行 | 原例 | 函数 | 验收 |
+| ---: | --- | --- | --- |
+| 22 | Chris Claremont's X-Men comics exploration with streamcharts | `plot_22` | T3（几何 + 双渲染器；`r-ggstream` 解不出，理由见 stream.md §4.1） |
+| 25 | Stacked line chart with inline labels | `plot_25` | T3（同上；带内标签用 `geom_text` 摆在带中心） |
+
+### 实测（`pixi run examples:sil1231 -- --check`）
+
+| 行 | 组数 | 网格点 | 顶点/带 | 基线采样偏差 | 单图 IR |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 22 | 8 | 256 | 512 | 0.0129 pt | 53 774 B |
+| 25 | 5 | 256 | 512 | 0.0016 pt | 35 798 B |
+
+门槛：基线采样偏差 ≤ 0.15 pt（计划 §6.10）、单图 IR ≤ 512 KiB、同进程两次构建
+sha256 一致；另断言 `mirror` 对称（`top + bottom == 0`）、相邻带严格相接、无负带宽、
+折线盖住整个数据范围。
+
+### 两例的降级说明
+
+- 行 22 的原图用 ggstream 的 `geom_stream_label` 摆角色名；本组件没有这个 API，
+  示例里不放标签（图例关掉），属**有意不同**。
+- 行 25 的「inline labels」在 R 里是 `geom_text` 叠在堆叠面积上；这里同样用
+  `geom_text`，位置由 `stream_bands()` 的带中心算出并夹在版心内。
+
+```bash
+pixi run examples:sil1231                  # 逐例写 .pixi/sil1231/<行号>-<slug>.svg|.png
+pixi run examples:sil1231 -- --check       # 几何断言 + IR 预算 + 确定性
+```
+
+## B3-VORONOI · Voronoi 树图（1 例，SIL-1226）
+
+代码 `examples/sil1209/layout_voronoi.py`；布局在 `src/ggcore/layout/voronoi.py`
+（Bowyer–Watson Delaunay + 半平面裁剪 + 固定轮数 Lloyd），坐标契约、退化处理与
+加权版差异写在 `docs/notes/layout.md` §12。行号即 SIL-1196 158 行清单的 `seq`。
+
+| 行 | 原例 | 函数 | 数据 | 档 | 产物 |
+| ---: | --- | --- | --- | --- | --- |
+| 136 | Voronoi treemaps | `plot_136` | 4 类 / 20 条目，两级嵌套 | T3 | `out/136-voronoi-treemap.*` |
+
+### 做法
+
+- 布局返回 `LayoutResult`：叶子多边形进主表，类别多边形进
+  `layers["parents"]`，标签锚点进 `layers["labels"]` / `layers["groups"]`。
+  示例只接现有 `geom_polygon`（叶子填充）+ `geom_path`（类别边界）+
+  `geom_text`（类别 / 条目标签），**不改 IR、不改渲染器、不新增注册名**。
+- 类别标签放在父区域左上角的内缩位置，避免压在内部单元边界上；条目名用短名
+  （`Ala` / `C16:0` / `ATP` …），小单元里也不会溢出。
+- 行 136 的源站是 `SysbioTreemaps::voronoiTreemap` 的**加性加权** Voronoi；
+  本轮按计划 §6.5 只做无权版本：单元面积近似相等，`value` 只进标签与
+  `target_area` / `area_error` 对照。示例数据取在相近量级（7–15），实测最大
+  面积份额差 **77.0%**，这个数字打印在 `--check` 里、**不作为验收门槛**；
+  加权版留给独立任务。
+
+### 实测（`pixi run examples:sil1209:voronoi:check`）
+
+| 项 | 实测 | 门槛 |
+| --- | ---: | ---: |
+| 根面积和误差 | 2.220e−16 | ≤ 5e−3 |
+| 父区域面积和误差（逐层最大） | 1.331e−15 | ≤ 5e−3 |
+| 凸性最小叉积 | 0.0 | ≥ −1e−9 |
+| 种子包含 | 20 / 20 | 全部 |
+| 多边形面积 vs 区域表 | 0.0 | ≤ 1e−12 |
+| 单图 IR | 6,101 B | ≤ 512 KiB |
+| 两次构建 sha256 | 一致 | 一致 |
+
+`tests/test_layout_voronoi.py` 共 31 条，其中退化用例 15 条（重合 6、共线 6、
+单父区域 / 单种子 2、Delaunay 非法输入 1）。
+
+### 为什么是 T3
+
+源站是加权 Voronoi，仓库没有同口径的 R 参考包（`refs-ext-layout` 里也没有
+`WeightedTreemaps`）；按计划 §2.1 退 **T3**：几何不变量 + 逐例 SVG/PNG 人工
+视觉签收 + 仓库级双渲染器回归。`viewer:parity` 只枚举 `docs/cases/*` 的三文件
+case，本组 1 例不是 case，不在这道门槛的逐例清单里。
+
+### 复现
+
+```bash
+pixi run examples:sil1209:voronoi
+pixi run examples:sil1209:voronoi:check
+pixi run pytest -q tests/test_layout_voronoi.py
+pixi run gate:imports
+```
+
+
+## B3-EDGE · 层次边捆绑（3 例，SIL-1223）
+
+代码 `examples/sil1209/layout_edge.py`；布局在 `src/ggcore/layout/edge.py`，
+坐标契约、默认强度依据与算法写在 `docs/notes/layout.md` §13。3 例共用同一棵树
+（24 个叶 / 4 簇 / 每簇 6 个，固定 balanced linkage）与 66 条边（簇内全连接 +
+簇间首叶两两相连），只改画法：
+
+| 行 | 原例（R Graph Gallery） | 函数 | 画法 |
+| ---: | --- | --- | --- |
+| 37 | Introduction to Hierarchical Edge Bundling with R | `plot_37` | 树 + 单色半透明捆绑边（默认强度 0.85） |
+| 38 | Customize Hierarchical Edge Bundling | `plot_38` | 按来源簇着色、按权重加粗、叶端节点圆 |
+| 39 | Add labels to Hierarchical Edge Bundling | `plot_39` | 跨簇边标签：弧长锚点 + 切线角；**沿曲线排版待 `textpath`** |
+
+### 画法与降级
+
+- 树用 `tree_layout(..., "circular")` 的段表 + `geom_segment`；叶标签在
+  `radius + 6 pt` 处按切线角旋转；边用 `geom_path(group=)`，**没有新增 geom**。
+- 行 39 的标签只标 6 条跨簇边，并在弧长 20%–32% 处错开（它们都在圆心附近
+  交汇，全放中点会叠成一团）。`geom_text(angle=)` 旋转的是**整段**标签，
+  不是逐 glyph 沿曲线；真正的 `textpath`（B3-LABEL-AVOID，SIL-1228）已在
+  main，但本组件还没接线，接的时候用 `edge_label_anchors()` 与
+  `layers["controls"]` 两个接口。
+- 档位 **T3**：计划 §6.2 的 T2（r-ggraph）需要 `refs-ext-layout`，当前没有；
+  证据是数值不变量 + 3 张示例图人工签收，不降阈值。
+
+### 实测数字
+
+`pixi run examples:sil1209:edge:check`（4.6 × 4.2 in，66 条边 / 3082 个折线点）：
+
+| 行 | 端点误差 | 控制点误差 | 弦高 | 最小节点圆穿透 | 单图 IR |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 37 | 9.33e-15 pt | 0 | 0.122 pt | −5.8e-15 pt | 53,298 B |
+| 38 | 9.33e-15 pt | 0 | 0.122 pt | −5.8e-15 pt | 53,303 B |
+| 39 | 9.33e-15 pt | 0 | 0.122 pt | −5.8e-15 pt | 54,463 B |
+
+端点在叶端圆的半径 `120 − 3 = 117 pt` 上；门槛都是 ≤ 0.15 pt / ≤ 1e-6 pt，
+单图 IR 门槛 512 KiB。`tests/test_layout_edge.py` 的 37 条单测独立复算端点、
+控制点、弦高与节点圆穿透，并起两个子进程比 sha256。
+
+### 复现
+
+```bash
+pixi run examples:sil1209:edge         # 写 out/037..039-<slug>.{svg,png}
+pixi run examples:sil1209:edge:check   # 几何 + IR 预算（打印实测数字）
+pixi run test -- tests/test_layout_edge.py
+pixi run gate:imports
+```
