@@ -110,8 +110,9 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 
 | Python 模块 | 上游文件:行 | 上游符号 | 状态 | 依据 / 缺口 |
 | --- | --- | --- | --- | --- |
-| `ggcore.layout` | — | 布局算法包：`PackResult` / `pack_circles()` / `pack_hierarchy()` / `relax_overlaps()` | 部分实现 | SIL-1218（计划 §5.4）先落地圆装箱；venn / tree / treemap / pairs / heatmap 由 SIL-1215–1220 补。坐标契约见 `docs/notes/layout.md` §1 |
-| `ggcore.layout.pack` | packcircles 的 front-chain（Wang et al. 2006）、`d3.pack` 的层级半径口径 | `pack_circles()` / `pack_hierarchy()` / `relax_overlaps()` / `PackNode` / `PackResult` | 已实现 | SIL-1218：几何 / 跨进程确定性 / 性能在 `tests/test_layout_pack.py`（25 条）与 `pixi run bench:layout-pack`；8 例见 `examples/sil1209/layout_pack.py`，口径 `docs/notes/layout.md` §2 |
+| `ggcore.layout` | — | 布局包门面：`LayoutResult` / `assemble_table()` / `tessellate()`，并导出各组件的公开名 | 部分实现 | SIL-1215 骨架 + SIL-1216 TREE + SIL-1218 PACK 已落地；venn / treemap / pairs / heatmap 由 SIL-1215 / 1217 / 1219 / 1220 补。契约见 `docs/notes/layout.md` §1 |
+| `ggcore.layout.pack` | packcircles 的 front-chain（Wang et al. 2006）、`d3.pack` 的层级半径口径 | `pack_circles()` / `pack_hierarchy()` / `relax_overlaps()` / `PackNode` / `PackResult` | 已实现 | SIL-1218：几何 / 跨进程确定性 / 性能在 `tests/test_layout_pack.py`（25 条）与 `pixi run bench:layout-pack`；8 例见 `examples/sil1209/layout_pack.py`，口径 `docs/notes/layout.md` §5 |
+| `ggcore.layout.tree` | R `hclust`（`stats` 包，`hclust.f`）的叶序与合并高度 | `Tree` / `tree_from_hclust()` / `tree_from_linkage()` / `tree_layout()` / `tree_projections()` / `rectangular()` / `circular()` / `diagonal()` | 已实现 | SIL-1216：叶序与 `hclust$order` 3 组夹具 34/34 逐位一致，矩形 / 圆形 / 斜向三投影；`tests/test_layout_tree.py`。T3 兜底（`refs-ext-layout` 未解出），口径 `docs/notes/layout.md` §4 |
 
 ## facet
 

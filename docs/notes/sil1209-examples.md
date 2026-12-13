@@ -203,6 +203,41 @@ pixi run -e refs examples:sil1209:refs      # 重画 12 张 expected.svg（需 R
 pixi run cases:matrix                       # 逐例渲染 + 像素对拍 + 重写 matrix.md
 ```
 
+## B2-TREE · 聚类树布局（6 例，SIL-1216）
+
+代码 `examples/sil1209/layout_tree.py`；每例一个 `plot_<行号>()`，布局全部走
+`ggcore.layout.tree`（计划 §5.2）。示例数据是固定的 4 组 × 6 个二维点
+（`default_rng(1216)`），average linkage 在示例里用 numpy 现算成 `(n−1)×3`
+linkage——**内核只接收现成的树，不做距离计算**。
+
+| 行 | 原例 | 函数 | 投影 | 画法 |
+| ---: | --- | --- | --- | --- |
+| 96 | Introduction to tree diagram with R and ggraph | `plot_96` | rectangular | 叶端散点 + 4 个切分簇着色 |
+| 97 | Dendrogram customization with R and ggraph | `plot_97` | rectangular | 分支按簇着色、线宽加大（dendextend 风格） |
+| 98 | Interactive dendrogram with R | `plot_98` | rectangular | **静态首帧**：只高亮被 hover 的叶，zoom/brush 不在本轮 |
+| 99 | Circular dendrogram with R and ggraph | `plot_99` | circular | 叶标签沿切线旋转 |
+| 100 | Customized dendrogram with R and dendextend | `plot_100` | diagonal | 斜向边（`geom_edge_diagonal` 简化语义）+ 着色分支 |
+| 121 | Dendrogram（SRplot） | `plot_121` | rectangular | 叶端一列簇色条，热图（SIL-1220）前置 |
+
+几何口径与夹具（叶序与 R `hclust$order` 34/34 逐位一致；矩形段 ≤0.1 pt、圆形
+角度 ≤0.05°、圆弧弦高 ≤0.15 pt、跨进程 sha256 相同）写在
+`docs/notes/layout.md` §2 与 `tests/test_layout_tree.py`。
+
+**档位**：计划 §5.2 的 T2 参考（`r-dendextend` / `r-ggraph`）需要
+`refs-ext-layout`，本仓库 `pixi.toml` 尚未解出该环境；按计划 §2.1 兜底条款，
+6 例按 **T3** 交付（几何夹具 + 双渲染器 + 源站截图人工签收），
+`refs-ext-layout` 落地后再补 PNG 2% / 1%。
+
+画廊入口会把 6 张树图拼进 `sil1209.{svg,png}`（总览改为 5 列）：
+
+```bash
+pixi run examples:sil1209                        # 重画总览（含 6 张树图）
+pixi run examples:sil1209:tree                    # 只写 out/ 下 6 例
+pixi run examples:sil1209:tree:check              # 单图 IR ≤ 512 KiB
+pixi run -e refs refs:tree                       # 重生成 3 组 hclust 夹具（需 R）
+pixi run test -- tests/test_layout_tree.py       # 叶序 / 几何 / 确定性
+```
+
 ## B2-PACK · 圆装箱布局（8 例，SIL-1218）
 
 代码 `examples/sil1209/layout_pack.py`；布局在 `src/ggcore/layout/pack.py`，
@@ -244,4 +279,4 @@ pixi run bench:layout-pack                # 1k ≤ 1.2 s、5k 只要求不崩
 ```
 
 性能实测（本机）：1k 圆 0.56 s、5k 圆 ≈ 10 s；口径与门槛写在
-`docs/notes/layout.md` §2.3。**不挂进 `check`**：数字随 runner 抖动。
+`docs/notes/layout.md` §5.4。**性能门槛不挂进 `check`**：数字随 runner 抖动。

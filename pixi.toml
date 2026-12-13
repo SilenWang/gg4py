@@ -237,6 +237,10 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 # 几何门槛：8 例 IR ≤ 512 KiB + 包含于根圆 / 非祖先不重叠 / 半径比 ∝ √value。
 # 与 `examples:sil1209:check` 同口径，跑 IR 编码不落盘，所以能进 CI。
 "examples:sil1209:pack:check" = "PYTHONPATH=src python examples/sil1209/layout_pack.py --check"
+# --- SIL-1216 · B2-TREE：6 例聚类树 -------------------------------------------------
+# `--check` 断言单图 IR ≤ 512 KiB；布局几何由 `tests/test_layout_tree.py` 守。
+"examples:sil1209:tree" = "PYTHONPATH=src python examples/sil1209/layout_tree.py"
+"examples:sil1209:tree:check" = "PYTHONPATH=src python examples/sil1209/layout_tree.py --check"
 
 # X2: weekly diff of upstream R/ against the pinned ggplot2 commit.
 "upstream:diff" = "python tools/upstream_diff.py"
@@ -339,6 +343,8 @@ r-quantreg = ">=6.1,<7"
 "refs:gradient-cases" = "LC_ALL=C.UTF-8 LANG=C.UTF-8 Rscript tools/refs/gradient_cases_ref.R"
 # SIL-1214：`sil1209-image-bg` 的图片背景参考图（只新增这一条，不重写历史）。
 "refs:image-case" = "LC_ALL=C.UTF-8 LANG=C.UTF-8 Rscript tools/refs/image_case_ref.R"
+# SIL-1216：3 组 hclust 叶序 / 高度夹具（monotone / ties / nonmonotone）。
+"refs:tree" = "LC_ALL=C.UTF-8 LANG=C.UTF-8 Rscript tools/refs/tree_ref.R"
 # SIL-871：`facet_wrap(strip.position = "bottom"/"left"/"right")` 的 3 条参考图。
 # 只**新增**这三条（不重写历史 expected.svg）。
 "refs:wrap-strip-cases" = "LC_ALL=C.UTF-8 LANG=C.UTF-8 Rscript tools/refs/wrap_strip_cases_ref.R"
@@ -526,6 +532,11 @@ check = { depends-on = [
   # SIL-1211：蜂群两例的「任两点中心距 ≥ 2×半径 − 0.05 pt」断言与 12 例 IR
   # ≤ 512 KiB 预算跟普通 CI 一起跑（审计建议；不另建 pytest 文件）。
   "examples:sil1209:check",
+  # SIL-1216：6 张聚类树示例的单图 IR ≤ 512 KiB（叶序 / 几何在 pytest 里）。
+  "examples:sil1209:tree:check",
+  # SIL-1218：8 张圆装箱示例的 IR ≤ 512 KiB + 包含 / 不重叠 / 半径比三断言。
+  # 性能门槛不在这里（`bench:layout-pack`）：那是随机器抖动的数字，不进 CI。
+  "examples:sil1209:pack:check",
   "gate:imports",
   "gate:contourpy-lazy",
   "gate:ir-json",

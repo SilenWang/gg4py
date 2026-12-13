@@ -110,10 +110,20 @@ def test_result_follows_input_order() -> None:
 def test_labels_are_kept_in_input_order() -> None:
     labels = [f"c{index}" for index in range(6)]
     result = pack_circles([6.0, 5.0, 4.0, 3.0, 2.0, 1.0], labels=labels)
+    # 数组本身按输入顺序，标签跟着输入走。
     assert result.label == tuple(labels)
+    # 表按放置顺序（`LayoutResult` 的契约）：`order` 是「放置行 → 输入下标」。
     table = result.to_column_table()
     assert table.names == ("x", "y", "r", "value", "depth", "parent", "label")
-    np.testing.assert_array_equal(table.column("label").values, np.asarray(labels, dtype=str))
+    placement = list(result.order)
+    assert result.r[placement[0]] == result.r.max()
+    np.testing.assert_array_equal(
+        table.column("label").values, np.asarray(labels, dtype=str)[placement]
+    )
+    np.testing.assert_array_equal(table.column("x").values, result.x[placement])
+    np.testing.assert_array_equal(
+        table.column("value").values, np.asarray([6.0, 5.0, 4.0, 3.0, 2.0, 1.0])[placement]
+    )
 
 
 def test_equal_values_are_deterministic_even_with_ties() -> None:

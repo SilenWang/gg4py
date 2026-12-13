@@ -86,9 +86,13 @@ class PackNode:
 class PackResult:
     """一次圆装箱布局的结果（数组按输入顺序 / DFS 顺序）。
 
-    ``x`` / ``y`` / ``r`` / ``value`` / ``depth`` / ``parent`` / ``label`` 一一对应；
-    ``parent`` 是 :attr:`label` 所在扁平数组的下标，顶层节点是 ``-1``。
+    ``x`` / ``y`` / ``r`` / ``value`` / ``depth`` / ``parent`` / ``label`` 一一对应，
+    按**输入顺序**（层级是 DFS 顺序）排；``parent`` 是扁平数组下标，顶层是 ``-1``。
     ``root_radius`` 是以原点为心的根圆半径。
+
+    ``order`` 是**放置顺序**（``order[k]`` = 第 k 个放下的圆在输入里的下标），
+    与 `ggcore.layout.LayoutResult.order` 同义：:meth:`to_column_table` 按它
+    重排行，调用方靠它把标签 / 颜色映射回原行。
     """
 
     x: np.ndarray
@@ -99,6 +103,7 @@ class PackResult:
     parent: np.ndarray
     label: tuple[str, ...]
     root_radius: float
+    order: tuple[int, ...] = ()
 
     @property
     def n(self) -> int:
@@ -112,18 +117,24 @@ class PackResult:
     def to_column_table(self) -> ColumnTable:
         """转成 ``ggcore.data.ColumnTable``，交给现有 geom 绘制。
 
-        列：``x`` / ``y`` / ``r`` / ``value`` / ``depth`` / ``parent`` / ``label``。
+        列：``x`` / ``y`` / ``r`` / ``value`` / ``depth`` / ``parent`` / ``label``；
+        行序是**放置顺序**（见 ``order``），与 `LayoutResult` 的契约一致。
         ``depth`` 与 ``parent`` 是整数列（``parent`` 顶层为 -1）。
         """
-        labels = np.asarray(self.label, dtype=str) if self.label else np.empty(0, dtype="<U1")
+        rows = (
+            np.asarray(self.order, dtype=np.intp)
+            if self.order
+            else np.arange(self.n, dtype=np.intp)
+        )
+        labels = np.asarray(self.label, dtype=str)[rows] if self.n else np.empty(0, dtype="<U1")
         return ColumnTable(
             [
-                ("x", Column("float", self.x)),
-                ("y", Column("float", self.y)),
-                ("r", Column("float", self.r)),
-                ("value", Column("float", self.value)),
-                ("depth", Column("int", np.asarray(self.depth, dtype=np.int64))),
-                ("parent", Column("int", np.asarray(self.parent, dtype=np.int64))),
+                ("x", Column("float", self.x[rows])),
+                ("y", Column("float", self.y[rows])),
+                ("r", Column("float", self.r[rows])),
+                ("value", Column("float", self.value[rows])),
+                ("depth", Column("int", np.asarray(self.depth[rows], dtype=np.int64))),
+                ("parent", Column("int", np.asarray(self.parent[rows], dtype=np.int64))),
                 ("label", Column("str", labels)),
             ],
             nrows=self.n,
@@ -496,6 +507,7 @@ def pack_circles(
     radii = np.sqrt(array)
     positions = _front_chain(radii, relax_rounds)
     positions, radii = _normalize(positions, radii, root_radius)
+    placement = tuple(int(index) for index in np.argsort(-radii, kind="stable"))
 
     return PackResult(
         x=positions[:, 0],
@@ -506,6 +518,7 @@ def pack_circles(
         parent=np.full(array.size, -1, dtype=np.int64),
         label=names,
         root_radius=float(root_radius),
+        order=placement,
     )
 
 
@@ -618,4 +631,5 @@ def pack_hierarchy(
         parent=np.asarray(parent, dtype=np.int64),
         label=tuple(label),
         root_radius=float(root_radius),
+        order=tuple(range(len(label))),
     )
