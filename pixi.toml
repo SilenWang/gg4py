@@ -274,6 +274,16 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 # 逐例写 out/<行号>-<slug>.svg|.png；`-- --check` 追加几何断言、IR 预算与构建确定性。
 "examples:sil1221" = "PYTHONPATH=src python examples/sil1209/geom_1221.py"
 "examples:sil1221:check" = "PYTHONPATH=src python examples/sil1209/geom_1221.py --check"
+# --- SIL-1234 · B3-GEOM：图案填充 2 例 + 雷达图 2 例（行 23/111/118/133） ---------
+# 图案走 `ggcore.fills` 的 TilePattern（tile = 整层 bbox）；`--check` 断言 tile
+# 尺寸 / 原点 / 内容 bbox ≤ 0.1 pt、雷达角度 ≤ 0.05° 与顶点 ≤ 0.1 pt、4 例 IR
+# ≤ 512 KiB 且两次构建 sha256 一致。
+"examples:sil1234" = "PYTHONPATH=src python examples/sil1209/geom_1234.py"
+"examples:sil1234:check" = "PYTHONPATH=src python examples/sil1209/geom_1234.py --check"
+# T3 证据腿：同一份 IR → resvg 与 Chromium 各一张 PNG（相位差按 notes 记的容差读，
+# 详情见 examples/sil1209/geom_1234_dual.py）。不在 `check` 里：要 Chromium 与实际出图。
+"examples:sil1234:dual" = { cmd = "PYTHONPATH=src python examples/sil1209/geom_1234_dual.py", depends-on = ["viewer:build", "viewer:browsers"] }
+
 # SIL-1219 / 计划 §5.5：1 例散点矩阵（行 5 Correlogram with the car package）。
 # n×n 等分格 + 行/列共享范围 + 对角线变量；格子几何在 `layout/pairs.py`，
 # 组合只走 `wrap_plots` / `plot_layout` / `align_scales`。
@@ -615,6 +625,8 @@ check = { depends-on = [
   # 给定、单图 IR ≤512 KiB；T1 的「与核心 geom_segment + annotate 逐字节相等」在
   # tests/test_geom_signif.py 里。
   "examples:sil1209:signif:check",
+  # SIL-1234：图案 tile / 内容 bbox（≤0.1 pt）与雷达角度 / 顶点（≤0.05° / 0.1 pt）。
+  "examples:sil1234:check",
   "gate:imports",
   "gate:contourpy-lazy",
   "gate:ir-json",

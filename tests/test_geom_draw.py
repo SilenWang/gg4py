@@ -829,6 +829,22 @@ def _digest_plots() -> dict[str, object]:
         "likert": ggplot(likert, aes(x="n", y="item", fill="resp")) + registry.geom_likert(),
         "pie": ggplot(pie, aes(x="x", y="y", value="value", fill="g"))
         + registry.geom_pie(radius=0.2),
+        # SIL-1234：图案填充 + 雷达（pattern 走 TilePattern，radar 走 npc 几何）。
+        "area_pattern": ggplot(area, aes(x="x", y="y"))
+        + registry.geom_area_pattern(pattern="stripe", pattern_fill="black"),
+        "bar_pattern": ggplot(bar, aes(x="cls", fill="g"))
+        + registry.geom_bar_pattern(pattern="crosshatch", pattern_fill="black"),
+        "tile_pattern": ggplot(point, aes(x="x", y="y"))
+        + registry.geom_tile_pattern(pattern="circle", pattern_fill="black"),
+        "radar": ggplot(
+            _table(
+                axis=["a", "b", "c", "d"] * 2,
+                value=[0.9, 0.6, 0.4, 0.8, 0.5, 0.9, 0.7, 0.3],
+                g=["p"] * 4 + ["q"] * 4,
+            ),
+            aes(x="axis", y="value", group="g", colour="g"),
+        )
+        + registry.geom_radar(),
     }
 
 

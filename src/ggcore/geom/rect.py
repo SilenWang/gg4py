@@ -23,12 +23,14 @@ from __future__ import annotations
 
 import math
 import warnings
+from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
 
 from ggcore.build import BuildWarning
 from ggcore.data import Column, ColumnTable
+from ggcore.fills import FillSpec
 from ggcore.geom.base import (
     POINT_PER_MM,
     GeomError,
@@ -153,15 +155,28 @@ class RectRenderer(GeomRenderer):
         return _draw_rects(self.name, data, build.params, panel)
 
 
-def _draw_rects(name: str, data: ColumnTable, params: Any, panel: Any) -> Any:
-    """`rectGrob(xmin, ymax, width, height, just = c("left", "top"))` 的等价物。"""
+def _draw_rects(
+    name: str,
+    data: ColumnTable,
+    params: Any,
+    panel: Any,
+    *,
+    fills: Sequence[Any] | None = None,
+) -> Any:
+    """`rectGrob(xmin, ymax, width, height, just = c("left", "top"))` 的等价物。
+
+    `fills` 用于**待解析的填充规格**（`ggcore.fills` 的 `FillSpec`）：`Column`
+    装不下对象，`geom_tile_pattern()` 逐行构造后从这里传进来，其余调用点保持
+    原来的「读 `fill` 列」路径（纯色行为逐字节不变）。
+    """
+    row_fills = table_values(data, "fill", "grey35") if fills is None else list(fills)
     if not getattr(panel, "is_linear", True):
         from ggcore.geom.bar import _munch_rects
 
         return _munch_rects(
             data,
             panel,
-            fills=table_values(data, "fill", "grey35"),
+            fills=row_fills,
             colours=table_values(data, "colour", NA),
             alpha=table_numeric(data, "alpha", default=math.nan),
             linewidth=table_numeric(data, "linewidth", default=0.5),
@@ -174,11 +189,36 @@ def _draw_rects(name: str, data: ColumnTable, params: Any, panel: Any) -> Any:
     xmax = npc_values(panel, data, "xmax", "x")
     ymin = npc_values(panel, data, "ymin", "y")
     ymax = npc_values(panel, data, "ymax", "y")
-    fills = table_values(data, "fill", "grey35")
+    fills = row_fills
     colours = table_values(data, "colour", NA)
     alpha = table_numeric(data, "alpha", default=math.nan)
     linewidth = table_numeric(data, "linewidth", default=0.5)
     linetype = table_values(data, "linetype", 1)
+    if any(isinstance(item, FillSpec) for item in fills):
+        # 图案 / 渐变只有整层 bbox 解析这一条路；alpha 也走 gpar（与 bar 同口径）。
+        from ggcore.geom.base import fill_alpha
+
+        fill_column, alpha_column = fill_alpha(fills, alpha)
+        gp: dict[str, Any] = {
+            "col": colours,
+            "fill": fill_column,
+            "lwd": (linewidth * POINT_PER_MM).tolist(),
+            "lty": lty_value(linetype[0]) if linetype else 1,
+            "linejoin": str(params.get("linejoin", "mitre")),
+            "lineend": str(params.get("lineend", "butt")),
+        }
+        if alpha_column is not None:
+            gp["alpha"] = alpha_column
+        return rect_grob(
+            x=((xmin + xmax) / 2.0).tolist(),
+            y=((ymin + ymax) / 2.0).tolist(),
+            width=(xmax - xmin).tolist(),
+            height=(ymax - ymin).tolist(),
+            just="centre",
+            default_units="native",
+            name=f"geom_{name}",
+            gp=gp,
+        )
     return rect_grob(
         x=((xmin + xmax) / 2.0).tolist(),
         y=((ymin + ymax) / 2.0).tolist(),

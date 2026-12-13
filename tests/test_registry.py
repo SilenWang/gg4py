@@ -74,6 +74,11 @@ EXPECTED = {
         "circle",
         "likert",
         "pie",
+        # SIL-1234：图案填充 3 个 + 雷达
+        "area_pattern",
+        "bar_pattern",
+        "tile_pattern",
+        "radar",
     ),
     "stat": (
         "identity",
