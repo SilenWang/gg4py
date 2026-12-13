@@ -1,0 +1,7 @@
+family = "geom-tile"
+features = ["aes-mapping", "fill-aes", "theme-void", "scale-limits"]
+ci = true
+title = "华夫图（SRplot）：12×12、6 类（行 132）"
+source = "svglite:ggplot2 4.0.3 (R 4.5.3, svglite 2.2.2)"
+tolerance = { png = 0.02 }
+notes = "144 格，最大余数法取整；深灰描边。"

@@ -1,0 +1,7 @@
+family = "annotation"
+features = ["gtable", "theme-minimal"]
+ci = true
+title = "annotation：散点 + 顶部密度 + 右侧直方图（SIL-1212 行 8）"
+source = "svglite:ggplot2 4.0.3 (R 4.5.3, svglite 2.2.2)"
+tolerance = { png = 0.02 }
+notes = "ggExtra 式边际分布；右边际用 geom_histogram + coord_flip（geom_density 的 coord_flip 在本仓会缺对侧位置列）。组合走 gtable 契约。"

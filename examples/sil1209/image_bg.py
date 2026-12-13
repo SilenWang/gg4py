@@ -6,7 +6,8 @@
 `geom_image()` 把它铺到数据坐标的矩形上，再叠一条趋势线。图片范围参与标度
 训练，所以它自己就把坐标轴撑到 0..4 × 0..3。
 
-产物：`image_bg.png` / `image_bg.svg`（与本文件同目录）。
+产物：`out/image_bg.png` / `out/image_bg.svg`（与 `examples:sil1209` 的逐例产物同目录，
+`out/` 不入库）。
 """
 
 from __future__ import annotations
@@ -59,7 +60,8 @@ def plot() -> ggplot:
 def main() -> None:
     from gg4py import ggsave  # 顶层入口惰性加载 skia 后端（X1 约束不变）
 
-    here = Path(__file__).resolve().parent
+    here = Path(__file__).resolve().parent / "out"
+    here.mkdir(parents=True, exist_ok=True)
     width, height = SIZE_IN
     p = plot()
     result = ggsave(p, here / f"{SLUG}.png", width=width, height=height, dpi=150)

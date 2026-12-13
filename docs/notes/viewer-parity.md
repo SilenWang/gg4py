@@ -1,9 +1,9 @@
 # 两条渲染腿的语义对拍（skia SVG × 浏览器 DOM SVG）
 
-- 时间：2026-12-13T11:24:58Z
+- 时间：2026-12-13T14:52:22Z
 - 复现：`pixi run viewer:parity:report`
-- 案例清单：533 条（`ci = true` 且三文件齐备）· 指纹 `sha256:e60ee2c97a9c5fd6`
-- 结论：pass 514 / fail 19 / error 0 / 共 533；最大像素差 0.000%（阈值 0.5%，均值 ≤ 1%）
+- 案例清单：549 条（`ci = true` 且三文件齐备）· 指纹 `sha256:e4b58fcbcddcf12c`
+- 结论：pass 530 / fail 19 / error 0 / 共 549；最大像素差 0.000%（阈值 0.5%，均值 ≤ 1%）
 - 校验：`pixi run viewer:parity:report:check` —— 清单漂移、计数、失败名单任一处与实测对不上即红；手改本文件任何数字都会失败。
 - 同一份 IR 分别走 `SkiaSvgDevice`（字形轮廓、`<path>`，见 `docs/notes/device.md`）与查看器的 DOM SVG；两侧文字都轮廓化后比三层：颜色集合（完全相等）、墨迹包围盒（≤ 1 pt）与重心（≤ 1 pt）、墨迹差（≤ 0.5%）。
 
@@ -191,6 +191,22 @@
 | `scale-size-area` | `scale` | 3/3 | 0.000% | 1 pt | 0.34 pt | 0.029% | ✅ pass |
 | `scale-x-log10` | `scale` | 2/2 | 0.000% | 0 pt | 0.10 pt | 0.010% | ✅ pass |
 | `scale-y-log10` | `scale` | 2/2 | 0.000% | 0 pt | 0.07 pt | 0.009% | ✅ pass |
+| `sil1209-anno-highlight-line` | `annotation` | 6/6 | 0.000% | 0 pt | 0.02 pt | 0.005% | ✅ pass |
+| `sil1209-anno-marginal-boxplot` | `annotation` | 6/6 | 0.000% | 0 pt | 0.19 pt | 0.037% | ✅ pass |
+| `sil1209-anno-marginal-density` | `annotation` | 6/6 | 0.000% | 0 pt | 0.15 pt | 0.039% | ✅ pass |
+| `sil1209-anno-marginal-heatmap` | `annotation` | 6/6 | 0.000% | 0 pt | 0.00 pt | 0.000% | ✅ pass |
+| `sil1209-eq-beeswarm-basic` | `geom-point` | 5/5 | 0.000% | 0 pt | 0.10 pt | 0.043% | ✅ pass |
+| `sil1209-eq-beeswarm-grouped` | `geom-point` | 3/3 | 0.000% | 0 pt | 0.03 pt | 0.061% | ✅ pass |
+| `sil1209-eq-half-violin` | `geom-polygon` | 5/5 | 0.000% | 0 pt | 0.00 pt | 0.000% | ✅ pass |
+| `sil1209-eq-raincloud` | `geom-polygon` | 5/5 | 0.000% | 0 pt | 0.16 pt | 0.077% | ✅ pass |
+| `sil1209-eq-ridge-basic` | `geom-polygon` | 6/6 | 0.000% | 0 pt | 0.00 pt | 0.000% | ✅ pass |
+| `sil1209-eq-ridge-double` | `geom-polygon` | 4/4 | 0.000% | 0 pt | 0.00 pt | 0.000% | ✅ pass |
+| `sil1209-eq-ridge-joy` | `geom-polygon` | 8/8 | 0.000% | 0 pt | 0.00 pt | 0.001% | ✅ pass |
+| `sil1209-eq-waffle-basic` | `geom-tile` | 6/6 | 0.000% | 0 pt | 0.00 pt | 0.000% | ✅ pass |
+| `sil1209-eq-waffle-ggplot2` | `geom-tile` | 7/7 | 0.000% | 0 pt | 0.00 pt | 0.000% | ✅ pass |
+| `sil1209-eq-waffle-groups` | `geom-tile` | 9/9 | 0.000% | 0 pt | 0.00 pt | 0.000% | ✅ pass |
+| `sil1209-eq-waffle-intro` | `geom-tile` | 4/4 | 0.000% | 0 pt | 0.00 pt | 0.000% | ✅ pass |
+| `sil1209-eq-waffle-srplot` | `geom-tile` | 8/8 | 0.000% | 0 pt | 0.00 pt | 0.000% | ✅ pass |
 | `sil1209-image-bg` | `geom-image` | 2/2 | 0.000% | 0 pt | 0.01 pt | 0.015% | ✅ pass |
 | `stat-area-align` | `geom-area` | 3/3 | 0.000% | 0 pt | 0.00 pt | 0.000% | ✅ pass |
 | `stat-boxplot-stat` | `geom-boxplot` | 3/3 | 0.000% | 0 pt | 0.04 pt | 0.003% | ✅ pass |
@@ -638,14 +654,14 @@
 ```json
 {
   "signature": "viewer-parity/2",
-  "generated_at": "2026-12-13T11:24:58Z",
+  "generated_at": "2026-12-13T14:52:22Z",
   "command": "pixi run viewer:parity:report",
   "inventory": {
-    "cases": 533,
-    "sha256": "e60ee2c97a9c5fd6df3a65d3b008679fc97ed5d186a791e05438f5cb6bd43b0d"
+    "cases": 549,
+    "sha256": "e4b58fcbcddcf12cb62b1334f68c15dba5689bf54c28433f993431724a556ac9"
   },
   "counts": {
-    "pass": 514,
+    "pass": 530,
     "fail": 19,
     "error": 0
   },

@@ -219,6 +219,17 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 "examples:bump-chart" = "PYTHONPATH=src python examples/bump-chart/plot.py"
 "examples:circular-barplot" = "PYTHONPATH=src python examples/circular-barplot/plot.py"
 "examples:mirrored-density" = "PYTHONPATH=src python examples/mirrored-density/plot.py"
+# SIL-1212 / 计划 §4.2：11 例等价标注写法与降级（边际图、条件高亮、富文本/描边）。
+# `examples/sil1209/` 与 SIL-1211 共用：任务只定义一次，入口 `plot.py` 同时渲染
+# 两边的例子，文件名按组件前缀分开（`eq_anno.py` / `eq_geoms.py`）。逐例产物写入
+# examples/sil1209/out/（不入库）。
+"examples:sil1209" = "PYTHONPATH=src python examples/sil1209/plot.py"
+# --- SIL-1211 · B1-EQ-GEOM：12 例等价 geom 写法 ---------------------------------
+# 逐例构图、编码 IR（打印字节数）；`-- --check` 追加单图 IR ≤ 512 KiB 与
+# 蜂群任两点中心距 ≥ 2×半径 − 0.05 pt 两条断言。
+"examples:sil1209:check" = "PYTHONPATH=src python examples/sil1209/eq_geoms.py --check"
+# 参考图产线的第一步：把 12 例的几何列导出成 CSV（默认环境，不用装 R）。
+"examples:sil1209:data" = "PYTHONPATH=src python examples/sil1209/eq_geoms.py --emit-data .pixi/sil1209-data"
 
 # X2: weekly diff of upstream R/ against the pinned ggplot2 commit.
 "upstream:diff" = "python tools/upstream_diff.py"
@@ -330,6 +341,10 @@ r-quantreg = ">=6.1,<7"
 "refs:matrix-cases" = "LC_ALL=C.UTF-8 LANG=C.UTF-8 Rscript tools/refs/matrix_cases_ref.R"
 # 文字度量对拍夹具（M1 文字测量）：逐行 stringWidth / stringHeight / 行距。
 "refs:text" = "LC_ALL=C.UTF-8 LANG=C.UTF-8 Rscript tools/refs/text_ref.R"
+# SIL-1211：B1-EQ-GEOM 的 10 条 T1 参考图（svglite 4×3 in，只写
+# `docs/cases/sil1209-eq-*/expected.svg`，不重写历史参考图）。数据由默认环境的
+# `pixi run examples:sil1209:data` 先导出，两边同源。
+"examples:sil1209:refs" = "LC_ALL=C.UTF-8 LANG=C.UTF-8 Rscript examples/sil1209/gen_refs.R .pixi/sil1209-data"
 # M1-3 图层流水线夹具：16+ 张图的内置数据（列名 / 列序 / 类型 / 逐行值）。
 # 只在换 pin 或有意改口径时重跑；产物入库，CI 不装 R。
 "refs:build" = "LC_ALL=C.UTF-8 LANG=C.UTF-8 Rscript tools/refs/build_ref.R"
@@ -497,6 +512,9 @@ check = { depends-on = [
   "viewer:gallery",
   "lint",
   "test",
+  # SIL-1211：蜂群两例的「任两点中心距 ≥ 2×半径 − 0.05 pt」断言与 12 例 IR
+  # ≤ 512 KiB 预算跟普通 CI 一起跑（审计建议；不另建 pytest 文件）。
+  "examples:sil1209:check",
   "gate:imports",
   "gate:contourpy-lazy",
   "gate:ir-json",

@@ -1180,6 +1180,7 @@ SCALE_SPECS: tuple[tuple[str, str, dict[str, Any]], ...] = _SCALE_SPECS
 #: 仍然导出）；参数语义在 `ggcore.coord`。
 COORD_NAMES: tuple[str, ...] = (
     "cartesian",
+    "break",
     "fixed",
     "equal",
     "flip",
@@ -1198,6 +1199,7 @@ COORD_NAMES: tuple[str, ...] = (
 COORD_POSITIONAL: Mapping[str, tuple[str, ...]] = MappingProxyType(
     {
         "cartesian": ("xlim", "ylim", "expand", "default", "clip", "reverse", "ratio"),
+        "break": ("y",),
         "fixed": ("ratio",),
         "equal": ("ratio",),
         "flip": ("xlim", "ylim", "expand", "default", "clip", "reverse", "ratio"),

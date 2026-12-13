@@ -1,0 +1,7 @@
+family = "annotation"
+features = ["gtable", "theme-void"]
+ci = true
+title = "annotation：小时热图 + 顶部柱状边际（SIL-1212 行 4）"
+source = "svglite:ggplot2 4.0.3 (R 4.5.3, svglite 2.2.2)"
+tolerance = { png = 0.02 }
+notes = "4 天 × 6 小时的热图 + 顶部每小时合计；组合层走 wrap_plots。patchwork 版本由 refs:cases 同纸 4×3 生成，R 侧每个子图 plot.margin=0。"
