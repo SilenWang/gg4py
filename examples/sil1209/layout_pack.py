@@ -24,9 +24,10 @@ pixi run examples:sil1209:pack:check    # IR 预算 + 包含 / 不重叠 / 半�
 ```
 
 行 94 是「zoomable」交互示例，本轮只画首帧（最外两层），交互不在范围内。
-T2（`r-packcircles` 0.3.7，已解进 `refs-ext-layout-packcircles`）按计划口径
-**只比包含 / 半径**，由 `--check` 的数值断言承担；位置是迭代解、不唯一，
-仍走 T3 视觉签收。口径见 `docs/notes/layout.md` §6.5 / §8.3。
+计划 §5.4 的 T2 口径没有共同像素基准，8 例记 **T3**；`r-packcircles` 0.3.7 已解进
+`refs-ext-layout-packcircles`，R 数值腿只作 **T3 补证**（只比包含 / 半径），由
+`--check` 的数值断言承担；位置是迭代解、不唯一，仍走 T3 视觉签收。口径见
+`docs/notes/layout.md` §6.5 / §8.3。
 """
 
 from __future__ import annotations

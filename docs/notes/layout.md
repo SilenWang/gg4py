@@ -1206,15 +1206,16 @@ result = network_layout(graph, layout="fr", node_radius=None)
 **位置本身不可逐点对齐**：力导向 / 应力解依赖初值、温度调度与浮点路径，
 不同实现之间只承诺「同一族的形状」。
 
-- T2 需要 `refs-ext` 里的 `r-igraph` / `r-ggraph` 产出 PNG 再按 2% / 1% 对拍；
-  仓库当前的 `refs` 环境只有 `r-sf` / `r-aplot`（`pixi.lock` 里没有
-  `r-igraph` / `r-ggraph`），`refs-ext-layout` 尚未落地（SIL-1236 在推进）。
+- T2 需要 `r-igraph` / `r-ggraph` 产出 PNG 再按 2% / 1% 对拍；`refs-ext-layout`
+  的 8 个 environment 已随 SIL-1236 / PR #176 落地（`r-ggraph` 2.2.1 在
+  `refs-ext-layout-ggraph`），但清单里没有 `r-igraph`，且该组本轮不取图——所以
+  本组件没有参考 PNG，R 数值腿只作 **T3 补证**。
 - 所以 7 例按计划 §2.1 退 **T3**：数值断言（不重叠 / 端点一致 / 跨进程
   sha256）+ 双渲染器门槛 + 人工视觉签收（`examples/sil1209/out/*.svg|png`）。
   没有新增 `docs/cases` 基线（7 例不是 `docs/cases/*/plot.py`，`gate:pyodide`
   不枚举它们）。
-- `refs-ext-layout` 解出 `r-igraph` 后，把行 46 的四个面板与行 47–52 的
-  `expected.png` 补进来，再按 2% / 1% 打开 T2；位置差异仍只做 T3 签收。
+- 若要补 T2，需先为 `r-igraph` 单立 solve-group 并把行 46 的四个面板与行 47–52
+  的 `expected.png` 补进来（不在本轮范围）；位置差异仍只做 T3 签收。
 
 ### 11.5 性能（10k 节点 / 50k 边 ≤ 1.5 s）
 
@@ -1446,10 +1447,11 @@ case，双渲染器回归由仓库级 `viewer:parity:report:check:measure` 覆�
 分叉点，不是节点符号，也不在上面这条断言里。示例的 `--check` 从布局表与节点表
 独立复算端点误差和穿透量，不只看 `meta`。
 
-**档位**：计划 §6.2 的 T2 是 `r-ggraph` / `geom_edge_bundle` 的 PNG 2% / 1%，
-需要 `refs-ext-layout`（`pixi.toml` 里尚未解出）。按计划 §2.1 的兜底走 **T3**：
-几何 + 数值不变量 + 3 张示例图人工签收；`refs-ext-layout` 落地后再补 T2 参考图，
-不改布局代码。
+**档位**：计划 §6.2 的 T2 是 `r-ggraph` / `geom_edge_bundle` 的 PNG 2% / 1%。
+`refs-ext-layout` 的 8 个 environment 已随 SIL-1236 / PR #176 落地（`r-ggraph`
+2.2.1 在 `refs-ext-layout-ggraph`），但该组本轮不取图、边缘捆绑也没有同名参考图，
+R 数值腿只作 **T3 补证**。按计划 §2.1 的兜底走 **T3**：几何 + 数值不变量 +
+3 张示例图人工签收；要补 T2 需先为该组取图，不改布局代码。
 
 ### 13.5 已知限制
 
@@ -1595,8 +1597,9 @@ A→E  B→D  C→F   D→G  E→H  F→G     （3 列：ABC / DEF / GH）
 
 ### 14.6 验收：T3（T2 待打开）
 
-计划 §6.3 的 T2 是 `r-ggalluvial` 的 PNG 2% / 1%。当前 `pixi.toml` 没有
-`refs-ext-layout` feature（归 SIL-1236 统一产出），按 2026-12-13 的裁决走 **T3**：
+计划 §6.3 的 T2 是 `r-ggalluvial` 的 PNG 2% / 1%。`refs-ext-layout` 的 8 个
+environment 已随 SIL-1236 / PR #176 落地，但清单里没有 `r-ggalluvial`，本组件
+没有参考 PNG，R 数值腿只作 **T3 补证**；按 2026-12-13 的裁决走 **T3**：
 
 ```
 pixi run test tests/test_layout_sankey.py      # 38 条：几何 / 端口 / 排序 / 冲积 / 确定性
@@ -1639,8 +1642,8 @@ dpi 150，面板尺寸从 gtable 实测后换算 pt）：
 - 120/154 用 `order="input"`，所以「交叉数」是类别顺序的真实交叉，不参与
   重心法的下降证据。
 
-以后打开 T2 的步骤（不在本轮范围）：由 SIL-1236 建 `refs-ext-layout`
-（R 4.5.3 + `r-ggalluvial`）→ 用下面的片段对 6 例出 `expected.png` → 在
+以后打开 T2 的步骤（不在本轮范围）：为 `r-ggalluvial` 单立 solve-group
+（`refs-ext-layout` 的 8 个清单不含它）→ 用下面的片段对 6 例出 `expected.png` → 在
 `docs/cases/` 建 `tolerance = { png = 0.02 }` 的 T2 case，`meta.toml` 的 `ref`
 指到 R 脚本。布局代码不用改，数据已经是示例里唯一来源。
 

@@ -8,10 +8,11 @@
 - 同层顺序 = 重心法结果，**并列按 (重心值, 输入索引) 稳定排序**；
 - 同输入两次构建逐字节相同（无随机数、无哈希序）。
 
-T2（``r-ggalluvial``）不在当前环境（没有 ``refs-ext-layout``），按 2026-12-13
-的裁决走 **T3**：本文件 + ``examples:sil1209:sankey:check`` 提供几何夹具与
-重心排序夹具，双渲染器门槛与源站截图人工签收由审计复跑；参考图归 SIL-1236
-的 ``refs-ext-layout`` 统一产出，本任务不重复解 R 环境。
+T2（``r-ggalluvial``）没有参考产线（``refs-ext-layout`` 的 8 个 environment
+不含它），R 数值腿只作 **T3 补证**，按 2026-12-13 的裁决走 **T3**：本文件 +
+``examples:sil1209:sankey:check`` 提供几何夹具与重心排序夹具，双渲染器门槛与
+源站截图人工签收由审计复跑；将来若要补 T2，需为 ``r-ggalluvial`` 单立
+solve-group，本任务不重复解 R 环境。
 """
 
 from __future__ import annotations

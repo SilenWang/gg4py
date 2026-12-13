@@ -11,8 +11,9 @@
    断言 tile 矩形偏差 ≤ 0.1 pt、缝隙恰好吃掉 `gap_pt`、注释轨道边界与对应
    tile 列/行宽 **严格相等**（数值断言，不靠肉眼）。
 
-T2：`r-pheatmap` 1.0.13（`refs-ext-layout-pheatmap`）已解出，行序 36/36、列序
-10/10 与示例逐位一致（`pixi run examples:sil1209:t2-refs`）；缝隙不比——pheatmap
+T3 补证（R 数值腿，不构成 T2）：`r-pheatmap` 1.0.13
+（`refs-ext-layout-pheatmap`）已解出，行序 36/36、列序 10/10 与示例逐位一致
+（`pixi run examples:sil1209:t2-refs`）；缝隙不比——pheatmap
 1.0.13 不回传 `cutree` 的 gaps，仍由本文件的 base R 夹具守。像素腿不适用
 （grid 版面与示例手工版面不同源）；双渲染器见 `pixi run examples:parity`。
 """

@@ -655,8 +655,8 @@ tile 字号自适应在 `ggcore.layout.treemap.fit_labels()`。
 ### 为什么是 T3，以及回退理由
 
 计划 §2.1 的 T2 需要 `refs-ext-text`（`r-ggtext` 等）出参考图。核对 main（`c052bcd`）
-后的 `pixi.toml`：**没有 `refs-ext-*` feature / environment**（`refs-ext-layout`
-也只在注释里被提到），仓库也没有预置 `r-ggtext` 的 solve-group。按计划 §2.1
+后的 `pixi.toml`：**没有 `refs-ext-text` 的 feature / environment**（`refs-ext-layout`
+的 8 个布局 environment 与本组无关），仓库也没有预置 `r-ggtext` 的 solve-group。按计划 §2.1
 「解不出来时该组件自动退 T3，不阻塞整批」，本组**不改共享 lock、不新增
 feature**，直接按 T3 交付。回退不是降低阈值：T3 的三条证据腿都给齐：
 
@@ -710,8 +710,10 @@ feature**，直接按 T3 交付。回退不是降低阈值：T3 的三条证据�
 ### 为什么整组走 T3
 
 位置本身不能与源站逐点对齐（力导向 / 应力解不唯一），T2 需要
-`r-igraph` / `r-ggraph` 的 `expected.png` 按 2% / 1% 对拍；仓库当前的
-`refs` 环境没有这两个包，`refs-ext-layout` 尚未落地。按计划 §2.1 退 **T3**：
+`r-igraph` / `r-ggraph` 的 `expected.png` 按 2% / 1% 对拍；`refs-ext-layout` 的
+8 个 environment 已随 SIL-1236 / PR #176 落地（`r-ggraph` 2.2.1 在
+`refs-ext-layout-ggraph`），但清单里没有 `r-igraph`、该组本轮也不取图，
+R 数值腿只作 **T3 补证**。按计划 §2.1 退 **T3**：
 
 - 几何不变量是数值断言：不重叠（中心距 ≥ 两半径和 − 1e-6）、边端点与节点
   坐标一致、同进程两次构建 IR 字节相同；`--check` 逐面板断言并打印数字，
@@ -721,7 +723,7 @@ feature**，直接按 T3 交付。回退不是降低阈值：T3 的三条证据�
 - 这 7 例不是 `docs/cases/*/plot.py`，不新增 case 基线，`snapshots:check`
   仍是 311/311；视觉签收看 `out/*.svg|png`；
 - 边穿点是**软断言**（行 46 的 layered 有 2 条跨层长边压过同列节点），
-  只打印不判红；`refs-ext-layout` 解出后补 T2 的 PNG 2% / 1%。
+  只打印不判红；将来若要补 T2 的 PNG 2% / 1%，需先为 `r-igraph` 单立 solve-group。
 
 ### 复现
 
@@ -1080,7 +1082,8 @@ PY
   不是逐 glyph 沿曲线；真正的 `textpath`（B3-LABEL-AVOID，SIL-1228）已在
   main，但本组件还没接线，接的时候用 `edge_label_anchors()` 与
   `layers["controls"]` 两个接口。
-- 档位 **T3**：计划 §6.2 的 T2（r-ggraph）需要 `refs-ext-layout`，当前没有；
+- 档位 **T3**：计划 §6.2 的 T2（r-ggraph）没有同名参考图（`refs-ext-layout-ggraph`
+  已随 SIL-1236 / PR #176 落地，但该组本轮不取图），R 数值腿只作 T3 补证；
   证据是数值不变量 + 3 张示例图人工签收，不降阈值。
 
 ### 实测数字
@@ -1151,9 +1154,9 @@ pixi run gate:imports
 
 ### 为什么是 T3（参考未入库）
 
-计划 §6.3 写 T2（`r-ggalluvial`），但 `pixi.toml` 没有 `refs-ext-layout`
-feature（归 SIL-1236 一次建）。按 2026-12-13 的裁决退 **T3**，两条证据腿的
-现状分开写清楚：
+计划 §6.3 写 T2（`r-ggalluvial`），但 `refs-ext-layout` 的 8 个 environment
+（SIL-1236 / PR #176）不含它，R 数值腿只作 T3 补证。按 2026-12-13 的裁决退
+**T3**，两条证据腿的现状分开写清楚：
 
 - **几何 / 排序 / 带宽 = 已交付**：`tests/test_layout_sankey.py` 38 条单测（含
   重心夹具、并列 tie-break、端口连续居中、往返构建逐字节相同）+ `--check` 的

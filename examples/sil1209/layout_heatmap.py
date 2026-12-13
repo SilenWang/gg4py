@@ -22,8 +22,9 @@ pixi run examples:sil1209:heatmap         # 写 out/124-sil1209-heatmap-cluster.
 pixi run examples:sil1209:heatmap:check   # IR ≤ 512 KiB + 轨道/tile 对齐 ≤ 0.1 pt
 ```
 
-T2：`r-pheatmap` 1.0.13 已解进 `refs-ext-layout-pheatmap`，行/列顺序与示例
-逐位一致（36/36、10/10），见 `docs/notes/layout.md` §8.3。**缝隙不比**：
+T3 补证（R 数值腿，不构成 T2）：`r-pheatmap` 1.0.13 已解进
+`refs-ext-layout-pheatmap`，行/列顺序与示例逐位一致（36/36、10/10），见
+`docs/notes/layout.md` §8.3。**缝隙不比**：
 pheatmap 1.0.13 不把 `cutree` 算出的 gaps 回传，缝隙仍由 base R 夹具
 （`tests/fixtures/heatmap_cutree.json`）守。像素腿不适用（pheatmap 的 grid
 版面与示例的手工 `theme_void` 版面不同源）；双渲染器在

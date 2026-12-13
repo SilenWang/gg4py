@@ -11,8 +11,9 @@
 - 退化输入：孤立点、重边、自环、同层全连接、空图、单点都有确定行为。
 
 性能门槛不在这里，在 `benchmarks/test_layout_network.py`（`pixi run bench:layout-network`）。
-T2（r-igraph / r-ggraph）参考图不可得：仓库没有 `refs-ext` 里的这两个包，
-本轮按计划 §6.4 走 T3（数值断言 + 人工视觉签收），理由见 notes。
+T2（r-igraph / r-ggraph）参考图不可得：`refs-ext-layout` 的 8 个 environment 里
+没有 `r-igraph`，该组本轮也不取图，R 数值腿只作 T3 补证；本轮按计划 §6.4 走 T3
+（数值断言 + 人工视觉签收），理由见 notes。
 """
 
 from __future__ import annotations
