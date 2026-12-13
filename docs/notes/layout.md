@@ -131,7 +131,7 @@ pixi run gate:imports                            # numpy-only
 ## 3. 其它组件
 
 （`B2-TREE` 见 §4；`B2-HEATMAP` 见 §5；`B2-VENN` 见 §6；`B2-PACK` 见 §7；
-`B2-PAIRS` 由后续任务追加。）
+`B2-PAIRS` 见 §8。）
 
 ## 4. `B2-TREE`：聚类树布局（SIL-1216，6 例）
 
@@ -638,3 +638,79 @@ nested.to_column_table()  # x / y / r / value / depth / parent / label（放置�
 ```
 
 `relax_overlaps()` 单独导出，方便其他布局复用同一套成对排斥。
+
+## 8. `B2-PAIRS`：n×n 散点矩阵（SIL-1219，1 例；SIL-1196 行 5）
+
+代码：`src/ggcore/layout/pairs.py`；示例：`examples/sil1209/layout_pairs.py`
+（行 5 `Correlogram with the car package`）。
+
+### 8.1 几何
+
+`pairs_layout(features, *, xlim=(0, 1), ylim=(0, 1), gap=0)` 铺 n×n 等分格：
+
+| 列 | 含义 |
+| --- | --- |
+| `row` / `col` | 0 起的行列号；行 0 在最上、列 0 在最左（阅读顺序） |
+| `xmin` / `xmax` / `ymin` / `ymax` | 格子矩形，单位同 `xlim` / `ylim` |
+| `x` / `y` | 格子中心（文本锚点用） |
+| `is_diagonal` | `row == col` |
+| `label` | 对角线格 = 变量名；其余为空串 |
+
+- 扣掉 `gap × (n−1)` 之后**严格等分**：所有格子宽高逐位相等，相邻格共享边
+  （`gap=0` 时前一格 `xmax` 与后一格 `xmin` 是同一个浮点表达式）。
+- `bounds` 是整个矩阵的占用矩形，`order` 是行优先顺序（恒等）。
+- 变量名非空、唯一（对角线标签要能区分子图）；`gap` 大到格子放不下时直接
+  报 `PairsError`，不静默夹到 0。
+
+### 8.2 行/列共享范围
+
+`pairs_ranges(data, features=None)` 给每个变量一个 `(min, max)`：**第 j 列的
+x 范围**与**第 j 行的 y 范围**都取 `ranges[j]`。于是：
+
+- `pairs_limits(ranges, row, col) = (ranges[col], ranges[row])`；
+- 交叉格 `(i, j)` 的 x 范围恒等于 `(j, i)` 的 y 范围（同一变量只量一次）；
+- 非有限值（NaN / ±inf）忽略；整列没有有限值、非数值列、缺列都报
+  `PairsError`；
+- 常量列按 5% 对称撑开（0 用 ±0.5）——否则 `limits=(c, c)` 会把面板范围压成
+  一个点、坐标轴退化。这条是**布局自己的口径**，写死以保确定性。
+
+### 8.3 组合接线（复用 #163 的辅助函数）
+
+布局层不 import `ggcore.composition`；示例按行/列调用
+`align_scales(axis="x" | "y", limits="explicit", expand="first")` 把范围绑死后，
+`wrap_plots(..., ncol=n, byrow=True)` + `plot_layout(widths=…, heights=…)` 拼网格。
+
+- `plot_layout` 的 `widths` / `heights` 是**相对权重**（null unit），不是绝对
+  长度；n×n 的格子边界是靠「每格固定槽位完全相同 + 权重相同」保证的，不是靠
+  传等分长度。
+- 外沿变量名（左侧竖排全名、顶部短名）做成**独立文本格**，不放进矩阵面板：
+  这样每个矩阵面板的轴槽位都是零，18×15 规范化后列宽/行高才严格相等。
+- 对角线只放变量名（`scatterplotMatrix(diagonal = FALSE)` 口径）。上游 car 默认
+  `diagonal = "density"` 的单变量密度不在本轮：密度需要每条对角线自己的 y
+  范围，会破坏「同行/同列共享范围」的契约；car 默认的 smooth / ellipse 回归线
+  也不做（不引入统计拟合）。刻度数字同理留在外层（本轮只保留变量名）。
+
+### 8.4 验收与实测
+
+`pixi run examples:sil1209:pairs:check`（已挂进 `pixi run check` 的
+`depends-on`）复跑三条断言并打印数字：
+
+- 格子边界：36 格，实测 `94.948 × 94.948 pt`，**宽高最大偏差 0.000e+00 pt**
+  （门槛 0.1 pt）；
+- 行/列共享范围：36 个交叉格全部满足「同列 x 相同、同行 y 相同、
+  `(i, j).x == (j, i).y`」；
+- 标注不重叠：对角线标注最大 `25.62 pt`、左侧全名最大 `77.50 pt`，都小于
+  94.948 pt 的格子宽/高（再留 1.6 pt margin）。
+
+T2（`r-GGally` / `r-car`）不在当前环境（没有 `refs-ext-layout`），按计划
+§2.1 退 **T3**：几何断言 + 双渲染器门槛（`viewer:parity:report:check:measure`）
++ 一张人工签收的 PNG。**没有新增 `docs/cases` 基线**，532 例快照不动。
+
+### 8.5 复现
+
+```bash
+pixi run examples:sil1209:pairs          # 写 examples/sil1209/out/005-pairs.svg|png
+pixi run examples:sil1209:pairs:check    # 几何 / 共享范围 / 标注放得下
+pixi run test                            # tests/test_layout_pairs.py
+pixi run gate:imports                    # 布局包仍是 numpy-only
+```
