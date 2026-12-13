@@ -321,6 +321,12 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 # 顺带守状态列只取三档（已实现 / 部分实现 / 刻意不做）与表头「Python 模块」。
 "docs:upstream-map:check" = "PYTHONPATH=src python tools/gates/upstream_map.py"
 
+# SIL-1238：Markdown 代码围栏门禁。`lint` 与 `docs:upstream-map:check` 都看不见
+# 少写一行闭合围栏——正文会被静默吞进代码块，渲染出来才知道。两种状态都非 0
+# 退出：围栏未闭合（含多写一行闭合围栏）、代码块内出现 `## ` 标题；默认扫
+# `git ls-files '*.md'`，新增 / 改名的文档自动纳入。
+"docs:fences:check" = "python scripts/check_doc_fences.py"
+
 # SIL-828（M3-7）：文档 / gallery 链接检查。示例图画廊（docs/examples.md、README*.md）
 # 的外链判 200、本地目标存在、文档里写的 `pixi run …` 任务存在、示例资产齐全；
 # 35 图核对页只查它写的任务。
@@ -920,6 +926,8 @@ check = { depends-on = [
   "docs:theme:check",
   "docs:guide:check",
   "docs:upstream-map:check",
+  # SIL-1238：Markdown 围栏配对 + 代码块内吞标题；纯文档门禁，不依赖浏览器。
+  "docs:fences:check",
   # SIL-1115：发布前先把版本号钉死——ggcore / pixi 工作区 / recipe 三处同号。
   "version:check",
   # SIL-1017：入库 parity 报告必须与实测一致。`:check` 是不用浏览器的静态层

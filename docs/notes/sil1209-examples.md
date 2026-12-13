@@ -1036,6 +1036,27 @@ pixi run pytest -q tests/test_layout_voronoi.py
 pixi run gate:imports
 ```
 
+签收图（SIL-1226 附件 `136-voronoi-treemap.png`）是 **1012×1012**，按 **`dpi=300`**
+重出：默认命令是 4.6 in 见方、72 dpi，只写 331×331；数据坐标与单元几何不变，
+只是把页面折算成 `1012 / 300 = 3.3733 in` 后栅格成 1012×1012。复现：
+
+```bash
+PYTHONPATH=src pixi run python - <<'PY'
+import sys
+sys.path.insert(0, "examples/sil1209")
+from layout_voronoi import plot_136
+from gg4py import ggsave
+
+ggsave(
+    plot_136(),
+    "examples/sil1209/out/136-voronoi-treemap.png",
+    width=1012 / 300,
+    height=1012 / 300,
+    dpi=300,
+)
+PY
+```
+
 
 ## B3-EDGE · 层次边捆绑（3 例，SIL-1223）
 
