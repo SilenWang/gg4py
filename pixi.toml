@@ -295,6 +295,14 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 # 复跑几何断言（不重叠 / 端点 / 两种输入一致）、IR ≤ 512 KiB 与构建确定性并打印数字。
 "examples:sil1209:network:check" = "PYTHONPATH=src python examples/sil1209/layout_network.py --check"
 
+# --- SIL-1230 · B3-SIGNIF：2 例显著性标注（行 10 小提琴 / 行 84 柱 + 误差棒） ----
+# 括号 = 3 段现有 `segment` + 1 个现有 `text`（`ggcore/geom/signif.py`），T1 的参考
+# 用核心 `geom_segment` + `annotate()` 手写、逐字节比（`tests/test_geom_signif.py`）。
+# `--check` 按真实面板几何复跑「括号端点 ≤0.1 pt / 3 段顺序 / 文案就是调用方给的
+# 字串 / 单图 IR ≤512 KiB / 同进程两次构建 sha256 一致」。
+"examples:sil1209:signif" = "PYTHONPATH=src python examples/sil1209/signif.py"
+"examples:sil1209:signif:check" = "PYTHONPATH=src python examples/sil1209/signif.py --check"
+
 # X2: weekly diff of upstream R/ against the pinned ggplot2 commit.
 "upstream:diff" = "python tools/upstream_diff.py"
 
@@ -613,6 +621,10 @@ check = { depends-on = [
   # SIL-1226：Voronoi 树图 1 例——单元面积和 = 父区域（≤0.5%）、凸性、种子包含、
   # 单图 IR ≤ 512 KiB、两次构建 sha256 一致。
   "examples:sil1209:voronoi:check",
+  # SIL-1230：2 例显著性标注——括号端点 ≤0.1 pt（按真实面板几何量）、文案由调用方
+  # 给定、单图 IR ≤512 KiB；T1 的「与核心 geom_segment + annotate 逐字节相等」在
+  # tests/test_geom_signif.py 里。
+  "examples:sil1209:signif:check",
   "gate:imports",
   "gate:contourpy-lazy",
   "gate:ir-json",
