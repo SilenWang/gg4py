@@ -270,6 +270,13 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 "examples:sil1209:label" = "PYTHONPATH=src python examples/sil1209/layout_label.py"
 "examples:sil1209:label:check" = "PYTHONPATH=src python examples/sil1209/layout_label.py --check"
 
+# --- SIL-1226 · B3-VORONOI：1 例 Voronoi 树图（行 136） -------------------------
+# 布局在 `ggcore.layout.voronoi`（Bowyer–Watson + 半平面裁剪 + 固定轮数 Lloyd）；
+# 示例只接 geom_polygon / geom_path / geom_text。`--check` 断言面积和 / 凸性 /
+# 种子包含 / 单图 IR ≤ 512 KiB / 两次构建 sha256 一致。
+"examples:sil1209:voronoi" = "PYTHONPATH=src python examples/sil1209/layout_voronoi.py"
+"examples:sil1209:voronoi:check" = "PYTHONPATH=src python examples/sil1209/layout_voronoi.py --check"
+
 # --- SIL-1221 · B2-GEOM：8 例独立 geom（likert / bump / 圆 / 弧 / 饼图） --------------
 # 逐例写 out/<行号>-<slug>.svg|.png；`-- --check` 追加几何断言、IR 预算与构建确定性。
 "examples:sil1221" = "PYTHONPATH=src python examples/sil1209/geom_1221.py"
@@ -290,6 +297,12 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 "examples:sil1209:pairs" = "PYTHONPATH=src python examples/sil1209/layout_pairs.py"
 # 复跑几何断言（格子边界 ≤ 0.1 pt、行列范围共享、标注放得下）并打印实测数字。
 "examples:sil1209:pairs:check" = "PYTHONPATH=src python examples/sil1209/layout_pairs.py --check"
+# --- SIL-1223 · B3-EDGE：3 例层次边捆绑（行 37 / 38 / 39）-------------------
+# 布局在 `ggcore.layout.edge`（树路径 + 角度平滑 + strength 混合 + 折线离散），
+# 示例只把长表折线交给现有 `geom_path`；`--check` 断言端点 / 控制点 / 弦高
+# ≤ 0.15 pt、不进入叶端节点圆、单图 IR ≤ 512 KiB。
+"examples:sil1209:edge" = "PYTHONPATH=src python examples/sil1209/layout_edge.py"
+"examples:sil1209:edge:check" = "PYTHONPATH=src python examples/sil1209/layout_edge.py --check"
 
 # --- SIL-1225 · B3-NETWORK：7 例网络图（行 46–52，FR / KK / circle / layered）-------
 # 布局在 `ggcore/layout/network.py`；示例只把 `LayoutResult` 的节点表 / 边表接到
@@ -305,6 +318,15 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 # 字串 / 单图 IR ≤512 KiB / 同进程两次构建 sha256 一致」。
 "examples:sil1209:signif" = "PYTHONPATH=src python examples/sil1209/signif.py"
 "examples:sil1209:signif:check" = "PYTHONPATH=src python examples/sil1209/signif.py --check"
+# --- SIL-1231 · B3-STREAM：2 例河流图（行 22 / 25，居中堆叠 + 平滑基线）-------------
+# geom 在 `ggcore/geom/stream.py`；逐例写 out/<行号>-<slug>.svg|png。
+# `-- --check` 追加几何断言（对称 / 相接 / 覆盖数据范围 / 基线采样偏差 ≤ 0.15 pt）、
+# IR ≤ 512 KiB 与构建确定性。
+"examples:sil1231" = "PYTHONPATH=src python examples/sil1209/geom_stream.py"
+"examples:sil1231:check" = "PYTHONPATH=src python examples/sil1209/geom_stream.py --check"
+# T3 的双渲染器腿：同一份 IR 走 resvg（skia SVG）与 Chromium（查看器 DOM SVG），
+# 产物落 .pixi/sil1231/dual/（并排图 + dual.json）。
+"examples:sil1231:dual" = { cmd = "PYTHONPATH=src python examples/sil1209/stream_dual_render.py", depends-on = ["viewer:build", "viewer:browsers"] }
 
 # X2: weekly diff of upstream R/ against the pinned ggplot2 commit.
 "upstream:diff" = "python tools/upstream_diff.py"
@@ -621,12 +643,20 @@ check = { depends-on = [
   # SIL-1228：7 例标签避让 / 沿路径文字——bbox 不重叠（1 pt 余量）与 glyph
   # 锚点 ≤0.5 pt 两条验收，逐例单图 IR < 100 KiB。
   "examples:sil1209:label:check",
+  # SIL-1226：Voronoi 树图 1 例——单元面积和 = 父区域（≤0.5%）、凸性、种子包含、
+  # 单图 IR ≤ 512 KiB、两次构建 sha256 一致。
+  "examples:sil1209:voronoi:check",
   # SIL-1230：2 例显著性标注——括号端点 ≤0.1 pt（按真实面板几何量）、文案由调用方
   # 给定、单图 IR ≤512 KiB；T1 的「与核心 geom_segment + annotate 逐字节相等」在
   # tests/test_geom_signif.py 里。
   "examples:sil1209:signif:check",
   # SIL-1234：图案 tile / 内容 bbox（≤0.1 pt）与雷达角度 / 顶点（≤0.05° / 0.1 pt）。
   "examples:sil1234:check",
+  # SIL-1231：2 例河流图的对称性 / 相接 / 覆盖数据范围 / 基线采样偏差 ≤ 0.15 pt，
+  # 加单图 IR ≤ 512 KiB 与构建确定性。
+  "examples:sil1231:check",
+  # SIL-1223：3 张层次边捆绑示例的端点 / 控制点 / 弦高 / 节点圆穿透与 IR 预算。
+  "examples:sil1209:edge:check",
   "gate:imports",
   "gate:contourpy-lazy",
   "gate:ir-json",

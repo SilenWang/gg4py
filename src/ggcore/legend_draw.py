@@ -451,6 +451,8 @@ DEFAULT_KEY_GLYPHS: Mapping[str, str] = {
     "circle": "polygon",
     "likert": "polygon",
     "pie": "polygon",
+    # SIL-1231（B3-STREAM）：与 area 同口径，图例键是填充方块。
+    "stream": "polygon",
 }
 
 
