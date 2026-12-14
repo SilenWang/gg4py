@@ -102,13 +102,16 @@ jobs:
       - name: upload to PyPI
         run: pixi run publish:pypi
 
+      # --skip-deps：publish:prefix 依赖 package:channel，而这里要上传的正是 build
+      # job 测过、download-artifact 取回的那份。不加这个开关会重新构建一次，
+      # 「被测的」和「上传的」就不是同一个文件了。
       - name: upload to prefix.dev
         env:
           # rattler-build 直读 PREFIX_API_KEY，不需要先 pixi auth login。
           PREFIX_API_KEY: ${{ secrets.PREFIX_DEV_TOKEN }}
           # 频道名放在 variable 或 secret 都可以：两处都读，先 variable 后 secret。
           PREFIX_CHANNEL: ${{ vars.PREFIX_CHANNEL || secrets.PREFIX_CHANNEL }}
-        run: pixi run publish:prefix
+        run: pixi run --skip-deps publish:prefix
 
       - name: GitHub release with the artifacts
         env:

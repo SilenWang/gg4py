@@ -1,10 +1,12 @@
 """Release metadata agrees with itself: `pixi run version:check`.
 
 `src/ggcore/__init__.py` holds the one version number. The pixi workspace version
-and the conda recipe carry copies; a mismatch ships a release that claims one
-version and installs another. The dependency lists drift the same way, so every
-name declared for PyPI must also be known to pixi (the environment this repo
-actually tests in), and every conda run dependency must be one of them.
+and `recipe/recipe.yaml` (rattler-build, our prefix.dev channel package) carry
+copies; a mismatch ships a release that claims one version and installs another.
+The dependency lists drift the same way, so every name declared for PyPI must
+also be known to pixi (the environment this repo actually tests in), and every
+channel run dependency must be one of them — or an explicitly allowlisted
+system/font package, which is not a Python distribution.
 """
 
 from __future__ import annotations
@@ -124,6 +126,13 @@ def check(root: Path = ROOT) -> str:
         raise SystemExit(
             f"channel run deps not in pyproject or CHANNEL_ONLY: {sorted(unknown_run)}"
         )
+
+    # 反向：pyproject 声明的运行期依赖必须是频道包的 run 依赖，否则
+    # `pixi add gg4py` 装出来的包缺东西（比如把 numpy 从 recipe 里删掉）。
+    # 只查 `dependencies`：optional extras 是给 pip 用户的，不强制进频道包。
+    absent = {_requirement_name(spec) for spec in project["dependencies"]} - recipe["run"]
+    if absent:
+        raise SystemExit(f"runtime deps missing from the channel package: {sorted(absent)}")
 
     # A channel package that claims an older Python than the wheel would install
     # install into an interpreter the code never ran on.
