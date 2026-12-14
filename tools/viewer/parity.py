@@ -261,19 +261,57 @@ def _local(tag: str) -> str:
     return tag.replace(f"{{{SVG_NS}}}", "")
 
 
+def _visible_paints(style: dict[str, str]) -> list[tuple[str, float]]:
+    """一个已解析样式的元素**真正画得出来**的 `(颜色, 不透明度)`。
+
+    `normalised_palette()` 与 `_painted_colours()` 共用这一份可见性口径，避免两边
+    各写一套：
+
+    - `fill` / `stroke` 的缺省值按 SVG 处理（缺省 `fill` 是黑色、缺省 `stroke`
+      是 `none`），`none` 与 alpha ≤ 0 的涂色不进入集合；
+    - `stroke-width <= 0` 的描边画不出任何东西，整条跳过（skia 侧直接不落节点，
+      查看器侧仍会写一条 `stroke-width="0"` 的不可见描边，见 SIL-1240 的 sankey）；
+    - 返回的是原始 alpha 浮点值，由调用方决定用 `_alpha_key()`（2 位小数）还是
+      先乘进渐变 / 图案的展开结果里。
+    """
+    group = float(style.get("opacity", "1") or 1)
+    try:
+        stroke_width = float(style.get("stroke-width", "1") or 1)
+    except ValueError:
+        # `stroke-width: inherit / 非数值`：按可见处理，让集合差暴露问题。
+        stroke_width = 1.0
+    paints: list[tuple[str, float]] = []
+    for role, opacity_key in (("fill", "fill-opacity"), ("stroke", "stroke-opacity")):
+        colour = style.get(role, _DEFAULTS[role])
+        if colour == "none":
+            continue
+        if role == "stroke" and stroke_width <= 0:
+            continue
+        alpha = group * float(style.get(opacity_key, "1") or 1)
+        if alpha > 0:
+            paints.append((colour, alpha))
+    return paints
+
+
 def _painted_colours(element: ET.Element, inherited: dict[str, str]) -> set[tuple[str, str]]:
-    """一个元素（及其子树）按 SVG 缺省值解析后的涂色集合。"""
+    """一个元素（及其子树）按 SVG 缺省值解析后的涂色集合。
+
+    与 `normalised_palette()` **共用** `_visible_paints()` 的可见性口径（缺省值、
+    `stroke-width = 0` 跳过、alpha 用 `_alpha_key()` 的 2 位小数），因此两处对
+    「什么算一种涂色」不会各说各话。
+
+    刻意保留的唯一差异是 **`url(#…)` 不在这里展开**：本函数扫描的是 `<pattern>`
+    定义的内容，图案内容若再引用渐变 / 图案，`normalised_palette()` 的图案展开分支
+    同样只会拿到外层那个 `url(#…)` 字符串（它没有递归解析图案套图案），保留原始
+    引用能让「引用不到定义」在集合差里显形，而不是被悄悄丢掉。图案定义本身没有
+    「元素级描边」这一层语义——它只是一块可复用的画布，内容元素的填充 / 描边仍按
+    上面的规则逐条判定。
+    """
     found: set[tuple[str, str]] = set()
     style = _element_style(element, inherited)
     if _local(element.tag) in _PAINTED:
-        group = float(style.get("opacity", "1") or 1)
-        for role, opacity_key in (("fill", "fill-opacity"), ("stroke", "stroke-opacity")):
-            colour = style.get(role, _DEFAULTS[role])
-            if colour == "none":
-                continue
-            alpha = group * float(style.get(opacity_key, "1") or 1)
-            if alpha > 0:
-                found.add((colour, _alpha_key(alpha)))
+        for colour, alpha in _visible_paints(style):
+            found.add((colour, _alpha_key(alpha)))
     for child in element:
         found |= _painted_colours(child, style)
     return found
@@ -349,22 +387,9 @@ def normalised_palette(svg_path: Path) -> set[tuple[str, str]]:
             return
         style = _element_style(element, inherited)
         if tag in _PAINTED:
-            group = float(style.get("opacity", "1") or 1)
-            # 线宽 0 的描边画不出任何东西：skia 侧直接不落节点（SIL-1240 的
-            # sankey 用 `linewidth = 0` 的纸色描边当带底），查看器侧仍会输出一条
-            # `stroke="white" stroke-width="0"`。像素完全一致，这类不可见描边
-            # 不该算进「涂色集合」。
-            try:
-                stroke_width = float(style.get("stroke-width", "1") or 1)
-            except ValueError:
-                stroke_width = 1.0
-            for role, opacity_key in (("fill", "fill-opacity"), ("stroke", "stroke-opacity")):
-                colour = style.get(role, _DEFAULTS[role])
-                if colour == "none":
-                    continue
-                if role == "stroke" and stroke_width <= 0:
-                    continue
-                alpha = group * float(style.get(opacity_key, "1") or 1)
+            # 可见性口径（缺省值 / 零宽描边 / alpha ≤ 0）统一在 `_visible_paints()`，
+            # 与 `_painted_colours()` 的图案扫描同源；这里只多一步 url(#…) 展开。
+            for colour, alpha in _visible_paints(style):
                 add_paint(colour, alpha)
         for child in element:
             walk(child, style)
