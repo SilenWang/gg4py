@@ -150,6 +150,39 @@ ggplot(df, aes(x="year", y="n", fill="group")) + geom_stream()
 全量双渲染器门禁 `pixi run viewer:parity:report:check:measure` 同时作为「既有 549 例
 零位移」的证据跑过（见 PR）。
 
+### 4.3 源站截图签收记录（行 22 / 25，T3 第三条腿）
+
+两例按 §4.1 的 T2 N/A 退 T3，第三条腿「源站截图人工签收」的存档如下。字段沿用
+B2 / B3 收口（SIL-1236 / SIL-1240）的入口、复现命令、像素尺寸、签收人 / 日期口径；
+同类机读记录见 `docs/notes/layout.md` §8.5（SIL-1221 的签收包）。
+
+| 行 | 源站截图入口 | 复现命令 | 签收图（像素尺寸） | 签收人 / 日期 |
+| ---: | --- | --- | --- | --- |
+| 22 | <https://r-graph-gallery.com/web-streamchart-with-ggstream.html>（图名 *Chris Claremont's X-Men comics exploration with streamcharts*，页面内嵌 `img/fromTheWeb/streamchart-xmen.png`，4800×3900 px） | `pixi run examples:sil1231`（自渲染）；`pixi run examples:sil1209:b3-dual -- --row 22`（双渲染器） | 自渲染 `.pixi/sil1231/022-stream-xmen.png` 432×288 px（6×4 in @72 dpi）；双渲染器 `.viewer-cases/b3-parity/022-stream-xmen/png/skia.png` 与 `viewer.png` 各 432×288 px | 初级程序-DSH（agent 执行人）· 2026-12-13（UTC） |
+| 25 | <https://r-graph-gallery.com/web-stacked-area-chart-inline-labels.html>（图名 *Stacked line chart with inline labels*，页面内嵌 `img/fromTheWeb/web-stacked-area-chart-inline-labels.png`，928×926 px） | 同上；行 25 产物为 `.pixi/sil1231/025-stream-inline-labels.png` 与 `.viewer-cases/b3-parity/025-stream-labelled/png/{skia,viewer}.png` | 自渲染 432×288 px；双渲染器两张各 432×288 px | 初级程序-DSH（agent 执行人）· 2026-12-13（UTC） |
+
+签收口径与逐项结论（并置看「河流图语义是否成立」，不是像素复刻）：
+
+- **图形类别**：自渲染两例都是居中堆叠（带子关于 0 对称、相邻带严格相接）；源站
+  行 22 是 4 个 appearance 类型分面 + 白色描边的 `geom_stream(geom = "contour")`，
+  行 25 是 `type = "ridge"` 的堆叠面积。本组件只承诺 `mirror` / `ridge` 两种居中
+  方式与平滑带语义，没有 `contour` 叠加和 `facet_grid` 的自动接线（差异见 §1 /
+  §5），签收按能力示例口径。
+- **条数与数据**：行 22 自渲染 8 个角色（源站正文示例是 top 5 × costume 两档 /
+  10 条），行 25 自渲染 5 个渠道（源站 8 个国家 / 地区）。两例的数据都是**自造的
+  迷你数据集**，不承诺与源站同数据、同分面、同条数。
+- **标签**：行 22 不画标签（源站用 `geom_stream_label` / `ggtext`，本组件无此 API，
+  见 §5）；行 25 的带内标签由 `geom_text` 放在每带最厚处并夹在版心内（源站放在
+  2021 年右端）。这是**有意**差异，与 §4.2 的 dual 数字一起看。
+- **配色**：行 22 用 `PALETTE` 的 8 色，行 25 用同色板前 5 色；与源站调色板不同，
+  同 `docs/notes/sil1209-examples.md` 富文本组「能力示例、非源站逐像素复刻」的
+  口径。
+
+双渲染器数字（同一份 IR，resvg vs Chromium）复跑证据：行 22 图级 0.000% / 均值
+0.010%，行 25 图级 0.000% / 均值 0.007%（`examples:sil1209:b3-dual -- --row 22
+--row 25`；全量表在 `docs/notes/sil1209-b3-parity.md`）。本签收记录只补「源站截图」
+这第三条腿，不改变两例的 T3 档位，不改任何阈值。
+
 ## 5. 已知限制
 
 - 两端是**截断**的（核回归不外扩），不像某些 streamgraph 实现那样把带子收到 0；

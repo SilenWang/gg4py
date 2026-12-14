@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from xml.etree import ElementTree as ET
 
 import numpy as np
 import pytest
@@ -66,6 +67,90 @@ def test_palette_ignores_invisible_hit_areas(tmp_path: Path) -> None:
         '<rect x="0" y="0" width="4" height="4" fill="transparent"/>',
     )
     assert parity.normalised_palette(svg) == {("#123456", "1")}
+
+
+def test_palette_treats_named_colours_as_their_hex(tmp_path: Path) -> None:
+    """CSS 具名色与十六进制是同一颜色：`silver` == `#c0c0c0`、`grey` == `#808080`。
+
+    SIL-1240 的 theme 预览（ggthemes 的 `excel` 主题）在查看器侧原样输出 `silver`、
+    skia 侧落 `#c0c0c0`；不归一化就会把同一颜色判成错色。这条锁住 `_NAMED_COLOURS`
+    的映射，别让后来的「更严格的比较」把它改回去。
+    """
+    named = _svg(
+        tmp_path / "named.svg",
+        '<rect x="0" y="0" width="4" height="4" fill="silver" stroke="grey"/>',
+    )
+    hexed = _svg(
+        tmp_path / "hexed.svg",
+        '<rect x="0" y="0" width="4" height="4" fill="#c0c0c0" stroke="#808080"/>',
+    )
+    assert (
+        parity.normalised_palette(named)
+        == parity.normalised_palette(hexed)
+        == {
+            ("#c0c0c0", "1"),
+            ("#808080", "1"),
+        }
+    )
+
+
+def test_palette_quantises_alpha_to_two_decimals(tmp_path: Path) -> None:
+    """`0.549` 与 `0.55` 视为同一不透明度。
+
+    查看器把 `fill-opacity="0.55"` 落成 `rgba(..., 140/255)` → 0.549，skia 侧仍是
+    0.55；两位小数是肉眼不可分的量化（SIL-1240 的 sankey 6 例）。断言直接量
+    `_alpha_key()`，锁住「2 位」而不是某个浮点实现细节。
+    """
+    a = _svg(
+        tmp_path / "alpha-a.svg",
+        '<rect x="0" y="0" width="4" height="4" fill="#ff0000" fill-opacity="0.549"/>',
+    )
+    b = _svg(
+        tmp_path / "alpha-b.svg",
+        '<rect x="0" y="0" width="4" height="4" fill="#ff0000" fill-opacity="0.55"/>',
+    )
+    assert parity.normalised_palette(a) == parity.normalised_palette(b) == {("#ff0000", "0.55")}
+    assert parity._alpha_key(0.549) == parity._alpha_key(0.55) == "0.55"
+
+
+def test_palette_ignores_zero_width_strokes(tmp_path: Path) -> None:
+    """`stroke-width="0"` 的描边画不出东西，不算进涂色集合。
+
+    SIL-1240 的 sankey 用 `linewidth = 0` 的纸色描边当带底：skia 侧直接不落节点，
+    查看器侧仍会输出 `stroke="white" stroke-width="0"`。像素完全一致，这类不可见
+    描边不该让颜色集合差出来。
+    """
+    svg = _svg(
+        tmp_path / "zero-stroke.svg",
+        '<rect x="0" y="0" width="4" height="4" fill="#123456" '
+        'stroke="#ffffff" stroke-width="0"/>'
+        '<path d="M0 0L1 1" fill="none" stroke="#ff0000" stroke-width="0"/>',
+    )
+    assert parity.normalised_palette(svg) == {("#123456", "1")}
+
+
+def test_pattern_scan_matches_palette_visibility_rules(tmp_path: Path) -> None:
+    """`_painted_colours()` 的图案扫描与 `normalised_palette()` 同一套可见性口径。
+
+    `<pattern>` 里的内容元素同样适用「零宽描边不计、alpha 2 位小数」：两处若各写
+    一套，同一张图案在 `_paint_definitions()` 与 `normalised_palette()` 里会得到
+    不同集合。这条把两边的结果钉在一起。
+    """
+    svg = _svg(
+        tmp_path / "pattern.svg",
+        '<defs><pattern id="p" width="4" height="4" patternUnits="userSpaceOnUse">'
+        '<rect width="4" height="4" fill="#ff0000" fill-opacity="0.549" '
+        'stroke="#ffffff" stroke-width="0"/>'
+        "</pattern></defs>"
+        '<rect x="0" y="0" width="4" height="4" fill="url(#p)"/>',
+    )
+    assert parity.normalised_palette(svg) == {("#ff0000", "0.55")}
+    pattern = next(
+        element
+        for element in ET.parse(svg).getroot().iter()
+        if parity._local(element.tag) == "pattern"
+    )
+    assert parity._painted_colours(pattern, dict(parity._DEFAULTS)) == {("#ff0000", "0.55")}
 
 
 def test_ink_difference_ignores_antialiasing_at_the_edge(tmp_path: Path) -> None:
