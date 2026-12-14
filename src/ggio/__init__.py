@@ -7,7 +7,18 @@ numpy：pandas / pyarrow 在具体函数里可选导入，所以 prod 环境（�
 
 from __future__ import annotations
 
-from ggio import frame
+from ggio import frame, image
 from ggio.frame import from_arrow, from_dict, from_pandas, to_column_table
+from ggio.image import Image, UnsupportedImageError, read_image
 
-__all__ = ["frame", "from_arrow", "from_dict", "from_pandas", "to_column_table"]
+__all__ = [
+    "Image",
+    "UnsupportedImageError",
+    "frame",
+    "from_arrow",
+    "from_dict",
+    "from_pandas",
+    "image",
+    "read_image",
+    "to_column_table",
+]

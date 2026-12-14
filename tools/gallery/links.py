@@ -134,13 +134,28 @@ def _command_links(paths: Iterable[Path], tasks: dict[str, object]) -> list[Resu
     return results
 
 
-def _example_dirs() -> list[Path]:
+def _all_example_dirs() -> list[Path]:
     root = REPO / EXAMPLES_DIR
     return sorted(path for path in root.iterdir() if path.is_dir()) if root.is_dir() else []
 
 
+def _example_dirs() -> list[Path]:
+    """单图示例目录：有 `plot.py` 的目录（SIL-1209 的批次目录是脚本集合）。
+
+    `examples/sil1209/` 这类批次目录按计划放多个 `*.py`（`eq_geoms.py` /
+    `coord_break.py` …），没有 `plot.py` 也没有同名 PNG/SVG；它们只参与
+    「脚本里写的 `pixi run …` 任务存在」这一条，不参与单图资产检查。
+    """
+    return [path for path in _all_example_dirs() if (path / "plot.py").is_file()]
+
+
 def _example_assets() -> list[Result]:
-    """每个 `examples/<name>/` 必须有 plot.py + `<name>.png` + `<name>.svg`。"""
+    """单图示例目录的资产：`plot.py`（入选条件）+ `<name>.png` + `<name>.svg`。
+
+    `examples/<name>/` 只有带 `plot.py` 才按单图示例检查（见 `_example_dirs()`）；
+    `examples/sil1209/` 这类批次脚本目录没有 `plot.py`，不参与本检查，但它的
+    全部 `*.py` 仍会被 `_command_links()` 扫描。
+    """
     results: list[Result] = []
     for directory in _example_dirs():
         name = directory.name
@@ -250,8 +265,10 @@ def main(argv: list[str] | None = None) -> int:
         else:
             results.append(_check_local(item))
 
-    # 文档里写的 `pixi run …`：README / 示例页 / 35 图核对页，外加各示例脚本的 docstring。
-    command_files = [*docs, *sorted(directory / "plot.py" for directory in _example_dirs())]
+    # 文档里写的 `pixi run …`：README / 示例页 / 35 图核对页，外加每个示例 / 批次
+    # 目录里的全部脚本（`examples/sil1209/*.py` 不是单图示例，但同样会写命令）。
+    scripts = [path for directory in _all_example_dirs() for path in sorted(directory.glob("*.py"))]
+    command_files = [*docs, *scripts]
     results.extend(_command_links(command_files, tasks))
     results.extend(_example_assets())
 

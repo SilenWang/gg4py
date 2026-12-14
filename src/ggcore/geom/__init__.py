@@ -18,6 +18,7 @@ geom.renderer_for("point").draw(geom_obj, build, panel, coord, theme, metrics)
 from __future__ import annotations
 
 from ggcore.geom.annotation import BlankRenderer, MapRenderer, RugRenderer
+from ggcore.geom.arc import ArcRenderer, CircleRenderer
 from ggcore.geom.bar import AreaRenderer, BarRenderer, HistogramRenderer
 from ggcore.geom.base import (
     GeomError,
@@ -27,6 +28,7 @@ from ggcore.geom.base import (
     table_strings,
 )
 from ggcore.geom.boxplot import BoxplotRenderer
+from ggcore.geom.bump import BumpRenderer
 from ggcore.geom.dist import (
     Bin2dRenderer,
     ContourFilledRenderer,
@@ -44,6 +46,7 @@ from ggcore.geom.dist import (
     QuantileRenderer,
     ViolinRenderer,
 )
+from ggcore.geom.image import ImageRenderer
 from ggcore.geom.interval import (
     CrossbarRenderer,
     ErrorbarhRenderer,
@@ -51,9 +54,17 @@ from ggcore.geom.interval import (
     LinerangeRenderer,
     PointrangeRenderer,
 )
+from ggcore.geom.likert import LikertRenderer
 from ggcore.geom.line import FreqpolyRenderer, LineRenderer, PathRenderer
+from ggcore.geom.pattern import (
+    PatternAreaRenderer,
+    PatternBarRenderer,
+    PatternTileRenderer,
+)
+from ggcore.geom.pie import PieRenderer
 from ggcore.geom.point import PointRenderer
 from ggcore.geom.polygon import PolygonRenderer, RibbonRenderer, StepRenderer
+from ggcore.geom.radar import RadarRenderer
 from ggcore.geom.rect import RasterRenderer, RectRenderer, TileRenderer
 from ggcore.geom.segment import (
     AblineRenderer,
@@ -66,16 +77,20 @@ from ggcore.geom.segment import (
 from ggcore.geom.sf import SfRenderer
 from ggcore.geom.smooth import SmoothRenderer
 from ggcore.geom.stat2d import BUILD_ONLY_RENDERERS
+from ggcore.geom.stream import StreamRenderer
 from ggcore.geom.text import LabelRenderer, TextRenderer
 
 __all__ = [
     "GEOM_RENDERERS",
     "AblineRenderer",
+    "ArcRenderer",
     "AreaRenderer",
     "BarRenderer",
     "Bin2dRenderer",
     "BlankRenderer",
     "BoxplotRenderer",
+    "BumpRenderer",
+    "CircleRenderer",
     "ColRenderer",
     "ContourFilledRenderer",
     "ContourRenderer",
@@ -95,18 +110,25 @@ __all__ = [
     "HexRenderer",
     "HistogramRenderer",
     "HlineRenderer",
+    "ImageRenderer",
     "JitterRenderer",
     "LabelRenderer",
+    "LikertRenderer",
     "LineRenderer",
     "LinerangeRenderer",
     "MapRenderer",
     "PathRenderer",
+    "PatternAreaRenderer",
+    "PatternBarRenderer",
+    "PatternTileRenderer",
+    "PieRenderer",
     "PointRenderer",
     "PointrangeRenderer",
     "PolygonRenderer",
     "QqLineRenderer",
     "QqRenderer",
     "QuantileRenderer",
+    "RadarRenderer",
     "RasterRenderer",
     "RectRenderer",
     "RibbonRenderer",
@@ -115,6 +137,7 @@ __all__ = [
     "SmoothRenderer",
     "SpokeRenderer",
     "StepRenderer",
+    "StreamRenderer",
     "TextRenderer",
     "TileRenderer",
     "ViolinRenderer",
@@ -191,6 +214,21 @@ GEOM_RENDERERS: dict[str, GeomRenderer] = {
     # SIL-866：`geom_freqpoly` 与 `geom_line` 同一条绘制路径（上游
     # `GeomFreqpoly` 继承 `GeomLine`），这里只换一个名字。
     "freqpoly": FreqpolyRenderer(),
+    # SIL-1214：图片背景（`ggio` 读图 + `geom_image` 放置）。
+    "image": ImageRenderer(),
+    # SIL-1221（B2-GEOM）：5 个独立 geom（字母序，既有名字的顺序不动）。
+    "arc": ArcRenderer(),
+    "bump": BumpRenderer(),
+    "circle": CircleRenderer(),
+    "likert": LikertRenderer(),
+    "pie": PieRenderer(),
+    # SIL-1234（B3-GEOM）：图案填充 + 雷达图（字母序，既有名字的顺序不动）。
+    "area_pattern": PatternAreaRenderer(),
+    "bar_pattern": PatternBarRenderer(),
+    "tile_pattern": PatternTileRenderer(),
+    "radar": RadarRenderer(),
+    # SIL-1231（B3-STREAM）：居中堆叠 + 平滑基线的河流图。
+    "stream": StreamRenderer(),
 }
 
 

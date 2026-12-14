@@ -11,7 +11,11 @@
 - `merge_theme()` / `resolve_theme()`：解析阶段把每个元素折成具体值
   （字号 pt、颜色 `#RRGGBB`、线宽 mm、单位 `Unit`、边距 `Margin`）；
 - 完整主题 `theme_grey()` / `theme_bw()` / `theme_minimal()` / `theme_void()`
-  （`bw` 是 grey 的白底变体）。
+  （`bw` 是 grey 的白底变体）；
+- ggthemes 7.0.0 的 8 个第三方主题（`theme_tufte()` / `theme_economist()` /
+  `theme_fivethirtyeight()` / `theme_wsj()` / `theme_solarized()` /
+  `theme_excel()` / `theme_stata()` / `theme_hc()`，SIL-1233）。它们都是
+  「基础主题 + `theme()` 局部覆盖」，没有新元素名。
 
 设计口径（详见 `docs/notes/theme.md`）：
 
@@ -76,14 +80,20 @@ __all__ = [
     "theme_bw",
     "theme_classic",
     "theme_dark",
+    "theme_economist",
+    "theme_excel",
+    "theme_fivethirtyeight",
     "theme_get",
     "theme_gray",
     "theme_grey",
+    "theme_hc",
     "theme_light",
     "theme_linedraw",
     "theme_minimal",
     "theme_replace",
     "theme_set",
+    "theme_solarized",
+    "theme_stata",
     "theme_sub_axis",
     "theme_sub_axis_bottom",
     "theme_sub_axis_left",
@@ -96,8 +106,10 @@ __all__ = [
     "theme_sub_plot",
     "theme_sub_strip",
     "theme_test",
+    "theme_tufte",
     "theme_update",
     "theme_void",
+    "theme_wsj",
 ]
 
 
@@ -2205,6 +2217,599 @@ def theme_test(
 
 #: `theme_gray()` 是 `theme_grey()` 的美式拼写别名（上游两者同一个函数体）。
 theme_gray = theme_grey
+
+
+# ---------------------------------------------------------------------------
+# ggthemes 的 8 个第三方主题（SIL-1233 / 计划 §6.12）
+#
+# 参考实现是 ggthemes 7.0.0（`refs-ext-theme` 环境）。这几个主题不是独立定义，
+# 而是「一个基础主题 + `theme()` 局部覆盖」，与上游逐行对应：
+#
+# - `theme_tufte()` / `theme_solarized()` / `theme_excel()` 从 `theme_bw()` 派生；
+# - `theme_fivethirtyeight()` / `theme_wsj()` / `theme_stata()` 从
+#   `theme_grey()` 派生（上游 `theme_foundation()`：先抹掉所有元素的
+#   `colour` / `fill`，再给根元素 line/rect/text 重新上色）；
+# - `theme_economist()` 从裸 `theme()` 起写覆盖，但上游最后传了 `complete = TRUE`，
+#   是完整主题；只有 `theme_hc()` 是 partial（解析时才落到调用方的默认主题上，
+#   ggcore 的 `resolve_theme()` 以 `theme_get()` 为底）。
+#
+# 只复刻颜色 / 字号 / 线宽 / 网格 / 边距；字体族按上游参数透传，但仓库不打包
+# serif / mono 字面（见 docs/notes/theme.md「回退与跳过项」），所以示例不换字体。
+# ---------------------------------------------------------------------------
+
+
+#: `theme_foundation()` 的实现：先把 `theme_grey()` 里每个元素的
+#: `colour` / `fill` 抹成「未设置」，再给根元素重新上色。上游用
+#: `thm[[i]]["colour"] <- list(NULL)` 达到同一效果（NULL 字段在解析时继承父元素）。
+def _ggthemes_strip_colours(value: Any) -> Any:
+    if not isinstance(value, Element):
+        return value
+    field_names = {element_field.name for element_field in fields(value)}
+    updates = {name: None for name in ("colour", "fill") if name in field_names}
+    return replace(value, **updates) if updates else value
+
+
+def _ggthemes_foundation(
+    base_size: float = 12,
+    base_family: str = "",
+    ink: str = "black",
+    paper: str = "white",
+    accent: str = "#3366FF",
+) -> Theme:
+    """ggthemes 的 `theme_foundation()`：`theme_grey()` 去掉配色后再上墨色。"""
+    base = theme_grey(
+        base_size=base_size,
+        base_family=base_family,
+        ink=ink,
+        paper=paper,
+        accent=accent,
+    )
+    stripped = {name: _ggthemes_strip_colours(value) for name, value in base.elements.items()}
+    foundation = Theme(
+        name="foundation",
+        elements=stripped,
+        complete=True,
+        base_size=base.base_size,
+    )
+    return merge_theme(
+        foundation,
+        theme(
+            **{
+                "panel.border": element_rect(fill=NA),
+                "legend.background": element_rect(colour=NA),
+                "line": element_line(colour=ink),
+                "rect": element_rect(fill=paper, colour=ink),
+                "text": element_text(colour=ink),
+            }
+        ),
+    )
+
+
+def _ggthemes_with_name(base: Theme, name: str) -> Theme:
+    """`base + theme(...)` 的结果改名为上游主题名（合并只改元素，不改 name）。"""
+    return Theme(
+        name=name,
+        elements=base.elements,
+        complete=base.complete,
+        base_size=base.base_size,
+    )
+
+
+def theme_tufte(
+    base_size: float = 11,
+    base_family: str = "serif",
+    ticks: bool = True,
+) -> Theme:
+    """ggthemes `theme_tufte()`：Tufte 的极简样式（无边框/网格/背景）。"""
+    ret = merge_theme(
+        theme_bw(base_size=base_size, base_family=base_family),
+        theme(
+            **{
+                "legend.background": element_blank(),
+                "legend.key": element_blank(),
+                "panel.background": element_blank(),
+                "panel.border": element_blank(),
+                "strip.background": element_blank(),
+                "plot.background": element_blank(),
+                "axis.line": element_blank(),
+                "panel.grid": element_blank(),
+            }
+        ),
+    )
+    if not ticks:
+        ret = merge_theme(ret, theme(**{"axis.ticks": element_blank()}))
+    return _ggthemes_with_name(ret, "tufte")
+
+
+def theme_economist(
+    base_size: float = 10,
+    base_family: str = "sans",
+    horizontal: bool = True,
+) -> Theme:
+    """ggthemes `theme_economist()`：The Economist 的浅蓝底 + 上置图例。"""
+    bg_pale = "#E9EDF0"
+    bg_white = "#FFFFFF"
+    bg_gridline = "#B7C6CF"
+    text_body = "#3F5661"
+    text_title = "#0C0C0C"
+    half_line = base_size / 2
+    ret = theme(
+        complete=True,
+        **{
+            "line": element_line(colour=text_title),
+            "rect": element_rect(fill=bg_pale, colour=NA, linetype=0),
+            "text": element_text(colour=text_body, family=base_family, size=base_size),
+            "axis.line": element_line(linewidth=rel(0.8), colour=text_title),
+            "axis.line.y": element_blank(),
+            "axis.text": element_text(size=rel(0.95)),
+            "axis.text.x": element_text(margin=margin(t=half_line * 0.5)),
+            "axis.text.y": element_text(margin=margin(l=half_line * 0.5)),
+            "axis.ticks": element_line(linewidth=rel(0.5), colour=text_title),
+            "axis.ticks.y": element_blank(),
+            "axis.ticks.length": unit(base_size * 0.4, "points"),
+            "axis.title": element_text(size=rel(0.95)),
+            "axis.title.x": element_text(margin=margin(t=half_line)),
+            "axis.title.y": element_text(angle=90, margin=margin(r=half_line)),
+            "legend.background": element_rect(linetype=0),
+            "legend.key": element_rect(fill=NA, colour=NA, linetype=0),
+            "legend.key.size": unit(1, "lines"),
+            "legend.key.height": unit(base_size, "points"),
+            "legend.key.width": unit(base_size * 2, "points"),
+            "legend.text": element_text(size=rel(0.95)),
+            "legend.title": element_text(size=rel(0.95), hjust=0),
+            "legend.position": "top",
+            "legend.justification": "left",
+            "legend.margin": margin(b=half_line),
+            "panel.background": element_rect(fill=bg_white, colour=NA, linetype=0),
+            "panel.border": element_blank(),
+            "panel.grid.major": element_line(colour=bg_gridline, linewidth=rel(0.5)),
+            "panel.grid.minor": element_blank(),
+            "panel.spacing": unit(base_size, "points"),
+            "strip.background": element_rect(fill=bg_pale, colour=NA, linetype=0),
+            "strip.text": element_text(size=rel(0.95), colour=text_title, face="bold"),
+            "strip.text.x": element_text(margin=margin(b=half_line * 0.5)),
+            "strip.text.y": element_text(angle=-90),
+            "plot.background": element_rect(fill=bg_pale, colour=NA),
+            "plot.title": element_text(
+                size=rel(1.4),
+                hjust=0,
+                face="bold",
+                colour=text_title,
+                margin=margin(b=half_line * 0.5),
+            ),
+            "plot.subtitle": element_text(size=rel(1), hjust=0, margin=margin(b=half_line)),
+            "plot.caption": element_text(size=rel(0.8), hjust=0, margin=margin(t=half_line)),
+            "plot.title.position": "plot",
+            "plot.caption.position": "plot",
+            "plot.margin": unit([6 * 2, 5 * 2, 6 * 2, 5 * 2], "points"),
+        },
+    )
+    grid = "panel.grid.major.x" if horizontal else "panel.grid.major.y"
+    ret = merge_theme(ret, theme(**{grid: element_blank()}))
+    return _ggthemes_with_name(ret, "economist")
+
+
+def theme_fivethirtyeight(base_size: float = 12, base_family: str = "sans") -> Theme:
+    """ggthemes `theme_fivethirtyeight()`：FiveThirtyEight 的浅灰网格。"""
+    ret = merge_theme(
+        _ggthemes_foundation(base_size=base_size, base_family=base_family),
+        theme(
+            **{
+                "line": element_line(colour="black"),
+                "rect": element_rect(fill="#F0F0F0", linetype=0, colour=NA),
+                "text": element_text(colour="#3C3C3C"),
+                "axis.title": element_blank(),
+                "axis.text": element_text(),
+                "axis.ticks": element_blank(),
+                "axis.line": element_blank(),
+                "legend.background": element_rect(),
+                "legend.position": "bottom",
+                "legend.direction": "horizontal",
+                "legend.box": "vertical",
+                "panel.grid": element_line(),
+                "panel.grid.major": element_line(colour="#D2D2D2"),
+                "panel.grid.minor": element_blank(),
+                "plot.title": element_text(hjust=0, size=rel(1.5), face="bold"),
+                "plot.margin": unit([1, 1, 1, 1], "lines"),
+                "strip.background": element_rect(),
+            }
+        ),
+    )
+    return _ggthemes_with_name(ret, "fivethirtyeight")
+
+
+#: Wall Street Journal 的四种底色（`ggthemes_data$wsj$bg`）。
+WSJ_BACKGROUNDS: Mapping[str, str] = frozen_mapping(
+    {
+        "gray": "#EFEFEF",
+        "green": "#E9F3EA",
+        "blue": "#D4DEE7",
+        "brown": "#F8F2E4",
+    }
+)
+
+
+def theme_wsj(
+    base_size: float = 12,
+    color: str = "brown",
+    base_family: str = "sans",
+    title_family: str = "mono",
+) -> Theme:
+    """ggthemes `theme_wsj()`：WSJ 的米色底 + 粗体轴文字。"""
+    try:
+        background = WSJ_BACKGROUNDS[color]
+    except KeyError:
+        available = ", ".join(sorted(WSJ_BACKGROUNDS))
+        raise ThemeError(f"theme_wsj() 的 color 必须是 {available}，得到 {color!r}") from None
+    ret = merge_theme(
+        _ggthemes_foundation(base_size=base_size, base_family=base_family),
+        theme(
+            **{
+                "line": element_line(linetype=1, colour="black"),
+                "rect": element_rect(fill=background, linetype=0, colour=NA),
+                "text": element_text(colour="black"),
+                "title": element_text(family=title_family, size=rel(2)),
+                "axis.title": element_blank(),
+                "axis.text": element_text(face="bold", size=rel(1)),
+                "axis.text.x": element_text(),
+                "axis.text.y": element_text(),
+                "axis.ticks": element_line(),
+                "axis.ticks.y": element_blank(),
+                "axis.ticks.x": element_line(),
+                "axis.line": element_line(),
+                "axis.line.y": element_blank(),
+                "legend.background": element_rect(),
+                "legend.position": "top",
+                "legend.direction": "horizontal",
+                "legend.box": "vertical",
+                "panel.grid": element_line(linetype=3),
+                "panel.grid.major": element_line(colour="black"),
+                "panel.grid.major.x": element_blank(),
+                "panel.grid.minor": element_blank(),
+                "plot.title": element_text(hjust=0, face="bold"),
+                "plot.margin": unit([1, 1, 1, 1], "lines"),
+                "strip.background": element_rect(),
+            }
+        ),
+    )
+    return _ggthemes_with_name(ret, "wsj")
+
+
+#: Solarized 的 8 个基色（`ggthemes_data$solarized$Base`）。
+SOLARIZED_BASE: Mapping[str, str] = frozen_mapping(
+    {
+        "base03": "#002B36",
+        "base02": "#073642",
+        "base01": "#586E75",
+        "base00": "#657B83",
+        "base0": "#839496",
+        "base1": "#93A1A1",
+        "base2": "#EEE8D5",
+        "base3": "#FDF6E3",
+    }
+)
+
+
+def _solarized_rebase(light: bool) -> Mapping[str, str]:
+    """`solarized_rebase()`：把 base03…base3 映射成 rebase03…rebase3。"""
+    order = (
+        ("base3", "base2", "base1", "base0", "base00", "base01", "base02", "base03")
+        if light
+        else ("base03", "base02", "base01", "base00", "base0", "base1", "base2", "base3")
+    )
+    names = (
+        "rebase03",
+        "rebase02",
+        "rebase01",
+        "rebase00",
+        "rebase0",
+        "rebase1",
+        "rebase2",
+        "rebase3",
+    )
+    return frozen_mapping(
+        {name: SOLARIZED_BASE[base] for name, base in zip(names, order, strict=True)}
+    )
+
+
+def theme_solarized(
+    base_size: float = 12,
+    base_family: str = "",
+    light: bool = True,
+) -> Theme:
+    """ggthemes `theme_solarized()`：Solarized 的浅色/深色两套底。"""
+    rebase = _solarized_rebase(light)
+    ret = merge_theme(
+        theme_bw(base_size=base_size, base_family=base_family),
+        theme(
+            **{
+                "text": element_text(colour=rebase["rebase01"]),
+                "title": element_text(colour=rebase["rebase0"]),
+                "line": element_line(colour=rebase["rebase01"]),
+                "rect": element_rect(fill=rebase["rebase03"], colour=rebase["rebase01"]),
+                "axis.ticks": element_line(colour=rebase["rebase01"]),
+                "axis.line": element_line(colour=rebase["rebase01"], linetype=1),
+                "legend.background": element_rect(fill=None, colour=NA),
+                "legend.key": element_blank(),
+                "panel.background": element_rect(
+                    fill=rebase["rebase03"], colour=rebase["rebase01"]
+                ),
+                "panel.border": element_blank(),
+                "panel.grid": element_line(colour=rebase["rebase02"]),
+                "panel.grid.major": element_line(colour=rebase["rebase02"]),
+                "panel.grid.minor": element_line(colour=rebase["rebase02"]),
+                "plot.background": element_rect(fill=None, colour=NA, linetype=0),
+            }
+        ),
+    )
+    return _ggthemes_with_name(ret, "solarized")
+
+
+def theme_excel(
+    base_size: float = 12,
+    base_family: str = "",
+    horizontal: bool = True,
+) -> Theme:
+    """ggthemes `theme_excel()`：Excel 2003 的灰底 + 黑色网格。"""
+    ret = merge_theme(
+        theme_bw(base_size=base_size, base_family=base_family),
+        theme(
+            **{
+                "panel.background": element_rect(fill="#C0C0C0"),
+                "panel.border": element_rect(colour="black", linetype=1),
+                "panel.grid.major": element_line(colour="black"),
+                "panel.grid.minor": element_blank(),
+                "legend.key": element_rect(colour=NA),
+                "legend.background": element_rect(colour="black", linetype=1),
+                "strip.background": element_rect(fill="white", colour=NA, linetype=0),
+            }
+        ),
+    )
+    grid = "panel.grid.major.x" if horizontal else "panel.grid.major.y"
+    ret = merge_theme(ret, theme(**{grid: element_blank()}))
+    return _ggthemes_with_name(ret, "excel")
+
+
+#: `stata_relsize()` 里用到的几个档位（ggthemes 7.0.0 的固定表）。
+_STATA_RELSIZE = {
+    "small": 0.72707755144787145,
+    "medsmall": 0.90909566947688125,
+    "medium": 1.0,
+    "medlarge": 1.0909305126459652,
+    "large": 1.2727391736922031,
+}
+
+
+def _theme_stata_base(base_size: float = 11, base_family: str = "sans") -> Theme:
+    """`theme_stata_base()`：Stata 的底（注意它内部仍用 `theme_foundation()` 的 12pt）。"""
+    ret = merge_theme(
+        _ggthemes_foundation(),
+        theme(
+            **{
+                "line": element_line(linewidth=0.5, linetype=1, lineend="butt", colour="black"),
+                "rect": element_rect(linewidth=0.5, linetype=1, fill="white", colour="black"),
+                "text": element_text(
+                    family=base_family,
+                    face="plain",
+                    colour="black",
+                    size=base_size,
+                    hjust=0.5,
+                    vjust=1,
+                    angle=0,
+                    lineheight=1,
+                    margin=margin(),
+                    debug=False,
+                ),
+                "title": element_text(),
+                "axis.line": element_line(),
+                "axis.text": element_text(size=rel(_STATA_RELSIZE["medsmall"])),
+                "axis.text.x": element_text(vjust=1),
+                "axis.text.y": element_text(angle=90, vjust=0.5),
+                "axis.ticks": element_line(),
+                "axis.title": element_text(size=rel(_STATA_RELSIZE["medsmall"])),
+                "axis.title.x": element_text(),
+                "axis.title.y": element_text(angle=90, vjust=0),
+                "axis.ticks.length": unit(4 / 11, "lines"),
+                "legend.background": element_rect(linetype=1, linewidth=rel(2 / 3)),
+                "legend.spacing": unit(1.2 / 100, "npc"),
+                "legend.key": element_rect(linetype=0),
+                "legend.key.size": unit(1.2, "lines"),
+                "legend.text": element_text(size=rel(_STATA_RELSIZE["medsmall"])),
+                "legend.title": element_text(size=rel(_STATA_RELSIZE["large"]), hjust=0.5),
+                "legend.position": "bottom",
+                "legend.justification": "center",
+                "legend.box": "vertical",
+                "panel.background": element_rect(),
+                "panel.border": element_blank(),
+                "panel.grid.major": element_line(),
+                "panel.grid.minor": element_blank(),
+                "panel.grid.major.x": element_blank(),
+                "panel.spacing": unit(0.25, "lines"),
+                "strip.background": element_rect(linetype=0),
+                "strip.text": element_text(size=rel(_STATA_RELSIZE["medlarge"])),
+                "strip.text.x": element_text(vjust=0.5),
+                "strip.text.y": element_text(angle=-90),
+                "plot.background": element_rect(linetype=0, colour=NA),
+                "plot.title": element_text(size=rel(_STATA_RELSIZE["large"]), hjust=0.5, vjust=1),
+                "plot.subtitle": element_text(
+                    size=rel(_STATA_RELSIZE["medium"]), hjust=0.5, vjust=1
+                ),
+                "plot.caption": element_text(size=rel(_STATA_RELSIZE["small"]), hjust=0, vjust=0),
+                "plot.margin": unit([0.035, 0.035, 0.035, 0.035], "npc"),
+            }
+        ),
+    )
+    return _ggthemes_with_name(ret, "stata_base")
+
+
+def theme_stata(
+    base_size: float = 11,
+    base_family: str = "sans",
+    scheme: str | None = None,
+) -> Theme:
+    """ggthemes `theme_stata()`：Stata 的 `s2color` 默认配色。
+
+    ggthemes 7.0 另外提供 `s2mono` / `s1color` / `stcolor` / `stsj` 等 12 种
+    scheme（13 种含默认 `s2color`）；本次只复刻默认的 `s2color`（issue 的 8
+    主题清单没有要求其它 scheme），其它取值会明确报错而不是静默给错配色。
+    """
+    scheme = "s2color" if scheme is None else scheme
+    if scheme != "s2color":
+        raise ThemeError(
+            "theme_stata() 目前只复刻默认 scheme='s2color'；"
+            f"ggthemes 7.0.0 还有 12 种 scheme，未纳入 SIL-1233 范围，得到 {scheme!r}"
+        )
+    color_plot = "#EAF2F3"
+    color_bg = "white"
+    color_fg = "black"
+    color_grid = "#EAF2F3"
+    fill_strip = "#D9E6EB"
+    color_strip = NA
+    color_title = "#1E2D53"
+    color_border = NA
+    legend_border = "black"
+    ret = merge_theme(
+        _theme_stata_base(base_size=base_size, base_family=base_family),
+        theme(
+            **{
+                "line": element_line(colour=color_fg, linetype=1),
+                "rect": element_rect(fill=color_bg, colour=color_fg, linetype=1),
+                "text": element_text(colour=color_fg),
+                "title": element_text(colour=color_title),
+                "axis.title": element_text(colour=color_fg),
+                "axis.ticks.x": element_line(colour=color_fg),
+                "axis.ticks.y": element_line(colour=color_fg),
+                "axis.text.x": element_text(colour=color_fg),
+                "axis.text.y": element_text(colour=color_fg),
+                "legend.key": element_rect(fill=color_bg, colour=NA, linetype=0),
+                "legend.background": element_rect(linetype=1, colour=legend_border),
+                "panel.background": element_rect(fill=color_bg, colour=color_border, linetype=1),
+                "panel.grid.major": element_line(colour=color_grid),
+                "strip.background": element_rect(fill=fill_strip, colour=color_strip, linetype=1),
+                "plot.background": element_rect(fill=color_plot),
+            }
+        ),
+    )
+    return _ggthemes_with_name(ret, "stata")
+
+
+#: `hc_theme_styles` 的 5 套配色（ggthemes 7.0.0）。
+HC_THEME_STYLES: Mapping[str, Mapping[str, Any]] = frozen_mapping(
+    {
+        "default": frozen_mapping(
+            {
+                "bg": "#FFFFFF",
+                "grid": "#E6E6E6",
+                "text": None,
+                "title": None,
+                "axis_title": None,
+                "legend_bg": None,
+                "x_grid": False,
+            }
+        ),
+        "default_dark": frozen_mapping(
+            {
+                "bg": "#141414",
+                "grid": "#2C2C2C",
+                "text": "#D0D0D0",
+                "title": "#D0D0D0",
+                "axis_title": "#A1A1A1",
+                "legend_bg": None,
+                "x_grid": False,
+            }
+        ),
+        "darkunica": frozen_mapping(
+            {
+                "bg": "#2A2A2B",
+                "grid": "#707073",
+                "text": "#E0E0E3",
+                "title": "#E0E0E3",
+                "axis_title": "#E0E0E3",
+                "legend_bg": None,
+                "x_grid": False,
+            }
+        ),
+        "grid_light": frozen_mapping(
+            {
+                "bg": "#FFFFFF",
+                "grid": "#E6E6E6",
+                "text": None,
+                "title": None,
+                "axis_title": None,
+                "legend_bg": "#F2F2F2",
+                "x_grid": True,
+            }
+        ),
+        "sand_signika": frozen_mapping(
+            {
+                "bg": "#F7F7F7",
+                "grid": "#E6E6E6",
+                "text": "#6E6E70",
+                "title": "black",
+                "axis_title": None,
+                "legend_bg": None,
+                "x_grid": False,
+            }
+        ),
+    }
+)
+
+
+def theme_hc(
+    base_size: float = 12,
+    base_family: str = "sans",
+    style: str = "default",
+) -> Theme:
+    """ggthemes `theme_hc()`：Highcharts 风格（默认白底、只留横向网格）。"""
+    try:
+        spec = HC_THEME_STYLES[style]
+    except KeyError:
+        available = ", ".join(sorted(HC_THEME_STYLES))
+        raise ThemeError(f"theme_hc() 的 style 必须是 {available}，得到 {style!r}") from None
+    elements: dict[str, Any] = {
+        "rect": element_rect(fill=spec["bg"], linetype=0, colour=NA),
+        "text": element_text(size=base_size, family=base_family),
+        "title": element_text(hjust=0.5),
+        "axis.title.x": element_text(hjust=0.5),
+        "axis.title.y": element_text(hjust=0.5),
+        "panel.grid.major.y": element_line(colour=spec["grid"]),
+        "panel.grid.minor.y": element_blank(),
+        "panel.grid.major.x": (
+            element_line(colour=spec["grid"]) if spec["x_grid"] else element_blank()
+        ),
+        "panel.grid.minor.x": element_blank(),
+        "panel.border": element_blank(),
+        "panel.background": element_blank(),
+        "legend.position": "bottom",
+        "legend.key": element_rect(fill="#FFFFFF00"),
+    }
+    ret = theme(**elements)
+    if spec["text"] is not None:
+        ret = merge_theme(
+            ret,
+            theme(
+                **{
+                    "text": element_text(colour=spec["text"]),
+                    "axis.text": element_text(colour=spec["text"]),
+                    "legend.title": element_text(colour=spec["text"]),
+                }
+            ),
+        )
+    if spec["title"] is not None:
+        ret = merge_theme(ret, theme(**{"title": element_text(colour=spec["title"])}))
+    if spec["axis_title"] is not None:
+        ret = merge_theme(
+            ret,
+            theme(
+                **{
+                    "axis.title.x": element_text(colour=spec["axis_title"]),
+                    "axis.title.y": element_text(colour=spec["axis_title"]),
+                }
+            ),
+        )
+    if spec["legend_bg"] is not None:
+        ret = merge_theme(ret, theme(**{"legend.background": element_rect(fill=spec["legend_bg"])}))
+    return _ggthemes_with_name(ret, "hc")
 
 
 # ---------------------------------------------------------------------------

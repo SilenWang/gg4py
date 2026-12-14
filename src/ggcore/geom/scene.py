@@ -51,6 +51,7 @@ from ggcore.axis import (
     text_line_cm,
     text_width_cm,
     tick_length_cm,
+    tick_paint,
 )
 from ggcore.axis_guide import (
     AUTO,
@@ -92,6 +93,7 @@ from ggcore.guide import (
     legend_justification,
     legend_layout,
 )
+from ggcore.scales import discrete_position_of
 from ggcore.theme import (
     ElementBlank,
     ElementLine,
@@ -414,9 +416,16 @@ def _theme_of(build: PlotBuild) -> ResolvedTheme:
     return resolve_theme(build.theme if isinstance(build.theme, Theme) else Theme(), build.metrics)
 
 
-def _plot_margin(theme: ResolvedTheme) -> tuple[float, float, float, float]:
+def _plot_margin(
+    theme: ResolvedTheme,
+    width_cm: float,
+    height_cm: float,
+) -> tuple[float, float, float, float]:
     element = theme.get("plot.margin")
-    values = margin_sides_cm(element)
+    # `npc` 边距（ggthemes 的 `theme_stata()` 写 `unit(0.035, "npc")`）必须相对
+    # 整页尺寸换算；不给 ctx 时 `UnitContext` 的默认 1cm 会把 3.5% 变成 0.35mm。
+    context = UnitContext(width_cm=width_cm, height_cm=height_cm)
+    values = margin_sides_cm(element, context)
     return (values[0], values[2], values[1], values[3])  # (top, bottom, right, left)
 
 
@@ -679,7 +688,7 @@ def plot_layout(
             "plot.tag.position 的数值形式不能与 plot.tag.location = 'margin' 同用"
             "（R 也报错：margin 里的 tag 只能按边定位）"
         )
-    top, bottom, right, left = _plot_margin(theme)
+    top, bottom, right, left = _plot_margin(theme, width_cm, height_cm)
     if tag_has_label and tag_location == "margin":
         tag_top, tag_left, tag_right, tag_bottom = tag_position  # type: ignore[misc]
         if tag_top:
@@ -1597,17 +1606,16 @@ def _grid_positions(
         return ()
     values = scale.minor_breaks() if minor else scale.breaks()
     discrete = bool(getattr(scale, "discrete", False))
-    levels = tuple(scale.levels) if discrete else ()
     positions: list[float] = []
     for value in values:
-        if value is None:
-            continue
         if discrete:
-            try:
-                number = float(levels.index(str(value)) + 1)
-            except ValueError:
+            # 与 `axis_ticks()` 同一份号表（NA 占真实槽位，SIL-1132）。
+            number = discrete_position_of(scale, value)
+            if number is None:
                 continue
         else:
+            if value is None:
+                continue
             number = float(value)
             if not math.isfinite(number):
                 continue
@@ -1937,13 +1945,14 @@ def _grid_gpar(element: Any, colour: str) -> Any:
 
 
 def _value_code(scale: Any, value: Any) -> float | None:
-    """断点值 → 数值（离散按水平序号 1..n）；不认识 / 非有限给 None。"""
+    """断点值 → 数值（离散按水平序号 1..n）；不认识 / 非有限给 None。
+
+    号来自 `scales.discrete_position_of()`（与 `codes()` 同一份号表），所以显式
+    `limits` 里 NA 在中间或含重复水平时，极坐标网格与几何不会错格（SIL-1132）。
+    """
     discrete = bool(getattr(scale, "discrete", False))
     if discrete:
-        try:
-            return float(tuple(scale.levels).index(str(value)) + 1)
-        except ValueError:
-            return None
+        return discrete_position_of(scale, value)
     try:
         number = float(value)
     except (TypeError, ValueError):
@@ -2203,6 +2212,67 @@ def _group_sides_by_cell(
     return [(tuple(labels), cell) for labels, cell in groups]
 
 
+#: 断口斜线的尺寸（cm）：两条平行短线沿轴方向错开 `GAP`，跨在轴线上。
+_BREAK_SLASH_HALF_WIDTH_CM = 0.12
+_BREAK_SLASH_HALF_HEIGHT_CM = 0.10
+_BREAK_SLASH_GAP_CM = 0.06
+
+
+def _break_axis_grobs(
+    params: PanelParams,
+    theme: ResolvedTheme,
+    edge_cells: Mapping[str, Any],
+    y_side: str,
+    panel: int,
+) -> list[Any]:
+    """纵向断轴的断口斜线（`segments` 图元；只在 `coord_break()` 下产生）。
+
+    `PanelParams.breaks` 为空时没有任何输出，既有坐标系不进入这条路径。斜线
+    画在 y 轴线的外沿：每个内部段边界一对平行短线，颜色 / 线宽沿用该边的刻度
+    样式（与轴线同色）。`BreakMap.boundaries` 在构造时已按 `reverse` 折成屏幕
+    npc，这里直接读，不再自己判断方向。IR 与渲染器不改——`segments` 是既有图元。
+    """
+    brk = params.breaks.get("y")
+    if brk is None or not brk.boundaries:
+        return []
+    boundaries = brk.boundaries
+    style = tick_paint(theme, y_side)
+    if style is None:
+        return []
+    colour, lwd, _lty = style
+    box = edge_cells.get(y_side)
+    if box is None:
+        return []
+    x = box.x_cm if y_side == "left" else box.right
+    half_w = _BREAK_SLASH_HALF_WIDTH_CM
+    half_h = _BREAK_SLASH_HALF_HEIGHT_CM
+    offset = _BREAK_SLASH_GAP_CM / 2.0
+    x0: list[float] = []
+    y0: list[float] = []
+    x1: list[float] = []
+    y1: list[float] = []
+    for boundary in boundaries:
+        centre = box.y_cm + float(boundary) * box.height_cm
+        for shift in (-offset, offset):
+            x0.append(x - half_w)
+            y0.append(centre - half_h + shift)
+            x1.append(x + half_w)
+            y1.append(centre + half_h + shift)
+    if not x0:
+        return []
+    return [
+        segments_grob(
+            x0,
+            y0,
+            x1,
+            y1,
+            default_units="cm",
+            gp=gpar(col=colour, lwd=lwd),
+            name=f"axis-y-break-{panel}",
+        )
+    ]
+
+
 def _axis_grobs(
     build: PlotBuild,
     theme: ResolvedTheme,
@@ -2444,6 +2514,9 @@ def _axis_grobs(
             *(("top",) if gx_top is not None else ()),
             *(("right",) if gy_right is not None else ()),
         )
+        break_side_drawn = (y_side == "left" and draw_left) or (y_side == "right" and draw_right)
+        if break_side_drawn and not radial and not inside_r_axes:
+            grobs.extend(_break_axis_grobs(params, theme, edge_cells, y_side, panel))
         if line_sides:
             ranges = {
                 x_side: axis_line_range(guide_x, gx) if gx is not None else None,

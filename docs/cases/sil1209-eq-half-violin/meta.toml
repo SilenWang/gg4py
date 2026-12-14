@@ -1,0 +1,7 @@
+family = "geom-polygon"
+features = ["aes-mapping", "aes-grouping", "fill-aes", "theme-void", "scale-limits"]
+ci = true
+title = "半小提琴：右半密度 + 中轴箱线（行 144）"
+source = "svglite:ggplot2 4.0.3 (R 4.5.3, svglite 2.2.2)"
+tolerance = { png = 0.02 }
+notes = "镜像密度只画右半，flat 边落在组中心；箱线用 rect + segment。"

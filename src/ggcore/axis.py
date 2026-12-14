@@ -32,14 +32,16 @@ import numpy as np
 
 from ggcore.grobs import segments_grob, text_grob
 from ggcore.gtable import CellBox
+from ggcore.scales import discrete_level_positions
 from ggcore.theme import (
     ElementBlank,
     ElementLine,
     ElementText,
     Margin,
     ResolvedTheme,
+    ThemeError,
 )
-from ggcore.units import UnitContext, convert_height, convert_width
+from ggcore.units import Unit, UnitContext, convert_height, convert_width
 from ggcore.viewport import NA, gpar
 
 __all__ = [
@@ -313,14 +315,28 @@ def _line_width_inch(metrics: Any, line: str, size_pt: float, family: str) -> fl
 
 
 def margin_sides_cm(
-    margin: Margin | None, ctx: UnitContext | None = None
+    margin: Margin | Unit | None, ctx: UnitContext | None = None
 ) -> tuple[float, float, float, float]:
-    """`Margin` → `(上, 右, 下, 左)`（cm；未设置的边是 0）。"""
+    """`Margin` / 四元 `Unit` → `(上, 右, 下, 左)`（cm；未设置的边是 0）。
+
+    R 允许把 `plot.margin` 写成 `unit(c(6, 5, 6, 5), "pt")`——长度 4 的 unit
+    向量在 `calc_element()` 里同样是四边边距（ggthemes 的 `theme_economist()`
+    就用了这种写法）。这里把它按 `[上, 右, 下, 左]` 摊开，与 `Margin` 走同一条
+    换算路径。
+    """
     context = ctx or UnitContext()
     if margin is None:
         return (0.0, 0.0, 0.0, 0.0)
+    if isinstance(margin, Unit):
+        if len(margin.elements) != 4:
+            raise ThemeError(
+                f"四边边距的 unit 向量必须有 4 个元素，得到 {len(margin.elements)} 个：{margin}"
+            )
+        sides: tuple[Any, ...] = tuple(Unit((element,)) for element in margin.elements)
+    else:
+        sides = margin.as_tuple()
     out: list[float] = []
-    for value, axis in zip(margin.as_tuple(), ("height", "width", "height", "width"), strict=True):
+    for value, axis in zip(sides, ("height", "width", "height", "width"), strict=True):
         if value is None:
             out.append(0.0)
             continue
@@ -378,16 +394,49 @@ def axis_breaks(scale: Any, params: Any, axis: str) -> tuple[tuple[Any, ...], tu
     """
     breaks = tuple(scale.breaks())
     labels = tuple(scale.labels())
-    if bool(getattr(scale, "discrete", False)) or not hasattr(scale, "breaks_in"):
+    if not bool(getattr(scale, "discrete", False)) and hasattr(scale, "breaks_in"):
+        continuous = getattr(params, "continuous_ranges", None)
+        if continuous is not None and axis in continuous:
+            low, high = continuous[axis]
+            sized = tuple(scale.breaks_in(low, high))
+            if sized != breaks:
+                breaks, labels = sized, tuple(scale.labels_in(sized))
+    return _drop_break_gap(params, axis, breaks, labels)
+
+
+def _drop_break_gap(
+    params: Any,
+    axis: str,
+    breaks: tuple[Any, ...],
+    labels: tuple[Any, ...],
+) -> tuple[tuple[Any, ...], tuple[Any, ...]]:
+    """断轴：丢掉落在断口里的主刻度（标签一并丢，保持一一对应）。
+
+    `coord_break()` 的面板映射在断口里返回 NaN，位置层本来也会过滤；这里显式
+    过滤一次，是为了让"断口处没有刻度 / 网格线"成为轴阶段的契约（次要刻度
+    不经过 `axis_breaks()`，仍靠 `position_of()` 的 NaN 过滤）。
+    """
+    mapping = getattr(params, "breaks", None)
+    if not mapping:
         return breaks, labels
-    continuous = getattr(params, "continuous_ranges", None)
-    if continuous is None or axis not in continuous:
+    brk = mapping.get(axis)
+    if brk is None:
         return breaks, labels
-    low, high = continuous[axis]
-    sized = tuple(scale.breaks_in(low, high))
-    if sized == breaks:
-        return breaks, labels
-    return sized, tuple(scale.labels_in(sized))
+    kept_breaks: list[Any] = []
+    kept_labels: list[Any] = []
+    for value, label in zip(breaks, labels, strict=True):
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            # 离散 / 非数值断点不属于断轴口径，原样保留。
+            kept_breaks.append(value)
+            kept_labels.append(label)
+            continue
+        if brk.in_gap(number):
+            continue
+        kept_breaks.append(value)
+        kept_labels.append(label)
+    return tuple(kept_breaks), tuple(kept_labels)
 
 
 def _tick_positions(
@@ -399,28 +448,36 @@ def _tick_positions(
     *,
     filter_outside: bool,
 ) -> AxisTicks:
-    """断点 / 标签 → npc；两条路径（离散 1..n、连续数值）最后都走 `position_of()`。"""
+    """断点 / 标签 → npc；两条路径（离散 1..n、连续数值）最后都走 `position_of()`。
+
+    离散标度的号来自 `scale.level_positions()`（NA 占真实槽位，SIL-1132）；NA 断点
+    在轴上是 R 的 `"NA"` 标签，不是被跳过的一格。
+    """
     axis = params.screen_axis(side)
     positions: list[float] = []
     texts: list[str] = []
     discrete = bool(getattr(scale, "discrete", False))
-    levels = tuple(scale.levels) if discrete else ()
+    numbers = discrete_level_positions(scale) if discrete else {}
     for value, label in zip(values, labels, strict=True):
-        if value is None or label is None:
-            continue
-        # `plotmath.MathText` 是 str 子类：保留标记（标签要拆成多段 run 落字）。
-        text = label if isinstance(label, str) else str(label)
-        if not text:
-            continue
         if discrete:
-            try:
-                number = float(levels.index(str(value)) + 1)
-            except ValueError:
+            number = numbers.get(None if value is None else str(value))
+            if number is None:
                 continue
+            # 离散的 NA 槽在 R 里是一条 `NA` 文本（`tools/refs/discrete_levels_ref.R`）。
+            if label is None:
+                text = "NA"
+            else:
+                # `plotmath.MathText` 是 str 子类：保留标记（多段 run 落字）。
+                text = label if isinstance(label, str) else str(label)
         else:
+            if value is None or label is None:
+                continue
+            text = label if isinstance(label, str) else str(label)
             number = float(value)
             if not math.isfinite(number):
                 continue
+        if not text:
+            continue
         position = params.position_of(axis, number)
         if not math.isfinite(position):
             continue
@@ -698,24 +755,27 @@ def polar_r_ticks(scale: Any, params: Any, side: str = "left") -> AxisTicks:
     texts: list[str] = []
     breaks, labels = polar_axis_breaks(scale, polar, "r")
     discrete = bool(getattr(scale, "discrete", False))
-    levels = tuple(scale.levels) if discrete else ()
+    numbers = discrete_level_positions(scale) if discrete else {}
     for value, label in zip(breaks, labels, strict=True):
-        if value is None or label is None or not str(label):
-            continue
         if discrete:
-            try:
-                number = float(levels.index(str(value)) + 1)
-            except ValueError:
+            number = numbers.get(None if value is None else str(value))
+            if number is None:
                 continue
+            text = "NA" if label is None else str(label)
         else:
+            if value is None or label is None:
+                continue
             try:
                 number = float(value)
             except (TypeError, ValueError):
                 continue
+            text = str(label)
+        if not text:
+            continue
         if not math.isfinite(number):
             continue
         values.append(float(polar.radius(np.array([number]))[0]) + 0.5)
-        texts.append(str(label))
+        texts.append(text)
     del axis
     return AxisTicks(side, tuple(values), tuple(texts))
 

@@ -92,7 +92,14 @@ _PAINTED = {
 #: 画，查看器直接内联），把缺省黑色算进来会让「整页只有一张位图」的 case 凭空多
 #: 一种颜色（SIL-867：`geom-raster` 涂色集合 1:2，位图本身像素差 0.000%）。
 #: 参与「涂色集合」的属性（只留颜色与透明度，见模块头的理由）。
-_STYLE_KEYS = ("fill", "fill-opacity", "stroke", "stroke-opacity", "opacity")
+_STYLE_KEYS = (
+    "fill",
+    "fill-opacity",
+    "stroke",
+    "stroke-opacity",
+    "stroke-width",
+    "opacity",
+)
 #: SVG 的层叠缺省值（skia 只写与缺省不同的属性，查看器会写全）。
 _DEFAULTS = {
     "fill": "#000000",
@@ -102,14 +109,30 @@ _DEFAULTS = {
     "opacity": "1",
 }
 
+#: CSS / SVG 具名色 → 十六进制。B3 的 theme 预览（SIL-1240）里 ggthemes 的
+#: `excel` 主题写 `silver`，查看器侧原样输出、skia 侧落 `#c0c0c0`；不归一化
+#: 就会把同一颜色当成两种。
 _NAMED_COLOURS = {
     "white": "#ffffff",
     "black": "#000000",
     "red": "#ff0000",
     "green": "#008000",
     "blue": "#0000ff",
+    "silver": "#c0c0c0",
+    "gray": "#808080",
+    "grey": "#808080",
     "transparent": "none",
 }
+
+
+def _alpha_key(alpha: float) -> str:
+    """不透明度的比较键：保留 2 位小数。
+
+    查看器把 `fill-opacity="0.55"` 落成 `rgba(..., 140/255)` → 0.549，skia 侧
+    仍是 0.55；两位小数是肉眼不可分的量化（SIL-1240 的 sankey 6 例）。
+    """
+    value = round(float(alpha), 2)
+    return "0" if value == 0 else f"{value:g}"
 
 
 @dataclass
@@ -238,18 +261,57 @@ def _local(tag: str) -> str:
     return tag.replace(f"{{{SVG_NS}}}", "")
 
 
+def _visible_paints(style: dict[str, str]) -> list[tuple[str, float]]:
+    """一个已解析样式的元素**真正画得出来**的 `(颜色, 不透明度)`。
+
+    `normalised_palette()` 与 `_painted_colours()` 共用这一份可见性口径，避免两边
+    各写一套：
+
+    - `fill` / `stroke` 的缺省值按 SVG 处理（缺省 `fill` 是黑色、缺省 `stroke`
+      是 `none`），`none` 与 alpha ≤ 0 的涂色不进入集合；
+    - `stroke-width <= 0` 的描边画不出任何东西，整条跳过（skia 侧直接不落节点，
+      查看器侧仍会写一条 `stroke-width="0"` 的不可见描边，见 SIL-1240 的 sankey）；
+    - 返回的是原始 alpha 浮点值，由调用方决定用 `_alpha_key()`（2 位小数）还是
+      先乘进渐变 / 图案的展开结果里。
+    """
+    group = float(style.get("opacity", "1") or 1)
+    try:
+        stroke_width = float(style.get("stroke-width", "1") or 1)
+    except ValueError:
+        # `stroke-width: inherit / 非数值`：按可见处理，让集合差暴露问题。
+        stroke_width = 1.0
+    paints: list[tuple[str, float]] = []
+    for role, opacity_key in (("fill", "fill-opacity"), ("stroke", "stroke-opacity")):
+        colour = style.get(role, _DEFAULTS[role])
+        if colour == "none":
+            continue
+        if role == "stroke" and stroke_width <= 0:
+            continue
+        alpha = group * float(style.get(opacity_key, "1") or 1)
+        if alpha > 0:
+            paints.append((colour, alpha))
+    return paints
+
+
 def _painted_colours(element: ET.Element, inherited: dict[str, str]) -> set[tuple[str, str]]:
-    """一个元素（及其子树）按 SVG 缺省值解析后的涂色集合。"""
+    """一个元素（及其子树）按 SVG 缺省值解析后的涂色集合。
+
+    与 `normalised_palette()` **共用** `_visible_paints()` 的可见性口径（缺省值、
+    `stroke-width = 0` 跳过、alpha 用 `_alpha_key()` 的 2 位小数），因此两处对
+    「什么算一种涂色」不会各说各话。
+
+    刻意保留的唯一差异是 **`url(#…)` 不在这里展开**：本函数扫描的是 `<pattern>`
+    定义的内容，图案内容若再引用渐变 / 图案，`normalised_palette()` 的图案展开分支
+    同样只会拿到外层那个 `url(#…)` 字符串（它没有递归解析图案套图案），保留原始
+    引用能让「引用不到定义」在集合差里显形，而不是被悄悄丢掉。图案定义本身没有
+    「元素级描边」这一层语义——它只是一块可复用的画布，内容元素的填充 / 描边仍按
+    上面的规则逐条判定。
+    """
     found: set[tuple[str, str]] = set()
     style = _element_style(element, inherited)
     if _local(element.tag) in _PAINTED:
-        group = float(style.get("opacity", "1") or 1)
-        for role, opacity_key in (("fill", "fill-opacity"), ("stroke", "stroke-opacity")):
-            colour = style.get(role, _DEFAULTS[role])
-            if colour == "none":
-                continue
-            alpha = group * float(style.get(opacity_key, "1") or 1)
-            found.add((colour, f"{round(alpha, 3):g}"))
+        for colour, alpha in _visible_paints(style):
+            found.add((colour, _alpha_key(alpha)))
     for child in element:
         found |= _painted_colours(child, style)
     return found
@@ -299,19 +361,25 @@ def normalised_palette(svg_path: Path) -> set[tuple[str, str]]:
     def add_paint(colour: str, alpha: float) -> None:
         reference = _URL_REF.match(colour)
         if reference is None:
-            palette.add((colour, f"{round(alpha, 3):g}"))
+            if alpha > 0:
+                palette.add((colour, _alpha_key(alpha)))
             return
         key = reference.group(1)
         if key in gradients:
             for stop_colour, stop_opacity in gradients[key]:
-                palette.add((stop_colour, f"{round(alpha * float(stop_opacity), 3):g}"))
+                value = alpha * float(stop_opacity)
+                if value > 0:
+                    palette.add((stop_colour, _alpha_key(value)))
             return
         if key in patterns:
             for inner_colour, inner_alpha in patterns[key]:
-                palette.add((inner_colour, f"{round(alpha * float(inner_alpha), 3):g}"))
+                value = alpha * float(inner_alpha)
+                if value > 0:
+                    palette.add((inner_colour, _alpha_key(value)))
             return
         # 引用不到定义（例如 mask）：保留原样，让集合差自己报出来。
-        palette.add((colour, f"{round(alpha, 3):g}"))
+        if alpha > 0:
+            palette.add((colour, _alpha_key(alpha)))
 
     def walk(element: ET.Element, inherited: dict[str, str]) -> None:
         tag = _local(element.tag)
@@ -319,12 +387,9 @@ def normalised_palette(svg_path: Path) -> set[tuple[str, str]]:
             return
         style = _element_style(element, inherited)
         if tag in _PAINTED:
-            group = float(style.get("opacity", "1") or 1)
-            for role, opacity_key in (("fill", "fill-opacity"), ("stroke", "stroke-opacity")):
-                colour = style.get(role, _DEFAULTS[role])
-                if colour == "none":
-                    continue
-                alpha = group * float(style.get(opacity_key, "1") or 1)
+            # 可见性口径（缺省值 / 零宽描边 / alpha ≤ 0）统一在 `_visible_paints()`，
+            # 与 `_painted_colours()` 的图案扫描同源；这里只多一步 url(#…) 展开。
+            for colour, alpha in _visible_paints(style):
                 add_paint(colour, alpha)
         for child in element:
             walk(child, style)
@@ -437,10 +502,44 @@ def _viewer_svg(page, cbor: Path, out: Path) -> Path:
     return out
 
 
-def _run_case(case, page, *, metrics, shaper, scratch: Path) -> ParityCase:
-    result = ParityCase(case=case.name, family=case.family)
+def _pad_to_common_canvas(first: Path, second: Path) -> None:
+    """把两张 PNG 补白到同一像素尺寸（不同光栅器对小数英寸的取整差 1 px）。
+
+    `examples:sil1209` 的版面是 4.4 / 8.6 in 这类小数：`316.8 px` 一条腿向上
+    取整、另一条向下取整，diff 会在 `broadcast` 处直接抛错，看起来像 6 个
+    「渲染错误」而不是 1 px 的画布差。两张图同源同内容，补白到 max 尺寸再比
+    像素差，差异区域仍是真实的渲染差。
+    """
+    from PIL import Image
+
+    with Image.open(first) as left, Image.open(second) as right:
+        width = max(left.width, right.width)
+        height = max(left.height, right.height)
+        if (left.width, left.height) == (width, height) and (
+            right.width,
+            right.height,
+        ) == (width, height):
+            return
+        for path, image in ((first, left), (second, right)):
+            if (image.width, image.height) == (width, height):
+                continue
+            canvas = Image.new("RGB", (width, height), "white")
+            canvas.paste(image.convert("RGB"), (0, 0))
+            canvas.save(path, format="PNG", dpi=(72, 72))
+
+
+def run_scene(
+    name: str, family: str, scene: Any, page, *, metrics, shaper, scratch: Path
+) -> ParityCase:
+    """一份现成 IR 走两条渲染腿（SIL-1236：非 `docs/cases` 的示例复用同一判据）。
+
+    `viewer:parity` 的清单只覆盖 `docs/cases/*`；第二批布局 / 独立 geom 的 33
+    个示例不是 case（没有 `expected.svg`，也不进快照矩阵），但「同一份 IR 两条
+    腿必须一致」这条判据与 case 无关，所以把判据抽在这里，由
+    `tools/viewer/examples_parity.py` 逐例调用。
+    """
+    result = ParityCase(case=name, family=family)
     try:
-        scene = build_scene(load_plot(case.directory), metrics=metrics)
         cbor = scratch / "scene.ggir.cbor"
         cbor.write_bytes(ir.encode(scene))
 
@@ -460,6 +559,7 @@ def _run_case(case, page, *, metrics, shaper, scratch: Path) -> ParityCase:
         screen.mkdir(exist_ok=True)
         skia_png = rasterize_svg(skia_outlined, screen / "skia.png", dpi=72, background="#ffffff")
         viewer_png = rasterize_svg(viewer_path, screen / "viewer.png", dpi=72, background="#ffffff")
+        _pad_to_common_canvas(skia_png, viewer_png)
 
         skia_palette = normalised_palette(skia_outlined)
         viewer_palette = normalised_palette(viewer_path)
@@ -500,6 +600,20 @@ def _run_case(case, page, *, metrics, shaper, scratch: Path) -> ParityCase:
         result.status = "error"
         result.detail = f"{type(error).__name__}: {error}".splitlines()[0][:400]
     return result
+
+
+def _run_case(case, page, *, metrics, shaper, scratch: Path) -> ParityCase:
+    """`docs/cases/*` 的一条 case：先建 IR，再交给 :func:`run_scene`。"""
+    try:
+        scene = build_scene(load_plot(case.directory), metrics=metrics)
+    except Exception as error:
+        result = ParityCase(case=case.name, family=case.family)
+        result.status = "error"
+        result.detail = f"{type(error).__name__}: {error}".splitlines()[0][:400]
+        return result
+    return run_scene(
+        case.name, case.family, scene, page, metrics=metrics, shaper=shaper, scratch=scratch
+    )
 
 
 # ---------------------------------------------------------------------------

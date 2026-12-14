@@ -56,12 +56,17 @@ __all__ = [
 # ---------------------------------------------------------------------------
 
 
-def _endpoints(data: Any, panel: Any) -> dict[str, np.ndarray]:
-    """`x/y/xend/yend` → 屏幕 npc；`xend` / `yend` 缺列时退回 `x` / `y`。"""
-    x = npc_values(panel, data, "x", "x")
-    y = npc_values(panel, data, "y", "y")
-    x1 = npc_values(panel, data, "xend", "x") if "xend" in data else x
-    y1 = npc_values(panel, data, "yend", "y") if "yend" in data else y
+def _endpoints(data: Any) -> dict[str, np.ndarray]:
+    """`x/y/xend/yend` 的**数据坐标**（缺失为 NaN）；缺列时退回 `x` / `y`。
+
+    留在数据空间：坐标映射只由 `_segments_grob` / `munch_xy` / `curve_grob`
+    各做一次。先映射成 npc 再交给它们会二次映射，把常量 `yend = 0` 这类
+    「只声明一半、另一半继承底图映射」的端点压到面板之外（SIL-1099）。
+    """
+    x = table_numeric(data, "x")
+    y = table_numeric(data, "y")
+    x1 = table_numeric(data, "xend") if "xend" in data else x
+    y1 = table_numeric(data, "yend") if "yend" in data else y
     return {"x": x, "y": y, "xend": x1, "yend": y1}
 
 
@@ -183,7 +188,7 @@ class SegmentRenderer(GeomRenderer):
             return null_grob(name="geom_segment")
         params = build.params
         arrow = _arrow_of(params)
-        columns = _endpoints(data, panel)
+        columns = _endpoints(data)
         keep = _complete(columns)
         if not bool(keep.any()):
             return null_grob(name="geom_segment")
@@ -262,21 +267,26 @@ class CurveRenderer(GeomRenderer):
         if data.nrows == 0:
             return null_grob(name="geom_curve")
         params = build.params
-        columns = _endpoints(data, panel)
+        columns = _endpoints(data)
         keep = _complete(columns)
         if not bool(keep.any()):
             return null_grob(name="geom_curve")
         rows = np.flatnonzero(keep)
         arrow = _arrow_of(params)
         gp = _line_gpar(data, params, rows)
+        # `curveGrob` 只认 npc：端点从数据坐标映射一次（与 `_segments_grob` 同口径）。
+        npc = {
+            name: npc_values(panel, data, name, "y" if name.startswith("y") else "x")
+            for name in columns
+        }
         grobs: list[Any] = []
         for index in range(rows.size):
             grobs.append(
                 curve_grob(
-                    unit(float(columns["x"][keep][index]), "native"),
-                    unit(float(columns["y"][keep][index]), "native"),
-                    unit(float(columns["xend"][keep][index]), "native"),
-                    unit(float(columns["yend"][keep][index]), "native"),
+                    unit(float(npc["x"][keep][index]), "native"),
+                    unit(float(npc["y"][keep][index]), "native"),
+                    unit(float(npc["xend"][keep][index]), "native"),
+                    unit(float(npc["yend"][keep][index]), "native"),
                     curvature=float(params.get("curvature", 0.5)),
                     angle=float(params.get("angle", 90.0)),
                     ncp=int(params.get("ncp", 5)),

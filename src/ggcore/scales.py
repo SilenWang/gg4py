@@ -76,6 +76,7 @@ __all__ = [
     "DISCRETE_AESTHETICS",
     "POSITION_AESTHETICS",
     "Expansion",
+    "NewScale",
     "ScaleError",
     "ScaleSet",
     "brewer_pal",
@@ -87,6 +88,9 @@ __all__ = [
     "hue_pal",
     "lab_to_hex",
     "label_math",
+    "new_scale",
+    "new_scale_colour",
+    "new_scale_fill",
     "new_transform",
     "pretty_breaks",
     "scale_from_component",
@@ -2444,16 +2448,83 @@ class DiscreteScale(ScaleBase):
     # -- 范围 -------------------------------------------------------------
 
     def limits(self) -> tuple[str | None, ...]:
+        """`scale$get_limits()`：按原序，**不**去重（NA 也原样保留）。
+
+        R 4.0.3 的 `get_limits()` 对显式 `limits = c("a", "b", "b", "c")` 原样
+        返回四项；去重发生在 `get_breaks()`（见 :attr:`level_slots`）。位置号是
+        `match(x, limits)`（首次出现），所以重复水平占过的槽位仍然存在。
+        """
         explicit = self._limits_param()
         if explicit is not None:
             return tuple(None if item is None else str(item) for item in explicit)
-        levels = list(self.levels)
+        levels = list(self._resolved_levels())
         if self._has_missing:
             levels.append(None)
         return tuple(levels)
 
+    def _first_slot_indexes(self) -> tuple[int, ...]:
+        """每个保留槽位在原始 `limits()` 里的下标（去重保首次）。"""
+        seen: set[str | None] = set()
+        indexes: list[int] = []
+        for index, item in enumerate(self.limits()):
+            key = None if item is None else _level_key(item)
+            if key in seen:
+                continue
+            seen.add(key)
+            indexes.append(index)
+        return tuple(indexes)
+
     @property
-    def levels(self) -> tuple[str, ...]:
+    def level_slots(self) -> tuple[str | None, ...]:
+        """带 NA 占位的水平表（`limits()` 原序，重复水平只保留首次出现）。
+
+        SIL-1132 的**唯一**来源：`breaks()`、轴刻度（`axis._tick_positions`）、
+        网格（`geom.scene._grid_positions`）、几何编号（`geom.scene._value_code`）
+        与 `codes()` 全部从这里取值，NA 因此占一个真实位置，不会有一处滤掉它、
+        另一处又给它留号。
+
+        口径与 R 4.0.3 `ggplot_build()` 一致（`tools/refs/discrete_levels_ref.R`）：
+
+        - `limits = c("b", NA, "a")` → 槽位 `("b", None, "a")`，bar 的 x = 3, 1；
+        - 重复水平按 `get_breaks()` 的 `vec_set_intersect()` 只保留首次出现，
+          但它占过的槽位不移除：`c("a", "b", "b", "c")` 的 `c` 仍是第 4 号；
+        - 数据驱动的 NA 追加在末尾（`limits()` 已处理）。
+        """
+        limits = self.limits()
+        return tuple(limits[index] for index in self._first_slot_indexes())
+
+    def level_positions(self, *, na_as_level: bool = True) -> dict[str | None, int]:
+        """水平（NA 槽记 `None`）→ 1 起位置号。
+
+        号 = `limits()` 里的**原始下标 + 1**（R 的 `match(x, limits)`），所以 NA
+        与重复水平占过的槽位都留着：`c("b", NA, "a")` → b=1, NA=2, a=3；
+        `c("b", "a", "b", "c")` → b=1, a=2, c=4（重复水平保留首次出现的号）。
+
+        `na_as_level = False`（colour / shape 的 palette）时 NA 不是水平：号按去掉
+        NA 后的顺次下标算（`c("b", NA, "a")` → b=1, a=2），与 R 的
+        `palette(length(limits))` + `match()` 实测一致。
+
+        这是提号逻辑的**唯一**来源：:meth:`codes`、`breaks()`、轴刻度
+        （`axis._tick_positions`）、网格（`geom.scene._grid_positions`）与几何编号
+        （`geom.scene._value_code`）全部经 :func:`discrete_level_positions` 取值，
+        NA 因此在四处都是同一个真实位置（SIL-1132）。
+        """
+        positions: dict[str | None, int] = {}
+        counted = 0
+        for index, item in enumerate(self.limits()):
+            key = None if item is None else _level_key(item)
+            if na_as_level:
+                number = index + 1
+            else:
+                if key is None:
+                    continue
+                counted += 1
+                number = counted
+            positions.setdefault(key, number)
+        return positions
+
+    def _resolved_levels(self) -> tuple[str, ...]:
+        """训练得到的水平（不含 NA、无重复），与显式 `limits` 无关。"""
         if not self._seen:
             return ()
         base = [level for level in self._categorical if level in self._seen]
@@ -2465,22 +2536,54 @@ class DiscreteScale(ScaleBase):
             ordered = list(self._categorical)
         return tuple(ordered)
 
+    @property
+    def levels(self) -> tuple[str, ...]:
+        """离散水平（不含 NA；从 :attr:`level_slots` 派生，已去重）。
+
+        顺序即标度解析结果，与上游 `scale$get_limits()` 同口径：
+
+        - 显式 `limits=`：按给定顺序，含数据里没出现的水平；重复只保留首次；
+        - factor / `reorder()`（categorical 列）：按 `Column.levels`；
+        - 普通字符列：ggplot2 4.0.3 训练 `DiscreteRange` 时**升序去重**
+          （`tools/refs/scales_ref.R` 的 `discrete_levels` case：`c("b", "a",
+          "c", "a")` → `c("a", "b", "c")`；整图 `ggplot_build()` 实测同一结果）。
+
+        轴刻度 / 几何编号不直接用这份列表的 `index`，而是用 :meth:`level_positions`
+        ——`limits()` 含 NA 或重复时槽位号会跳号（SIL-1132）。
+        """
+        return tuple(item for item in self.level_slots if item is not None)
+
     def expanded_limits(self) -> tuple[float, float] | None:
         if not self.is_position:
             return None
         limits = self.limits()
         if not limits:
             return expand_range(1.0, 1.0, 0.0, 0.6)
+        # 面板范围 1..n 的 n 是 `get_limits()` 的长度（含 NA 与重复占位）。
         return expand_range(1.0, float(len(limits)), 0.0, 0.6)
 
     def breaks(self) -> tuple[str | None, ...]:
-        return self.limits()
+        """`get_breaks(limits)`：去重后的水平（首次出现），NA 保留在原位。"""
+        return self.level_slots
 
     def labels(self) -> tuple[str | None, ...]:
+        """`get_labels(breaks)`。
+
+        `labels=` 给序列时按**原始 `limits`** 的位置取（R 的
+        `labels[attr(breaks, "pos")]`）：`limits = c("a", "b", "b", "c")` 的 breaks
+        只有 3 项，但用户写的 4 个标签里第 4 个属于 `c`，不会因为去重错位。
+        """
         breaks = self.breaks()
         requested = self._param("labels")
         if requested is None:
             return breaks
+        if (
+            isinstance(requested, Sequence)
+            and not isinstance(requested, (str, bytes))
+            and len(requested) == len(self.limits())
+            and len(requested) != len(breaks)
+        ):
+            requested = [requested[index] for index in self._first_slot_indexes()]
         return _apply_labels(requested, breaks)
 
     # -- 映射 -------------------------------------------------------------
@@ -2489,26 +2592,55 @@ class DiscreteScale(ScaleBase):
         """离散值 → 1 起的水平号。
 
         na_as_level：位置标度里 NA 本身是一个水平（上游把 NA 放进 limits，映射成
-        「最后一个水平」）；colour / shape 的 NA 走 na.value，不是水平。
+        它所在槽位的号）；colour / shape 的 NA 走 na.value，不是水平。
+
+        号来自 :meth:`level_positions`——与 :attr:`level_slots` 同源，所以
+        `limits` 里 NA 在中间、或含重复水平时，码不会与轴刻度错一格（SIL-1132）。
         """
-        limits = self.limits()
-        position = {level: index + 1 for index, level in enumerate(limits) if level is not None}
-        na_position = None
-        for index, level in enumerate(limits):
-            if level is None:
-                na_position = index + 1
-                break
+        positions = self.level_positions(na_as_level=na_as_level)
+        na_position = positions.get(None) if na_as_level else None
         values = _string_values(column)
         out = np.full(column.size, np.nan)
         for index, item in enumerate(values.tolist()):
             if item is None:
-                out[index] = na_position if (na_as_level and na_position is not None) else np.nan
+                out[index] = na_position if na_position is not None else np.nan
             else:
-                out[index] = position.get(_level_key(item), np.nan)
+                out[index] = positions.get(_level_key(item), np.nan)
         return out
 
     def map(self, column: Column) -> Column:
         raise NotImplementedError
+
+
+def discrete_level_positions(scale: Any) -> dict[str | None, int]:
+    """离散标度的「水平（NA 记 `None`）→ 1 起位置号」表（SIL-1132 的统一入口）。
+
+    `axis._tick_positions`、`geom.scene._grid_positions` 与
+    `geom.scene._value_code` 都走这里，不再各自 `levels.index(...) + 1`——那样
+    显式 `limits` 含 NA 或重复水平时会与 `codes()` 错格。
+
+    标度自己给出 :meth:`DiscreteScale.level_positions` 时直接用（含 NA 槽）；只
+    有 `levels` 属性的自定义标度退回顺序号。
+    """
+    getter = getattr(scale, "level_positions", None)
+    if callable(getter):
+        return getter()
+    levels = getattr(scale, "levels", ())
+    return {
+        None if level is None else _level_key(level): index + 1
+        for index, level in enumerate(levels)
+    }
+
+
+def discrete_position_of(scale: Any, value: Any) -> float | None:
+    """值 → 离散水平号（1 起，float）；不在水平表里给 `None`。
+
+    与 :meth:`DiscreteScale.codes` 同一份号表，轴的 tick / 网格 / 几何编号因此
+    不会各自 `levels.index(...) + 1` 而错格（SIL-1132）。
+    """
+    key = None if value is None else _level_key(value)
+    number = discrete_level_positions(scale).get(key)
+    return None if number is None else float(number)
 
 
 class PositionDiscreteScale(DiscreteScale):
@@ -3297,6 +3429,56 @@ def _default_scale(aesthetic: str, column: Column | None) -> ScaleBase | None:
     return None
 
 
+#: `new_scale()` 能开新色阶 / 新标度的美学：非位置、有默认解析的那几族。
+#: 位置（x / y）不能重复开标度——上游 ggplot2 一张图也只有一对位置标度。
+NEW_SCALE_AESTHETICS = frozenset(
+    {"colour", "fill", "size", "alpha", "shape", "linetype", "linewidth"}
+)
+
+
+@dataclass(frozen=True, slots=True)
+class NewScale:
+    """`+ new_scale_colour()`：在这一层之后「另起一套」该美学的标度。
+
+    语义对齐 ggnewscale：
+
+    - `+ new_scale_colour()` 之后新增的图层，`colour` 映射走新的标度；之前的
+      图层保持原来的标度；
+    - 两套（或更多）标度各自训练、各自出图例，互不合并；
+    - 它是 **opt-in** 的：不调用 `new_scale_*()` 时图层的 `scale_key` 是空串，
+      仍然走 M1-4 以来「一个美学一个标度」的原路径（既有 case 逐字节不变）。
+
+    组件本身只记录美学名；哪一层属于哪一代标度由 `ggplot + layer` 的时间顺序
+    决定（见 `ggcore.plot._add_layer` / `ggcore.build.layer_scale_keys`）。
+    """
+
+    aesthetic: str = "colour"
+
+    def __post_init__(self) -> None:
+        name = "colour" if self.aesthetic == "color" else str(self.aesthetic)
+        if name not in NEW_SCALE_AESTHETICS:
+            allowed = ", ".join(sorted(NEW_SCALE_AESTHETICS))
+            raise ScaleError(
+                f"new_scale({self.aesthetic!r})：只能给非位置美学开新标度（可用：{allowed}）"
+            )
+        object.__setattr__(self, "aesthetic", name)
+
+
+def new_scale(aesthetic: str = "colour") -> NewScale:
+    """`ggnewscale::new_scale(aes)` 的对等物：给后续图层另起一套该美学的标度。"""
+    return NewScale(aesthetic)
+
+
+def new_scale_colour() -> NewScale:
+    """`new_scale_colour()`：下一个 `colour` 映射从新标度开始。"""
+    return NewScale("colour")
+
+
+def new_scale_fill() -> NewScale:
+    """`new_scale_fill()`：下一个 `fill` 映射从新标度开始。"""
+    return NewScale("fill")
+
+
 class ScaleSet:
     """一组按美学索引的标度（`plot.scales` + 默认标度的解析结果）。
 
@@ -3308,14 +3490,18 @@ class ScaleSet:
     解析顺序：`plot.scales` 里的显式标度（按注册名建实现）优先；没有就按列类型
     建默认标度（位置 / colour / fill 看列是离散还是数值，size / alpha 连续，
     shape 离散）。`xmin/xmax/xend` 共用 x 标度，`ymin/ymax/yend` 共用 y 标度。
+
+    **多色阶（SIL-1232）**：`train()` / `map()` / `transform()` 都可以带一个
+    `key`，`""` 是原路径（`colour`），非空表示 `+ new_scale_colour()` 之后的
+    另一代标度（内部名 `colour@<代>`）。不传 `key` 时行为与 M1-4 完全一致。
     """
 
     def __init__(self, specs: Mapping[str, Scale] | None = None) -> None:
         self._specs: dict[str, Scale] = dict(specs or {})
         self._scales: dict[str, ScaleBase] = {}
-        self._explicit: dict[str, ScaleBase] = {
-            self._canonical(name): scale_from_component(spec) for name, spec in self._specs.items()
-        }
+        self._explicit: dict[str, ScaleBase] = {}
+        for name, spec in self._specs.items():
+            self._explicit[self._name(name)] = scale_from_component(spec)
         #: 离散位置标度训练到的**连续**范围（上游 `scale$range_c$range`）：
         #: `geom_bar()` 的 `xmin` / `xmax` 是 0.55 / 1.45 这样的数值列，离散标度
         #: 不吃它们训练水平，但面板范围要把这段并进去（见 `docs/notes/coord.md`
@@ -3332,33 +3518,64 @@ class ScaleSet:
             return "y"
         return aesthetic
 
-    def _ensure(self, aesthetic: str, column: Column | None = None) -> ScaleBase | None:
-        name = self._canonical(aesthetic)
+    @staticmethod
+    def _split(aesthetic: str) -> tuple[str, str]:
+        """`"colour@1"` → `("colour", "1")`；不带后缀时 key 是空串。"""
+        base, _, key = str(aesthetic).partition("@")
+        return base, (key if _ else "")
+
+    @classmethod
+    def _name(cls, aesthetic: str, key: str = "") -> str:
+        """内部键：`key` 为空就是美学名本身（原路径的字节不变），否则加 `@代`。"""
+        base, inline = cls._split(aesthetic)
+        suffix = key or inline
+        canonical = cls._canonical(base)
+        return f"{canonical}@{suffix}" if suffix else canonical
+
+    def _ensure(
+        self, aesthetic: str, column: Column | None = None, key: str = ""
+    ) -> ScaleBase | None:
+        base, inline = self._split(aesthetic)
+        key = key or inline
+        name = self._name(base, key)
         if name in self._explicit:
             return self._explicit[name]
         if name in self._scales:
             return self._scales[name]
-        if column is None and name not in POSITION_AESTHETICS | frozenset(
+        if column is None and base not in POSITION_AESTHETICS | frozenset(
             {"colour", "fill", "size", "alpha", "shape"}
         ):
             return None
-        scale = _default_scale(name, column)
+        scale = _default_scale(base, column)
         if scale is not None:
             self._scales[name] = scale
         return scale
 
-    def scale(self, aesthetic: str) -> ScaleBase | None:
+    def scale(self, aesthetic: str, key: str = "") -> ScaleBase | None:
         """某个美学的标度（没有就返回 None，不建默认标度）。"""
-        name = self._canonical(aesthetic)
+        name = self._name(aesthetic, key)
         if name in self._explicit:
             return self._explicit[name]
         return self._scales.get(name)
 
+    def scale_entries(self) -> tuple[tuple[str, str], ...]:
+        """已解析的全部 `(美学, key)`，按创建顺序（key 为空的是原路径）。
+
+        图例 / 轴的「有多少套标度」以它为准：`new_scale_*()` 之后同一个美学会
+        出现多条，key 非空的是后开的那几代。
+        """
+        entries: list[tuple[str, str]] = []
+        for name in self._all_scales():
+            entries.append(self._split(name))
+        return tuple(entries)
+
     # -- 流水线入口 -------------------------------------------------------
 
-    def train(self, values: Any, aesthetic: str) -> None:
+    def train(self, values: Any, aesthetic: str, key: str = "") -> None:
+        base, inline = self._split(aesthetic)
+        key = key or inline
         column = values if isinstance(values, Column) else _column_from_array(values)
-        scale = self._ensure(aesthetic, column)
+        scale = self._ensure(base, column, key)
         if scale is None:
             return
         if getattr(scale, "discrete", False) and not column.is_discrete and column.kind != "bool":
@@ -3367,7 +3584,7 @@ class ScaleSet:
             numeric = _numeric_values(column)
             finite = numeric[np.isfinite(numeric)]
             if finite.size:
-                name = self._canonical(aesthetic)
+                name = self._canonical(base)
                 low = float(finite.min())
                 high = float(finite.max())
                 current = self._continuous.get(name)
@@ -3381,29 +3598,32 @@ class ScaleSet:
         """离散位置标度的连续范围（`scale$range_c$range`）；没有就是 None。"""
         return self._continuous.get(self._canonical(aesthetic))
 
-    def transform(self, values: Any, aesthetic: str) -> Any:
+    def transform(self, values: Any, aesthetic: str, key: str = "") -> Any:
         """先做变换（上游 `scales$transform_df()`）；非连续标度原样返回。"""
         column = values if isinstance(values, Column) else _column_from_array(values)
-        scale = self._ensure(aesthetic, column)
+        scale = self._ensure(aesthetic, column, key)
         if scale is None:
             return values
         out = scale.transform(column)
         return out if isinstance(values, Column) else out.values
 
-    def transform_table(self, table: ColumnTable) -> ColumnTable:
+    def transform_table(
+        self, table: ColumnTable, keys: Mapping[str, str] | None = None
+    ) -> ColumnTable:
         if table.nrows == 0:
             return table
+        keys = keys or {}
         return ColumnTable(
             [
-                (name, _as_column(self.transform(column, name)))
+                (name, _as_column(self.transform(column, name, keys.get(name, ""))))
                 for name, column in zip(table.names, table.columns(), strict=True)
             ],
             nrows=table.nrows,
         )
 
-    def map(self, values: Any, aesthetic: str) -> Any:
+    def map(self, values: Any, aesthetic: str, key: str = "") -> Any:
         column = values if isinstance(values, Column) else _column_from_array(values)
-        scale = self._ensure(aesthetic, column)
+        scale = self._ensure(aesthetic, column, key)
         if scale is None:
             return values
         mapped = scale.map(column)
@@ -3422,28 +3642,28 @@ class ScaleSet:
                     out[name] = levels
         return MappingProxyType(out)
 
-    def levels(self, aesthetic: str) -> tuple[str, ...]:
-        scale = self.scale(aesthetic)
+    def levels(self, aesthetic: str, key: str = "") -> tuple[str, ...]:
+        scale = self.scale(aesthetic, key)
         return () if scale is None else scale.levels
 
-    def limits(self, aesthetic: str) -> Any:
-        scale = self._ensure(aesthetic)
+    def limits(self, aesthetic: str, key: str = "") -> Any:
+        scale = self._ensure(aesthetic, None, key)
         return None if scale is None else scale.limits()
 
-    def expanded_limits(self, aesthetic: str) -> Any:
-        scale = self._ensure(aesthetic)
+    def expanded_limits(self, aesthetic: str, key: str = "") -> Any:
+        scale = self._ensure(aesthetic, None, key)
         return None if scale is None else scale.expanded_limits()
 
-    def breaks(self, aesthetic: str) -> tuple[Any, ...]:
-        scale = self._ensure(aesthetic)
+    def breaks(self, aesthetic: str, key: str = "") -> tuple[Any, ...]:
+        scale = self._ensure(aesthetic, None, key)
         return () if scale is None else scale.breaks()
 
-    def labels(self, aesthetic: str) -> tuple[Any, ...]:
-        scale = self._ensure(aesthetic)
+    def labels(self, aesthetic: str, key: str = "") -> tuple[Any, ...]:
+        scale = self._ensure(aesthetic, None, key)
         return () if scale is None else scale.labels()
 
     def aesthetics(self) -> tuple[str, ...]:
-        """当前有标度的美学（解析顺序 = 创建顺序）。"""
+        """当前有标度的美学（解析顺序 = 创建顺序；多色阶的 key 带 `@代`）。"""
         return tuple(self._all_scales())
 
     @property

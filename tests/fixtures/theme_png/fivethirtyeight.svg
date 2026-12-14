@@ -1,0 +1,61 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' width='432.00pt' height='288.00pt' viewBox='0 0 432.00 288.00'>
+<g class='svglite'>
+<defs>
+  <style type='text/css'><![CDATA[
+    .svglite line, .svglite polyline, .svglite polygon, .svglite path, .svglite rect, .svglite circle {
+      fill: none;
+      stroke: #000000;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-miterlimit: 10.00;
+    }
+    .svglite text {
+      white-space: pre;
+    }
+    .svglite g.glyphgroup path {
+      fill: inherit;
+      stroke: none;
+    }
+  ]]></style>
+</defs>
+<rect width='100%' height='100%' style='stroke: none; fill: #F0F0F0;'/>
+<defs>
+  <clipPath id='cpMC4wMHw0MzIuMDB8MC4wMHwyODguMDA='>
+    <rect x='0.00' y='0.00' width='432.00' height='288.00' />
+  </clipPath>
+</defs>
+<g clip-path='url(#cpMC4wMHw0MzIuMDB8MC4wMHwyODguMDA=)'>
+<rect x='0.000000000000032' y='0.00' width='432.00' height='288.00' style='stroke-width: 1.16; stroke: none; fill: #F0F0F0;' />
+</g>
+<defs>
+  <clipPath id='cpMTQuNDB8NDE3LjYwfDE0LjQwfDI3My42MA=='>
+    <rect x='14.40' y='14.40' width='403.20' height='259.20' />
+  </clipPath>
+</defs>
+<g clip-path='url(#cpMTQuNDB8NDE3LjYwfDE0LjQwfDI3My42MA==)'>
+<rect x='14.40' y='14.40' width='403.20' height='259.20' style='stroke-width: 1.16; stroke: none; fill: #F0F0F0;' />
+<polyline points='14.40,235.64 417.60,235.64 ' style='stroke-width: 1.16; stroke: #D2D2D2; stroke-linecap: butt;' />
+<polyline points='14.40,157.09 417.60,157.09 ' style='stroke-width: 1.16; stroke: #D2D2D2; stroke-linecap: butt;' />
+<polyline points='14.40,78.55 417.60,78.55 ' style='stroke-width: 1.16; stroke: #D2D2D2; stroke-linecap: butt;' />
+<polyline points='93.82,273.60 93.82,14.40 ' style='stroke-width: 1.16; stroke: #D2D2D2; stroke-linecap: butt;' />
+<polyline points='195.64,273.60 195.64,14.40 ' style='stroke-width: 1.16; stroke: #D2D2D2; stroke-linecap: butt;' />
+<polyline points='297.45,273.60 297.45,14.40 ' style='stroke-width: 1.16; stroke: #D2D2D2; stroke-linecap: butt;' />
+<polyline points='399.27,273.60 399.27,14.40 ' style='stroke-width: 1.16; stroke: #D2D2D2; stroke-linecap: butt;' />
+<polyline points='32.73,261.82 73.45,209.45 114.18,235.64 154.91,157.09 195.64,183.27 236.36,104.73 277.09,130.91 317.82,78.55 358.55,104.73 399.27,26.18 ' style='stroke-width: 2.13; stroke: #F8766D; stroke-linecap: butt;' />
+<circle cx='32.73' cy='261.82' r='3.59' style='stroke-width: 0.77; stroke: #F8766D; fill: #F8766D;' />
+<circle cx='73.45' cy='209.45' r='3.59' style='stroke-width: 0.77; stroke: #F8766D; fill: #F8766D;' />
+<circle cx='114.18' cy='235.64' r='3.59' style='stroke-width: 0.77; stroke: #F8766D; fill: #F8766D;' />
+<circle cx='154.91' cy='157.09' r='3.59' style='stroke-width: 0.77; stroke: #F8766D; fill: #F8766D;' />
+<circle cx='195.64' cy='183.27' r='3.59' style='stroke-width: 0.77; stroke: #F8766D; fill: #F8766D;' />
+<circle cx='236.36' cy='104.73' r='3.59' style='stroke-width: 0.77; stroke: #F8766D; fill: #F8766D;' />
+<circle cx='277.09' cy='130.91' r='3.59' style='stroke-width: 0.77; stroke: #F8766D; fill: #F8766D;' />
+<circle cx='317.82' cy='78.55' r='3.59' style='stroke-width: 0.77; stroke: #F8766D; fill: #F8766D;' />
+<circle cx='358.55' cy='104.73' r='3.59' style='stroke-width: 0.77; stroke: #F8766D; fill: #F8766D;' />
+<circle cx='399.27' cy='26.18' r='3.59' style='stroke-width: 0.77; stroke: #F8766D; fill: #F8766D;' />
+<rect x='14.40' y='14.40' width='403.20' height='259.20' style='stroke-width: 1.16; stroke: none;' />
+</g>
+<g clip-path='url(#cpMC4wMHw0MzIuMDB8MC4wMHwyODguMDA=)'>
+</g>
+</g>
+</svg>

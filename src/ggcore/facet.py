@@ -488,25 +488,28 @@ class PanelScaleSet(ScaleSet):
 
     # -- 流水线入口 -------------------------------------------------------
 
-    def train(self, values: Any, aesthetic: str) -> None:
-        self._target(aesthetic).train(values, aesthetic)
+    def train(self, values: Any, aesthetic: str, key: str = "") -> None:
+        self._target(aesthetic).train(values, aesthetic, key)
 
-    def transform(self, values: Any, aesthetic: str) -> Any:
-        return self._target(aesthetic).transform(values, aesthetic)
+    def transform(self, values: Any, aesthetic: str, key: str = "") -> Any:
+        return self._target(aesthetic).transform(values, aesthetic, key)
 
-    def transform_table(self, table: ColumnTable) -> ColumnTable:
+    def transform_table(
+        self, table: ColumnTable, keys: Mapping[str, str] | None = None
+    ) -> ColumnTable:
         if table.nrows == 0:
             return table
+        keys = keys or {}
         return ColumnTable(
             [
-                (name, self._target(name).transform(column, name))
+                (name, self._target(name).transform(column, name, keys.get(name, "")))
                 for name, column in zip(table.names, table.columns(), strict=True)
             ],
             nrows=table.nrows,
         )
 
-    def map(self, values: Any, aesthetic: str) -> Any:
-        return self._target(aesthetic).map(values, aesthetic)
+    def map(self, values: Any, aesthetic: str, key: str = "") -> Any:
+        return self._target(aesthetic).map(values, aesthetic, key)
 
     def reset(self) -> None:
         """转发给真实持有的三个集合（共享 + 位置槽位）。
@@ -522,23 +525,23 @@ class PanelScaleSet(ScaleSet):
 
     # -- 查询 -------------------------------------------------------------
 
-    def scale(self, aesthetic: str) -> Any:
-        return self._target(aesthetic).scale(aesthetic)
+    def scale(self, aesthetic: str, key: str = "") -> Any:
+        return self._target(aesthetic).scale(aesthetic, key)
 
-    def limits(self, aesthetic: str) -> Any:
-        return self._target(aesthetic).limits(aesthetic)
+    def limits(self, aesthetic: str, key: str = "") -> Any:
+        return self._target(aesthetic).limits(aesthetic, key)
 
-    def expanded_limits(self, aesthetic: str) -> Any:
-        return self._target(aesthetic).expanded_limits(aesthetic)
+    def expanded_limits(self, aesthetic: str, key: str = "") -> Any:
+        return self._target(aesthetic).expanded_limits(aesthetic, key)
 
-    def breaks(self, aesthetic: str) -> tuple[Any, ...]:
-        return self._target(aesthetic).breaks(aesthetic)
+    def breaks(self, aesthetic: str, key: str = "") -> tuple[Any, ...]:
+        return self._target(aesthetic).breaks(aesthetic, key)
 
-    def labels(self, aesthetic: str) -> tuple[Any, ...]:
-        return self._target(aesthetic).labels(aesthetic)
+    def labels(self, aesthetic: str, key: str = "") -> tuple[Any, ...]:
+        return self._target(aesthetic).labels(aesthetic, key)
 
-    def levels(self, aesthetic: str) -> tuple[str, ...]:
-        return self._target(aesthetic).levels(aesthetic)
+    def levels(self, aesthetic: str, key: str = "") -> tuple[str, ...]:
+        return self._target(aesthetic).levels(aesthetic, key)
 
     @property
     def trained(self) -> Mapping[str, tuple[str, ...]]:

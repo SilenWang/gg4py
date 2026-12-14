@@ -414,3 +414,33 @@ def borders(*args: Any, **kwargs: Any) -> Layer:
         stacklevel=2,
     )
     return annotation_borders(*args, **kwargs)
+
+
+def annotation_raster(
+    image: Any,
+    xmin: Any,
+    xmax: Any,
+    ymin: Any,
+    ymax: Any,
+    interpolate: bool = False,
+) -> Layer:
+    """`annotation_raster()`：把一张位图铺到数据坐标的矩形上（SIL-1214）。
+
+    与 R 的 `annotation_raster()` 同口径：位置走**图层数据 + 映射**
+    （`aes(xmin, xmax, ymin, ymax)`），所以图片范围参与标度训练、能把坐标轴撑到
+    自己的边界；图片不进图例、不继承 plot 的映射。`image` 可以是
+    `ggio.image.read_image()` 的返回值、裸 `bytes` 或路径。
+
+    R 的 `raster` 参数还接受一个颜色矩阵 / `nativeRaster`；那一层像素构造不在
+    本任务范围（位图由 `ggio` 读入），只承诺「文件 → 位图」这一条路径。
+    """
+    from ggcore.geom.image import geom_image
+
+    return geom_image(
+        image,
+        xmin=xmin,
+        xmax=xmax,
+        ymin=ymin,
+        ymax=ymax,
+        interpolate=interpolate,
+    )

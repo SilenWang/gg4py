@@ -1,0 +1,7 @@
+family = "geom-polygon"
+features = ["aes-mapping", "aes-grouping", "fill-aes", "stat-density", "theme-void", "scale-limits"]
+ci = true
+title = "joyplot：6 组强重叠山脊（行 131）"
+source = "svglite:ggplot2 4.0.3 (R 4.5.3, svglite 2.2.2)"
+tolerance = { png = 0.02 }
+notes = "基线间距 0.72、峰高 1.10，填充走顺序蓝；仍是 density 多边形。"

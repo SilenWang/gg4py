@@ -2,13 +2,17 @@
 #
 # 生成 tests/fixtures/theme_r_reference.json —— theme 元素解析的 R 侧参考值。
 #
-#   pixi run -e refs refs:theme
+#   pixi run -e refs refs:theme               # 21 个 ggplot2 键
+#   pixi run -e refs-ext-theme refs:theme:ext  # + 8 个 ggthemes 键（SIL-1233）
 #
-# 对 theme_grey() / theme_bw() / theme_minimal() / theme_void() 的**每一个**
-# 元素跑 calc_element()，把继承 + rel() + inherit.blank 都交给 ggplot2 4.0.3
-# 算，结果按 ggcore 的规范形式落盘（字号 pt、线宽 mm、颜色 #RRGGBB、边距 pt）。
+# 对 10 套完整主题 + 11 个 theme_sub_* + 8 个 ggthemes 主题的**每一个**元素跑
+# calc_element()，把继承 + rel() + inherit.blank 都交给 ggplot2 4.0.3 算，结果按
+# ggcore 的规范形式落盘（字号 pt、线宽 mm、颜色 #RRGGBB、边距 pt）。
 # `bw` 是 grey 的白底变体（minimal 的底），单独列一套才能守住它的数值漂移。
 # Python 侧 `tests/test_theme_r_parity.py` 用同一份口径逐项比对。
+#
+# 两条命令写同一份夹具：不在 ggthemes 环境里跑时，脚本保留夹具里已有的 8 个
+# 第三方块（见文件末尾），不会把它们删掉。
 
 library(ggplot2)
 library(jsonlite)
@@ -279,16 +283,83 @@ themes <- c(themes, subthemes)
 element_names <- names(ggplot2:::get_element_tree())
 element_names <- element_names[!grepl("^palette\\.", element_names)]
 
-result <- lapply(themes, function(t) {
+describe_theme <- function(t) {
   stats::setNames(
     lapply(element_names, function(name) describe_element(calc_element(name, t))),
     element_names
   )
-})
+}
+
+result <- lapply(themes, describe_theme)
+
+# --- SIL-1233 · ggthemes 的 8 个第三方主题 --------------------------------
+# 只活在 `refs-ext-theme` 环境（`pixi run -e refs-ext-theme refs:theme:ext`）。
+# 这里仍然用 ggplot2 4.0.3 的 `calc_element()` 解析——ggthemes 只提供
+# 「起点主题 + 覆盖」，继承与 rel() 的口径与上面 21 套完全一致。
+#
+# 不在 ggthemes 环境里跑（`-e refs`）时**不重写**这 8 块：直接沿用夹具里已有的
+# 解析结果（已经是同一套规范形式）。否则跑一次 `refs:theme` 就会把第三方参考值
+# 悄悄删掉或覆盖。
+ext_theme_names <- c(
+  "tufte", "economist", "fivethirtyeight", "wsj",
+  "solarized", "excel", "stata", "hc"
+)
+ggthemes_version <- NULL
+if (requireNamespace("ggthemes", quietly = TRUE)) {
+  ggthemes_version <- as.character(packageVersion("ggthemes"))
+  ext_themes <- list(
+    tufte = ggthemes::theme_tufte(),
+    economist = ggthemes::theme_economist(),
+    fivethirtyeight = ggthemes::theme_fivethirtyeight(),
+    wsj = ggthemes::theme_wsj(),
+    solarized = ggthemes::theme_solarized(),
+    excel = ggthemes::theme_excel(),
+    stata = ggthemes::theme_stata(),
+    hc = ggthemes::theme_hc()
+  )
+  result <- c(result, lapply(ext_themes, describe_theme))
+} else if (file.exists(out_path)) {
+  previous <- jsonlite::fromJSON(out_path, simplifyVector = FALSE)
+  # base 段没变时**整份文件保持原样**：只做渲染会把第三方块重新缩进/丢 null，
+  # 制造无意义的逐字节 diff。base 真变了才落到下面的「保留数值 + 重写」分支。
+  encode <- function(x) {
+    jsonlite::toJSON(x, auto_unbox = TRUE, digits = NA, null = "null")
+  }
+  base_names <- names(result)
+  if (identical(encode(result), encode(previous$themes[base_names]))) {
+    cat("ggthemes 不在本环境，base 段无变化：夹具保持原文件不重写\n")
+    quit(save = "no", status = 0)
+  }
+  ggthemes_version <- previous$ggthemes_version
+  preserved <- previous$themes[intersect(ext_theme_names, names(previous$themes))]
+  # 读回来的是普通 list，`jsonlite::toJSON(pretty = TRUE)` 会把长度 1 的
+  # unit 数组展开成多行；原文件里它们由 `I()` 标记成数组。这里按同一规则标回去，
+  # 让 `-e refs` 重跑后夹具逐字节不变（只有 base 段真的改了才会 diff）。
+  mark_unit_arrays <- function(x) {
+    if (!is.list(x)) {
+      return(x)
+    }
+    for (name in names(x)) {
+      value <- x[[name]]
+      if (name %in% c("amount", "kind") && is.list(value)) {
+        x[[name]] <- I(unlist(value, use.names = FALSE))
+      } else {
+        x[[name]] <- mark_unit_arrays(value)
+      }
+    }
+    x
+  }
+  preserved <- mark_unit_arrays(preserved)
+  cat("ggthemes 不在本环境：保留夹具里已有的", length(preserved), "个第三方主题块\n")
+  result <- c(result, preserved)
+} else {
+  stop("需要 ggthemes 才能生成第三方主题块：pixi run -e refs-ext-theme refs:theme:ext")
+}
 
 payload <- list(
   r_version = R.version.string,
   ggplot2_version = as.character(packageVersion("ggplot2")),
+  ggthemes_version = ggthemes_version,
   generated_by = "tools/refs/theme_ref.R",
   themes = result
 )

@@ -1,0 +1,7 @@
+family = "geom-tile"
+features = ["aes-mapping", "fill-aes", "theme-void", "scale-limits"]
+ci = true
+title = "基础华夫图：10×10、5 类（行 81）"
+source = "svglite:ggplot2 4.0.3 (R 4.5.3, svglite 2.2.2)"
+tolerance = { png = 0.02 }
+notes = "最大余数法取整；tile 描白边。"

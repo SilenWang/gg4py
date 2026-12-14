@@ -29,6 +29,7 @@ ggplot2 的 `geom_point()` / `theme_grey()` / `scale_x_log10()` 这类函数在�
 
 from __future__ import annotations
 
+import math
 import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
@@ -48,13 +49,21 @@ from ggcore.theme import (
     theme_bw,
     theme_classic,
     theme_dark,
+    theme_economist,
+    theme_excel,
+    theme_fivethirtyeight,
     theme_gray,
     theme_grey,
+    theme_hc,
     theme_light,
     theme_linedraw,
     theme_minimal,
+    theme_solarized,
+    theme_stata,
     theme_test,
+    theme_tufte,
     theme_void,
+    theme_wsj,
 )
 
 #: 组件种类，顺序即遍历顺序（不要改成 set）。`position` 紧跟 `stat`：
@@ -567,6 +576,21 @@ _RECT_DEFAULTS = {
     "linetype": FromTheme("bordertype"),
     "alpha": None,
 }
+#: `ggpattern` 1.3.x 的图案美学（`GeomBarPattern$default_aes` 的静态值）。
+#: 放在注册表里而不是 import `geom/pattern.py`：后者依赖 `geom.base` → `build`，
+#: 而 `build` 又 import 本模块，模块级反向 import 会成环。
+_PATTERN_DEFAULTS = {
+    "pattern": "stripe",
+    "pattern_fill": "grey80",
+    "pattern_fill2": "#4169E1",
+    "pattern_colour": "grey20",
+    "pattern_angle": 30.0,
+    "pattern_density": 0.2,
+    "pattern_spacing": 0.05,
+    "pattern_linewidth": 0.5,
+    "pattern_linetype": 1,
+    "pattern_alpha": None,
+}
 
 GEOM_SPECS: Mapping[str, GeomSpec] = MappingProxyType(
     {
@@ -1035,6 +1059,129 @@ GEOM_SPECS: Mapping[str, GeomSpec] = MappingProxyType(
             "bin",
             non_missing_aes=("linewidth", "colour", "linetype"),
         ),
+        # SIL-1214（F 族）：`geom_image` / `annotation_raster` 把一张位图放到数据
+        # 坐标的矩形上。位置只有四个边界（没有 x / y 映射），图片本身走参数
+        # （`_image_layer_factory`），绘制交给 `ggcore.geom.image.ImageRenderer`。
+        # 没有默认美学：图片不描边 / 不填充。
+        "image": GeomSpec(("xmin", "xmax", "ymin", "ymax"), {}),
+        # SIL-1221（B2-GEOM）：5 个独立 geom（扩展包 / SRplot 的等价实现）。
+        # 按名字字母序插在末尾，既有 52 个名字的顺序不动。
+        # `geom_arc` 的 `start` / `end` 是弧度制的美学，给缺省列（可映射覆盖）。
+        "arc": GeomSpec(
+            ("x", "y", "r"),
+            {
+                "colour": "black",
+                "fill": None,
+                "linewidth": 0.5,
+                "linetype": 1,
+                "alpha": None,
+                "start": 0.0,
+                "end": 2.0 * math.pi,
+            },
+            non_missing_aes=("r",),
+        ),
+        "bump": GeomSpec(
+            ("x", "y"),
+            _LINE_DEFAULTS,
+            non_missing_aes=("linewidth", "colour", "linetype"),
+        ),
+        "circle": GeomSpec(
+            ("x", "y", "r"),
+            {
+                "colour": "black",
+                "fill": None,
+                "linewidth": 0.5,
+                "linetype": 1,
+                "alpha": None,
+            },
+            non_missing_aes=("r",),
+        ),
+        "likert": GeomSpec(
+            ("x", "y"),
+            {
+                "colour": None,
+                "fill": "grey20",
+                "linewidth": 0.5,
+                "linetype": 1,
+                "alpha": None,
+                "width": 0.9,
+            },
+            non_missing_aes=("x",),
+        ),
+        "pie": GeomSpec(
+            ("x", "y", "value"),
+            {
+                "colour": None,
+                "fill": "grey20",
+                "linewidth": 0.5,
+                "linetype": 1,
+                "alpha": None,
+            },
+            non_missing_aes=("value",),
+            optional_aes=("radius", "inner_radius", "sweep"),
+        ),
+        # SIL-1234（B3-GEOM）：图案填充 3 个 + 雷达 1 个（字母序插在末尾，
+        # 既有名字的顺序不动）。pattern_* 是 ggpattern 1.3.x 的 default_aes；
+        # 图案本体走 `ggcore.fills` 的 TilePattern（见 geom/pattern.py）。
+        "area_pattern": GeomSpec(
+            ("x", "y"),
+            {
+                "colour": None,
+                "fill": "grey20",
+                "linewidth": 0.5,
+                "linetype": 1,
+                "alpha": None,
+                **_PATTERN_DEFAULTS,
+            },
+            "align",
+            "stack",
+        ),
+        "bar_pattern": GeomSpec(
+            ("x", "y"),
+            {**_BAR_DEFAULTS, **_PATTERN_DEFAULTS},
+            "count",
+            "stack",
+            non_missing_aes=("xmin", "xmax", "ymin", "ymax"),
+        ),
+        "tile_pattern": GeomSpec(
+            ("x", "y"),
+            {
+                "fill": "grey20",
+                "colour": None,
+                "linewidth": 0.2,
+                "linetype": 1,
+                "alpha": None,
+                "width": 1.0,
+                "height": 1.0,
+                **_PATTERN_DEFAULTS,
+            },
+            non_missing_aes=("xmin", "xmax", "ymin", "ymax"),
+        ),
+        "radar": GeomSpec(
+            ("x", "y"),
+            {
+                "colour": "black",
+                "fill": None,
+                "linewidth": 0.5,
+                "linetype": 1,
+                "alpha": None,
+            },
+            non_missing_aes=("x", "y"),
+        ),
+        # SIL-1231（B3-STREAM）：河流图。堆叠与平滑都在 geom 的绘制期做，图层默认
+        # `position = "identity"`——stream 是 geom，不是 position（见
+        # `docs/notes/stream.md`）；因此这里既没有 `stat` 也没有 `position`。
+        "stream": GeomSpec(
+            ("x", "y"),
+            {
+                "colour": None,
+                "fill": "grey20",
+                "linewidth": 0.5,
+                "linetype": 1,
+                "alpha": None,
+            },
+            non_missing_aes=("x", "y"),
+        ),
     }
 )
 
@@ -1175,6 +1322,7 @@ SCALE_SPECS: tuple[tuple[str, str, dict[str, Any]], ...] = _SCALE_SPECS
 #: 仍然导出）；参数语义在 `ggcore.coord`。
 COORD_NAMES: tuple[str, ...] = (
     "cartesian",
+    "break",
     "fixed",
     "equal",
     "flip",
@@ -1193,6 +1341,7 @@ COORD_NAMES: tuple[str, ...] = (
 COORD_POSITIONAL: Mapping[str, tuple[str, ...]] = MappingProxyType(
     {
         "cartesian": ("xlim", "ylim", "expand", "default", "clip", "reverse", "ratio"),
+        "break": ("y",),
         "fixed": ("ratio",),
         "equal": ("ratio",),
         "flip": ("xlim", "ylim", "expand", "default", "clip", "reverse", "ratio"),
@@ -1381,6 +1530,26 @@ def _geom_layer_factory(name: str, spec: GeomSpec) -> Callable[..., Layer]:
             show_legend=show_legend,
         )
 
+    return factory
+
+
+def _image_layer_factory(name: str, spec: GeomSpec) -> Callable[..., Layer]:
+    """`geom_image()` 的注册表项（SIL-1214）：图片走参数，位置走图层数据。
+
+    真正的构造在 :func:`ggcore.geom.image.geom_image`，这里只在**调用期**延迟
+    导入：`ggcore.geom.image` 会 import `ggcore.geom.base`，后者在 import 期
+    import `ggcore.build`，而 build 又 import 本模块——模块级反向依赖会成环。
+    """
+    del spec
+
+    def factory(*args: Any, **kwargs: Any) -> Layer:
+        from ggcore.geom.image import geom_image
+
+        return geom_image(*args, **kwargs)
+
+    factory.__name__ = f"geom_{name}"
+    factory.__qualname__ = factory.__name__
+    factory.__doc__ = "把一张图片放到数据坐标的矩形上（图片用 `ggio.image.read_image` 读入）。"
     return factory
 
 
@@ -1797,6 +1966,11 @@ def register_label(
 
 def _register_defaults() -> None:
     for name, spec in GEOM_SPECS.items():
+        if name == "image":
+            # SIL-1214：图片 geom 的构造签名与众不同（`geom_image(image, xmin, …)`），
+            # 不走通用的 mapping/data 工厂。
+            register_geom(name, _image_layer_factory(name, spec))
+            continue
         defaults = _REFERENCE_DATA_AES.get(name)
         if defaults is None:
             register_geom(name, _geom_layer_factory(name, spec))
@@ -1827,6 +2001,16 @@ def _register_defaults() -> None:
     register_theme("minimal", theme_minimal)
     register_theme("test", theme_test)
     register_theme("void", theme_void)
+    # SIL-1233（计划 §6.12）：ggthemes 的 8 个主题。只追加，既有 10 个入口的
+    # 登记顺序不动（`THEME_NAMES` 是快照，顺序本身就是契约）。
+    register_theme("tufte", theme_tufte)
+    register_theme("economist", theme_economist)
+    register_theme("fivethirtyeight", theme_fivethirtyeight)
+    register_theme("wsj", theme_wsj)
+    register_theme("solarized", theme_solarized)
+    register_theme("excel", theme_excel)
+    register_theme("stata", theme_stata)
+    register_theme("hc", theme_hc)
     register_label("labs", _labels_factory)
 
 

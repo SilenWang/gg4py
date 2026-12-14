@@ -23,7 +23,7 @@
 包外（`ggskia`，依赖 `skia-python`）。两边靠注册口连接：`ggskia` 在 import 时
 调用 :func:`register_backend`，把 `device_for` 与 `ShaperMetrics` 交进来。没注册
 后端时 `.cbor` / `.json` 照常写（IR 不需要字体），要 PNG / SVG / PDF 会报一条
-能照做的错（装 `ggskia` / 用 `pixi run ggsave`）。
+能照做的错（`pip install 'gg4py[render]'`；仓库开发者用 `pixi run ggsave`）。
 
 口径 —— 单位换算、缺省值、三路设备的能力差异、`.ir.json` 的用途与体积 —— 见
 `docs/notes/io.md`。
@@ -42,6 +42,7 @@ from typing import Any
 from ggcore import ir
 from ggcore.device import FORMATS, Device
 from ggcore.geom.scene import scene_from_plot
+from ggcore.metrics.catalog import FontNotFound
 from ggcore.units import BIGPOINTS_PER_INCH, CM_PER_INCH
 
 __all__ = [
@@ -192,9 +193,10 @@ def reset_backend_metrics() -> None:
 def _backend_or_error() -> Backend:
     if _BACKEND is None:
         raise SaveError(
-            "没有可用的渲染后端：PNG / SVG / PDF 需要 ggskia（skia-python 在包外，"
-            "X1 门禁不允许 ggcore import 它）。装好 dev 环境后 `import ggskia` 即可"
-            "（它会注册后端），或者直接用 `pixi run ggsave <module:plot_fn> out.png`。"
+            "没有可用的渲染后端：PNG / SVG / PDF 需要 skia-python 与 uharfbuzz。"
+            "装渲染 extras 即可：`pip install 'gg4py[render]'`——装好后无需手动 "
+            "`import ggskia`，`gg4py.ggsave` 会惰性导入并注册后端；仓库开发者用 "
+            "`pixi run ggsave <module:plot_fn> out.png`。"
             "`.ggir.cbor` / `.ir.json` 不需要后端。"
         )
     return _BACKEND
@@ -346,9 +348,14 @@ def ggsave(
         raise SaveError(f"dpi 必须为正，收到 {dpi!r}")
     canonical, width_in, height_in = _inches(width, height, units)
 
-    scene = _scene(plot, width_in, height_in, metrics)
-    resolved = _make_device(device, fmt, scene.size, float(dpi))
-    data = resolved.render(scene)
+    try:
+        scene = _scene(plot, width_in, height_in, metrics)
+        resolved = _make_device(device, fmt, scene.size, float(dpi))
+        data = resolved.render(scene)
+    except FontNotFound as exc:
+        # 字体缺失是可执行的配置问题，不是内部错误：原样把修复命令交给调用方，
+        # 不要让 skia / HarfBuzz 的底层堆栈淹没它（`from None` 去掉因果链）。
+        raise SaveError(str(exc)) from None
     _write(path, data)
     return SaveResult(
         path=path,

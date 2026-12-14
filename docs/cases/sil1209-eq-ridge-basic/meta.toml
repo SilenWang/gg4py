@@ -1,0 +1,7 @@
+family = "geom-polygon"
+features = ["aes-mapping", "aes-grouping", "fill-aes", "stat-density", "theme-void", "scale-limits"]
+ci = true
+title = "山脊图：density 多边形按组加 y 偏移（行 11）"
+source = "svglite:ggplot2 4.0.3 (R 4.5.3, svglite 2.2.2)"
+tolerance = { png = 0.02 }
+notes = "等价写法：每组的密度曲线闭合到自己的基线，4 个多边形叠成山脊；不引入 ggridges。"

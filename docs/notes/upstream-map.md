@@ -39,7 +39,7 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 | `ggcore.build` | `R/layer.R`、`R/plot-build.R` | `compute_aesthetics()` / `compute_statistic()` / `map_statistic()` / `compute_position()` / `build_ggplot()` | 已实现 | M1-3 六阶段流水线 + `build_plot()`（只算数据、不出 gtable），见 `docs/notes/build.md` |
 | `ggcore.position` | `R/position-*.R` | `Position*$compute_panel()` / `pos_stack()` / `pos_dodge()` / `pos_dodge2()` / `compute_jitter()` / `PositionNudge` | 已实现 | M1-9 + M2-8：NAMESPACE 的 8 个导出（identity / stack / fill / dodge / dodge2 / jitter / jitterdodge / nudge），见 `docs/notes/position.md` |
 | `ggcore.data` | — | 列式表 `ColumnTable`（上游数据在 R 的 `data.frame`） | 已实现 | 本项目自造的最小列存；口径见 `docs/notes/data.md` |
-| `ggio` | — | DataFrame-like（pandas / Arrow / dict of arrays）→ `ColumnTable` | 已实现 | 包外输入适配层（`ggio.frame` / `ggio.csv`），pandas / pyarrow 可选导入；见 `docs/notes/data.md` |
+| `ggio` | — | DataFrame-like（pandas / Arrow / dict of arrays）→ `ColumnTable`；图片路径 / 字节 → `Image` | 已实现 | 包外输入适配层（`ggio.frame` / `ggio.csv` / `ggio.image`），pandas / pyarrow 可选导入；见 `docs/notes/data.md` |
 | `ggcore.plotspec` | `R/plot.R:106`（`ggplot()` 的极小子集）、`R/theme.R:341`（`theme_void()` 口径） | 案例适配层：plot 规格 → grob → IR（M0-9，**不是语法层**） | 已实现 | 只服务 `docs/cases/*/plot.py`；语法层入口是 `ggcore.plot` |
 | `ggcore.ir` | — | IR v0 公开接口（`encode` / `decode` / 节点表） | 已实现 | 本项目自造；线格式与节点表见 `docs/notes/ir.md` |
 | `ggcore.ir.nodes` | — | IR 节点类型表与 `Scene` | 已实现 | 18 种节点 + `f32` 缓冲，见 `docs/notes/ir.md` |
@@ -49,6 +49,20 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 | `ggcore.ir.demo` | — | 门禁与基准共用的演示 scene | 已实现 | 上游无对应；`gate:determinism` 使用 |
 | `ggcore.script` | — | 「一段脚本 → 一张图」的执行契约（浏览器编辑器） | 已实现 | 上游无对应（R 侧是 `source()`）；口径见 `docs/notes/editor.md` |
 | `ggcore.perf` | — | 降采样 / 度量缓存 / 场景缓存 | 已实现 | 上游无对应；预算与实测见 `docs/notes/performance.md` |
+
+## 布局层
+
+布局算法是 SIL-1209 新增的一层（上游没有对应包，`ggplot2` 的布局由各扩展包各写一份）。
+入口统一输出 `ColumnTable`，再交给现有 `geom_*` 绘制；坐标契约见 `docs/notes/layout.md`。
+
+| Python 模块 | 上游文件:行 | 上游符号 | 状态 | 依据 / 缺口 |
+| --- | --- | --- | --- | --- |
+| `ggcore.layout` | — | `LayoutResult` / `assemble_table()` / `tessellate()` | 已实现 | SIL-1215 建立的布局骨架；SIL-1209 §2 的「布局只返回坐标表」契约，见 `docs/notes/layout.md` |
+| `ggcore.layout.tree` | —（扩展包 `ggraph` / `dendextend` 的树布局语义） | `layout_tree()`（矩形 / 圆形 / 斜向三投影） | 已实现 | SIL-1216：叶序与 R `hclust$order` 34/34 逐位一致，矩形段 ≤0.1 pt；`tests/test_layout_tree.py` |
+| `ggcore.layout.heatmap` | —（扩展包 `pheatmap`） | `layout_heatmap()`（行列聚类顺序 + 切分 + 注释轨道） | 已实现 | SIL-1220：`cutree()` / `find_gaps()` 与 R 4.5.3 夹具逐位一致，tile 矩形 ≤0.1 pt；`tests/test_layout_heatmap.py` |
+| `ggcore.layout.sankey` | —（扩展包 `ggalluvial` / `ggsankey` / `networkD3` 的桑基语义） | `sankey_layout()` / `alluvial_layout()` / `barycenter_order()` / `link_crossings()` | 已实现 | SIL-1224：最长路径分层 + 重心排序（并列按 (重心值, 输入索引)）+ 全局 ky 的流量带离散；6 例见 `examples/sil1209/sankey.py`，口径 `docs/notes/layout.md` §14。缺口：T2（r-ggalluvial）参考图未接入（`r-ggalluvial` 不在 `refs-ext-layout` 的 8 个包清单），当前 T3 |
+| `ggcore.layout.treemap` | —（扩展包 `treemapify` 2.5.x 的 squarified 布局） | `treemapify()` / `squarify()`（降序 + 稳定排序、`worst_ar()` 选 k） | 已实现 | SIL-1217：逐条移植 `treemapify::treemap_squarified()` / `tile_row()` / `tile_column()`；5 例（行 101/102/103/104/134，104 为 SIL-1227 的交互首帧）面积误差 ≤0.5%、嵌套与 padding 见 `docs/notes/layout.md` §2，`tests/test_layout_treemap.py` 24 条。T3：treemapify 2.5.6 坐标最大偏差 ≤8.9e-16 只作补证，参考 PNG 未过 2%（§2.4 / §8.3） |
+| `ggcore.layout.chord` | circlize 的 `chordDiagram()` / `circos.link()` / `circos.initialize()` / `circos.trackPlotRegion()` 语义 | `chord_layout()` / `circular_layout()` / `circular_points()` / `circular_rect()` / `circular_axis()` / `link_ribbons()` / `ribbon_deviation()` | 已实现 | SIL-1222：行 27–36 共 10 例；扇区 / 流量宽度按 circlize 口径，ribbon 走 `tessellate()`（偏差 ≤0.15 pt），标签不压弧；T2（r-circlize 扇区角 / 流量宽度）已接入（SIL-1240 的 `refs-ext-geom-circlize`，偏差 0.000°），ribbon 形状走 T3，口径见 `docs/notes/layout.md` §15 |
 
 ## geom 绘制层
 
@@ -65,13 +79,22 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 | `ggcore.geom.point` | `R/geom-point.R:5` | `GeomPoint` + `pch` 全表 | 已实现 | M1-7；pch 0..25 的 case 见 `docs/cases/` 与 `refs:viewer-cases` |
 | `ggcore.geom.line` | `R/geom-path.R:5`、`:123`、`R/geom-freqpoly.R` | `GeomPath` / `GeomLine` / `GeomFreqpoly` | 已实现 | M1-7 + SIL-866（`freqpoly` 与 `line` 同一条绘制路径） |
 | `ggcore.geom.smooth` | `R/geom-smooth.R` | `GeomSmooth` | 已实现 | M1-7；拟合内核见 `ggcore.loess`，`method` 的缺口归 `ggcore.stat` |
-| `ggcore.geom.text` | `R/geom-text.R:5` | `GeomText` / `GeomLabel` | 已实现 | M2-7；`parse = TRUE` 走 `ggcore.plotmath` |
+| `ggcore.geom.text` | `R/geom-text.R:5` | `GeomText` / `GeomLabel` | 已实现 | M2-7；`parse = TRUE` 走 `ggcore.plotmath`；`rich = TRUE` 走 `ggcore.rich` + `rich_text_grobs()`（SIL-1229，opt-in，默认路径不变） |
 | `ggcore.geom.polygon` | `R/geom-polygon.R:8`、`R/geom-ribbon.R:5`、`R/geom-path.R`（`GeomStep`） | `GeomPolygon` / `GeomRibbon` / `GeomStep` | 已实现 | M2-S2；`geom_area` 在 `ggcore.geom.bar`（上游 `GeomArea` 继承 `GeomRibbon`） |
 | `ggcore.geom.rect` | `R/geom-rect.R`、`R/geom-tile.R`、`R/geom-raster.R` | `GeomRect` / `GeomTile` / `GeomRaster` | 已实现 | M2-S2；`raster` 的位图编码见 `ggcore.png` |
+| `ggcore.geom.image` | `R/annotation.R`（`annotation_raster()` / `GeomRasterAnn`） | `geom_image()` / `annotation_raster()` 的位图放置 | 已实现 | SIL-1214；PNG IHDR / JPEG SOF 头部解析在这里（ggio 不能反向 import），`ggio.image.read_image()` 是文件入口；IR 走已有的 `raster` 节点 |
+| `ggcore.geom.arc` | —（扩展包 `ggforce` 0.5.0 的 `geom_circle()` / `geom_arc()`） | `geom_circle()` / `geom_arc()` | 已实现 | SIL-1221：数据坐标 `x` / `y` / `r`，弧度制 `start` / `end`；整圆 96 段、弧按扫过角取整；`fill` 非 NA 时按弦闭合（半圆面积图）。测试 `tests/test_geom_arc.py` |
+| `ggcore.geom.bump` | —（扩展包 `ggbump` 的 `geom_bump()`） | `geom_bump()` | 已实现 | SIL-1221：对齐 `StatBump → rank_sigmoid() → sigmoid()` 的逐段 logistic（`smooth = 8` / 每段 `100` 点写死）；对 logistic 参考最大偏差 ≤ 0.15 pt 由 `tests/test_geom_bump.py` 守 |
+| `ggcore.geom.likert` | —（`likert` / `ggstatsplot` 的居中发散条） | `geom_likert()` | 已实现 | SIL-1221：中性类别中点居中、0 处画中线；「双层轴」由 `scale_x_continuous(labels=…)` + `sec_axis()` 组合，不改 `ggcore.axis`。测试 `tests/test_geom_likert.py` |
+| `ggcore.geom.pie` | —（SRplot 的 pie / pie matrix） | `geom_pie()` | 已实现 | SIL-1221：按 `(x, y)` 分组、`value` 定张角；`radius` / `inner_radius` / `sweep` 可映射成美学；多饼共享一份 `fill` 图例。测试 `tests/test_geom_pie.py` |
+| `ggcore.geom.signif` | —（扩展包 `ggsignif` / `ggstatsplot` 的显著性括号） | `annotate_signif()` | 已实现 | SIL-1230：一对比较 = 3 段现有 `segment` + 1 个现有 `text`（`LayerGroup` 一次追加）；`p` 只校验并记进 `meta`，符号映射（`*` / `ns` / `p = …`）由调用方给，无检验 / 多重比较。T1 与核心 `geom_segment` + `annotate` 手写的参考逐字节相等，见 `tests/test_geom_signif.py` |
+| `ggcore.geom.pattern` | —（扩展包 `ggpattern` 1.3.x 的 `GeomBarPattern` / `GeomAreaPattern` / `GeomTilePattern`） | `geom_bar_pattern()` / `geom_area_pattern()` / `geom_tile_pattern()` | 已实现 | SIL-1234：图案本体复用 `ggcore.fills` 的 `TilePattern`（tile = 整层 bbox，内容按 bbox 摆）；`pattern = "gradient"` 因 IR 的 pattern 内容只收纯色，映射成 `LinearGradient`。与 ggpattern 的差异（图例 key 纯色、`pattern_spacing` 用整层短边）写在模块 docstring。测试 `tests/test_geom_pattern.py` |
+| `ggcore.geom.radar` | —（扩展包 `ggradar` 的 `ggradar()` / SRplot 的 radar chart） | `geom_radar()` | 已实现 | SIL-1234：顶点 + 轴 / 网格 + 多边形；第一根轴在正上方、顺时针，`grid_min` / `grid_max` 归一化；多轴文字归 B3-RICH（SIL-1229）。测试 `tests/test_geom_radar.py` 守角度 ≤0.05° / 顶点 ≤0.1 pt |
 | `ggcore.geom.segment` | `R/geom-segment.R`、`R/geom-curve.R`、`R/geom-spoke.R`、`R/geom-abline.R`、`R/geom-hline.R`、`R/geom-vline.R` | `GeomSegment` / `GeomCurve` / `GeomSpoke` / `GeomAbline` / `GeomHline` / `GeomVline` | 已实现 | M2-S2；xspline / curve 与 R 设备对拍见 `tests/fixtures/device_render_r/` |
 | `ggcore.geom.interval` | `R/geom-linerange.R`、`R/geom-errorbar.R`、`R/geom-errorbarh.R`、`R/geom-pointrange.R`、`R/geom-crossbar.R` | `GeomLinerange` / `GeomErrorbar` / `GeomErrorbarh` / `GeomPointrange` / `GeomCrossbar` | 已实现 | M2-S2；flipped `aes` 与 `flipped_aes` 同口径 |
 | `ggcore.geom.annotation` | `R/geom-blank.R`、`R/geom-rug.R`、`R/geom-map.R` | `GeomBlank` / `GeomRug` / `GeomMap` | 已实现 | M2-S2；`geom_map` 的数据来自 `ggcore.map_data` |
 | `ggcore.geom.dist` | `R/geom-density.R`、`R/geom-violin.R`、`R/geom-dotplot.R`、`R/geom-bin2d.R`、`R/geom-hex.R`、`R/geom-contour.R`、`R/geom-density2d.R`、`R/geom-jitter.R`、`R/geom-count.R`、`R/stat-qq.R`、`R/geom-quantile.R`、`R/geom-function.R` | 15 个 `*Renderer`（density / violin / dotplot / bin2d / hex / contour / contour_filled / density_2d(_filled) / jitter / count / qq / qq_line / quantile / function） | 已实现 | M2-7 长尾 B；逐列对拍 `tests/test_stat_2d_r_parity.py` |
+| `ggcore.geom.stream` | —（扩展包 `ggstream` 的 `geom_stream()`） | `geom_stream()` | 已实现 | SIL-1231：居中堆叠（`mirror` / `ridge`）+ 归一化高斯核回归（`bandwidth = 0.06` 的 x 跨度比例、`n_grid = 256`），每条带离散成一个 `polygon`；`position` 保持 `identity`（stream 是 geom 不是 position）；基线采样偏差 ≤ 0.15 pt 由 `tests/test_geom_stream.py` 守，T2 未解出的理由见 `docs/notes/stream.md` §4.1 |
 | `ggcore.geom.stat2d` | `R/geom-contour.R`、`R/geom-bin2d.R`、`R/geom-hex.R`、`R/geom-density2d.R` | 2D 族的 **build 级** geom（`setup_data()`） | 已实现 | M2-6 的兼容层：5 个名字的 `setup_data` 仍从这里取，`draw()` 已由 `ggcore.geom.dist` 接管，`build_only_renderers()` 为空（`tests/test_stat_2d_r_parity.py` 断言） |
 | `ggcore.geom.sf` | `R/geom-sf.R:121` | `GeomSf` / `GeomSfText` / `GeomSfLabel` | 已实现 | M3-2：点 / 线 / 面 / 几何集合按类型分派 + 图例 key；CRS 缺口归 `ggcore.sf` |
 | `ggcore.geom.scene` | `R/plot-build.R`（`ggplot_gtable()` 的整页装配） | 上游的 grob 树：背景 + panel + strip + 轴 + 图例 + 标题 | 已实现 | 本项目自造 IR 场景，见 `docs/notes/ir.md`；上游对应物是 `ggplotGrob()` 的产物 |
@@ -130,11 +153,33 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 
 | Python 模块 | 上游文件:行 | 上游符号 | 状态 | 依据 / 缺口 |
 | --- | --- | --- | --- | --- |
-| `ggcore.annotations` | `R/annotation.R:43`、`R/annotation-logticks.R:88`、`R/annotation-borders.R:35` | `annotate()` / `annotation_logticks()` / `annotation_borders()` | 部分实现 | 缺口：`annotation_custom()` / `annotation_map()` / `annotation_raster()` 未移植（仓库内无对应符号）。已实现的三个：`annotate()` 复用注册表转成单图层，`annotation_logticks()` 落成 plot 级标注（口径见模块 docstring），`annotation_borders()` 的数据见 `ggcore.map_data` 行 |
+| `ggcore.annotations` | `R/annotation.R:43`、`R/annotation-logticks.R:88`、`R/annotation-borders.R:35` | `annotate()` / `annotation_logticks()` / `annotation_borders()` / `annotation_raster()` | 部分实现 | 缺口：`annotation_custom()` / `annotation_map()` 未移植。已实现的四个：`annotate()` 复用注册表转成单图层，`annotation_logticks()` 落成 plot 级标注（口径见模块 docstring），`annotation_borders()` 的数据见 `ggcore.map_data` 行，`annotation_raster()` 走 `ggcore.geom.image`（SIL-1214） |
 | `ggcore.arrow` | grid `arrow()`（`src/library/grid/R/grob.R`） | `arrow()`（`angle` / `length` / `ends` / `type`） | 已实现 | M2-S2（SIL-739）；`Arrow` / `arrow_node_params()` 与 R 的 `arrow()` 同参数名 |
 | `ggcore.fills` | grid `linearGradient()` / `radialGradient()` / `pattern()` | `linear_gradient()` / `radial_gradient()` / `tile_pattern()` / `pattern_rect()` / `pattern_circle()` | 已实现 | SIL-751：linear / radial / pattern 三条 case 的 `expected.svg` 已纳管（`refs:gradient-cases`） |
 | `ggcore.map_data` | `maps::map()` | `map_frame()`（lon / lat / group） | 部分实现 | 缺口：只内置 `("usa", ".")` 与 `("state", "utah")` 两份数据；其余区域显式 `NotImplementedError` 并指向 `annotate("polygon", …)` |
 | `ggcore.map_data_usa` | `maps::map("usa", fill = TRUE)` | `USA` 的 lon / lat | 已实现 | M3-2 的 `annotation_borders()` 数据源；与 `ggcore.map_data` 共用同一份帧格式 |
+
+## 布局层（第二批，自造）
+
+上游 ggplot2 没有布局层：Venn / 树图 / 装箱这些几何在 R 侧靠扩展包。本层的
+契约与算法口径写在 `docs/notes/layout.md`，六路组件共用 `ggcore.layout` 的三个
+公共面（`LayoutResult` / `column_table()` / `tessellate()`）。
+
+| Python 模块 | 上游文件:行 | 上游符号 | 状态 | 依据 / 缺口 |
+| --- | --- | --- | --- | --- |
+| `ggcore.layout` | — | 布局层骨架：`LayoutResult`、`assemble_table()`（别名 `column_table()`）、`tessellate()` | 已实现 | SIL-1215；只放公共类型 / 装表 / 曲线离散，算法在各子模块（避免并行任务共改一个文件） |
+| `ggcore.layout.heatmap` | — | `heatmap_layout()` / `cutree()` / `find_gaps()` / `HeatmapLayout` | 已实现 | SIL-1220：pheatmap 兼容的行列顺序、切分与注释轨道，T3；pheatmap 行/列顺序对拍（36/36、10/10）是 T3 补证，见 `docs/notes/layout.md` §4 / §8.3 |
+| `ggcore.layout.pairs` | — | `pairs_layout()` / `pairs_ranges()` / `pairs_limits()` | 已实现 | SIL-1219：n×n 等分格 + 行/列共享范围 + 对角线变量，输出 `ColumnTable`；T3 口径见 `docs/notes/layout.md` §7 |
+| `ggcore.layout.tree` | — | `tree_layout()` / `tree_nodes()` / `hclust` 兼容叶序 | 已实现 | SIL-1216：矩形 / 圆形 / 斜向三种投影，T3；dendextend 叶序 24/24、高度 ≤3.75e-15 是 T3 补证，见 `docs/notes/layout.md` §3 / §8.3 |
+| `ggcore.layout.venn` | — | `venn_layout()` / `chow_ruskey_layout()` / `flower_layout()` / `upset_layout()` | 部分实现 | SIL-1215：2–3 集合解析解、4 集合椭圆迭代、>4 集合转 UpSet、Chow-Ruskey 矩形划分、花瓣图；T3：r-VennDiagram 1.8.2 / r-UpSetR 1.4.1 已解出，但两者的几何不是面积比例（VennDiagram 是 Euler 近似、UpSetR 自己摆柱位），像素参考不可比；口径见 `docs/notes/layout.md` §5.8 |
+| `ggcore.layout.pack` | packcircles 的 front-chain（Wang et al. 2006）、`d3.pack` 的层级半径口径 | `pack_circles()` / `pack_hierarchy()` / `relax_overlaps()` / `PackNode` / `PackResult` | 已实现 | SIL-1218：几何（包含 / 非祖先不重叠 / 半径比）/ 跨进程确定性 / 性能在 `tests/test_layout_pack.py`（25 条）与 `pixi run bench:layout-pack`；8 例见 `examples/sil1209/layout_pack.py`，口径 `docs/notes/layout.md` §6。T3：r-packcircles 0.3.7 已解出，但迭代解不唯一、位置不可逐点对齐；包含/半径数值断言作 T3 补证 |
+| `ggcore.layout.treemap` | —（扩展包 `treemapify` 的 squarified 布局） | `treemapify()` / `squarify()` / `TreemapError` | 已实现 | SIL-1217：矩形树图划分（降序稳定 + `worst_ar` + 三级嵌套 + padding / 四种 start）；示例 `examples/sil1209/layout_treemap.py`（行 101/102/103/134），口径 `docs/notes/layout.md` §2。缺口：T2 参考图未接入，当前 T3 |
+| `ggcore.layout.chord` | circlize 的 `chordDiagram()` / `circos.link()` | `chord_layout()` / `circular_layout()` / `link_ribbons()` / `ribbon_deviation()` | 已实现 | SIL-1222：10 例（行 27–36）环状 / 弦图；T2（扇区角 / 流量宽度，SIL-1240）已接入，ribbon 走 T3，口径见 `docs/notes/layout.md` §15 |
+| `ggcore.layout.voronoi` | —（扩展包 `voronoiTreemap` / `WeightedTreemaps` 的加权 Voronoi 树图；本轮无权版本） | `voronoi_treemap()` / `voronoi_cells()` / `delaunay()` / `lloyd_relax()` / `VoronoiCells` / `VoronoiError` | 已实现 | SIL-1226：Bowyer–Watson + Delaunay 邻接半平面裁剪 + 固定轮数 Lloyd；面积和 / 凸性 / 种子包含在 `tests/test_layout_voronoi.py`（31 条，退化 15 条），示例行 136 见 `examples/sil1209/layout_voronoi.py`，口径 `docs/notes/layout.md` §12。缺口：无权版本不保证单元面积 ∝ value（加权 Voronoi 未实现），当前 T3 |
+| `ggcore.layout.label` | —（扩展包 `ggrepel` 0.9.x 的避让语义，非 ggplot2 核心） | `label_sizes()` / `repel_labels()` / `LabelError` | 已实现 | SIL-1228：确定性贪心 + Jacobi 成对排斥（≤200 轮），1 pt 余量下 bbox 两两不重叠；5 例见 `examples/sil1209/layout_label.py`（行 2/3/7/17/110），口径 `docs/notes/layout.md` §9。缺口：只避标签不避数据点、无全局力模型 / `max.overlaps`，当前 T3 |
+| `ggcore.layout.textpath` | —（扩展包 `geomtextpath` 0.1.x 的沿路径文字语义，非 ggplot2 核心） | `textpath_layout()` / `TextPathError` | 已实现 | SIL-1228：0.25 pt 弧长加密 + 逐 glyph 锚点 / 切线角 + `upright` 翻正；2 例（行 1/9），glyph 锚点偏差 ≤2.8e−14 pt、单图 IR < 100 KiB，口径 `docs/notes/layout.md` §10。缺口：逐字 advance 无 shaping / kerning、无富文本，当前 T3 |
+| `ggcore.layout.network` | —（扩展包 `igraph` / `ggraph` 的网络布局语义） | `network_layout()` / `network_graph()` / `fruchterman_reingold()` / `kamada_kawai()` / `circle_positions()` / `layered_positions()` / `NetworkGraph` | 已实现 | SIL-1225：FR / KK / circle / layered 四种确定性布局，输出 `LayoutResult`（节点表 + `edges` / `labels` / `self_loops`）；7 例见 `examples/sil1209/layout_network.py`（行 46–52），口径 `docs/notes/layout.md` §11，`tests/test_layout_network.py` 54 条 + `pixi run bench:layout-network`。缺口：T2（r-igraph / r-ggraph）参考图未接入，当前 T3 |
+| `ggcore.layout.edge` | —（扩展包 `ggraph` / D3 `curveBundle` 的层次边捆绑语义） | `edge_bundle_layout()` / `edge_label_anchors()` / `BundleEdge` | 部分实现 | SIL-1223：树路径 + 控制点角度平滑 + strength 混合 + Catmull-Rom 离散；端点 / 控制点 / 弦高 ≤0.15 pt、不进入叶端节点圆，口径见 `docs/notes/layout.md` §13。缺口：行 39 的逐 glyph 沿曲线标签尚未接入 B3-LABEL-AVOID 的 `textpath`（当前是整段旋转的降级） |
 
 ## 文本度量与排版
 
@@ -150,6 +195,7 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 | `ggcore.metrics.fallback` | — | 无 HarfBuzz 时的 `TableMetrics`（浏览器 / Pyodide） | 已实现 | 只做逐码点 advance + 粘着规则，不做上下文 shaping——与 `gate:pyodide` 的口径一致；`docs/notes/pyodide.md` |
 | `ggshape.harfbuzz` | — | HarfBuzz 形状后端（上游由 Cairo / grid 内部承担，无对应文件） | 已实现 | M0-7：在 `ggcore` 之外（X1 门禁不允许 `ggcore` import 它）；X5 与 CanvasKit 的 advance 对拍见 `gate:metrics` |
 | `ggcore.plotmath` | grid `plotmath`（`src/library/grid/R/plotmath.R`） | `parse()` / `layout()` / `MathText` 的最小子集 | 部分实现 | 缺口：只覆盖 `geom-text-with-expressions` 快照用到的语法（希腊字母、`+`/`-`/`*`/`^`/`[]`、`sqrt`），完整 plotmath 未移植；解析不了时退回普通文本（与 R 的 `parse_safe()` 同口径） |
+| `ggcore.rich` | —（扩展包 `ggtext` / `gridtext` 的 markdown 子集，非 ggplot2 核心） | `parse()` / `plain_text()` / `RichRun` | 部分实现 | SIL-1229：`**bold**` / `*italic*` / `` `code` `` / `<span style="color:…">` / `<sup>` / `<sub>`，一个 run 一个 `text` 节点（`geom_text(rich = TRUE)`，opt-in）；示例 `examples/sil1209/rich.py`（行 14/19/87/105），口径 `docs/notes/sil1209-examples.md` 的 B3-RICH。缺口：`code` 无等宽字族（受管字体没有 mono）、不支持多行 / `<br>`、未知标记按字面降级、无 `element_markdown()` 主题级接线，当前 T3 |
 
 ## 空间数据（sf）
 

@@ -1,0 +1,7 @@
+family = "geom-tile"
+features = ["aes-mapping", "aes-grouping", "fill-aes", "theme-void", "scale-limits"]
+ci = true
+title = "华夫图：组与子组（行 83）"
+source = "svglite:ggplot2 4.0.3 (R 4.5.3, svglite 2.2.2)"
+tolerance = { png = 0.02 }
+notes = "子组上色，组边界用 geom_segment 粗线标出；组大小 30/30/20/20 保证边界落在整行。"

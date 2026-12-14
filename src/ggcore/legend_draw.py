@@ -444,6 +444,15 @@ DEFAULT_KEY_GLYPHS: Mapping[str, str] = {
     "text": "text",
     "label": "label",
     "blank": "blank",
+    # SIL-1221（B2-GEOM）：新 geom 的缺省键。圆 / 饼 / likert 用填充方块，
+    # 弧与 bump 用线段键（与 ggforce / ggbump 的视觉一致）。
+    "arc": "path",
+    "bump": "path",
+    "circle": "polygon",
+    "likert": "polygon",
+    "pie": "polygon",
+    # SIL-1231（B3-STREAM）：与 area 同口径，图例键是填充方块。
+    "stream": "polygon",
 }
 
 

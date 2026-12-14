@@ -175,8 +175,10 @@ class Guide:
     def position_of(self) -> str | None:
         return getattr(self, "position", None)
 
-    def train(self, build: PlotBuild, aesthetic: str, scale: Any) -> GuideBuild | None:
-        return _train_scale_guide(self, build, aesthetic, scale)
+    def train(
+        self, build: PlotBuild, aesthetic: str, scale: Any, key: str = ""
+    ) -> GuideBuild | None:
+        return _train_scale_guide(self, build, aesthetic, scale, key)
 
     def transform(self, keys: tuple[GuideKey, ...]) -> tuple[GuideKey, ...]:
         return keys
@@ -838,6 +840,9 @@ class GuideBuild:
     bins: BinnedKeys | None = None
     #: 参与绘制的图层的 `key_glyph=`（每层一项；`None` 表示按 geom 默认画）。
     key_glyphs: tuple[Any, ...] = ()
+    #: 这张图例属于哪一代标度（SIL-1232）：`""` 是原路径；`"1"` 是
+    #: `+ new_scale_colour()` 之后的第二套。不同代**不合并**（各自一张图例）。
+    scale_key: str = ""
 
     @property
     def kind(self) -> str:
@@ -853,13 +858,18 @@ def _layer_mapping(build: PlotBuild, index: int) -> Mapping[str, Any]:
     return mappings[index] if index < len(mappings) else {}
 
 
-def _default_title(build: PlotBuild, aesthetic: str) -> str | None:
+def _default_title(
+    build: PlotBuild, aesthetic: str, layers: tuple[int, ...] | None = None
+) -> str | None:
     labels = getattr(build, "labels", {}) or {}
     if aesthetic in labels:
         value = labels[aesthetic]
         return None if value is None else str(value)
-    # 取第一条映射该美学的图层的表达式原文（`aes(colour="g")` → "g"）。
-    for mapping in getattr(build, "raw_mappings", ()):
+    # 取第一条映射该美学的图层的表达式原文（`aes(colour="g")` → "g"）。多色阶
+    # 时只看**这一代**的图层：第二套 colour 的标题是第二个数据列，不是第一个。
+    candidates = range(len(build.layers)) if layers is None else layers
+    for index in candidates:
+        mapping = _layer_mapping(build, index)
         if aesthetic in mapping:
             return str(mapping[aesthetic])
     # `Stat$default_aes` 补的美学用 stat 输出列当标题：`geom_hex()` 的
@@ -1209,8 +1219,20 @@ def _binned_guide_keys(
     return rows
 
 
+def _guide_layers(build: PlotBuild, aesthetic: str, key: str = "") -> tuple[int, ...]:
+    """映射了该美学、且属于这一代标度的图层（`key == ""` 是原路径那一套）。"""
+    out: list[int] = []
+    for index in range(len(build.layers)):
+        if not _is_mapped(build, index, aesthetic):
+            continue
+        if build.layers[index].scale_keys.get(aesthetic, "") != key:
+            continue
+        out.append(index)
+    return tuple(out)
+
+
 def _train_scale_guide(
-    guide: Guide, build: PlotBuild, aesthetic: str, scale: Any
+    guide: Guide, build: PlotBuild, aesthetic: str, scale: Any, key: str = ""
 ) -> GuideBuild | None:
     """`Guide$train()` 的对等物：一个标度 → 一张（未合并的）guide。
 
@@ -1220,18 +1242,16 @@ def _train_scale_guide(
     keys = _key_values(scale)
     if not keys:
         return None
+    layers = _guide_layers(build, aesthetic, key)
     title_value = getattr(guide, "title", AUTO)
     if title_value is AUTO:
-        title = _default_title(build, aesthetic)
+        title = _default_title(build, aesthetic, layers)
         explicit = _scale_name(scale)
         if explicit is not None:
             title = str(explicit)
     else:
         title = None if title_value is None else str(title_value)
     reverse = bool(getattr(guide, "reverse", False))
-    layers = tuple(
-        index for index in range(len(build.layers)) if _is_mapped(build, index, aesthetic)
-    )
     limits = None
     if not bool(getattr(scale, "discrete", False)):
         limits = tuple(float(item) for item in scale.limits())
@@ -1257,6 +1277,7 @@ def _train_scale_guide(
         limits=limits,
         palette=palette if callable(palette) else None,
         bins=bins,
+        scale_key=key,
     )
     return replace(built, keys=guide.transform(built.keys))
 
@@ -1328,38 +1349,53 @@ def build_guides(build: PlotBuild) -> tuple[GuideBuild, ...]:
     """
     scales = build.scales
     candidates: list[GuideBuild] = []
+    # SIL-1232：同一个美学可以有多代标度（new_scale_*），逐代各建一张图例。
+    # 不带 key 的那一代先、`new_scale_*()` 的按创建顺序在后——`_sort_key` 的
+    # 稳定排序因此保持「原图例在上」。
+    by_aesthetic: dict[str, list[str]] = {}
+    for aesthetic, key in scales.scale_entries() if scales is not None else ():
+        by_aesthetic.setdefault(aesthetic, []).append(key)
+    for keys in by_aesthetic.values():
+        # 原路径那一代永远在前；`new_scale_*()` 的按代数排。
+        keys.sort(key=lambda item: (item != "", int(item) if item.isdigit() else 0))
     for aesthetic in GUIDE_AESTHETICS:
-        scale = scales.scale(aesthetic) if scales is not None else None
-        if scale is None:
-            continue
-        layers = tuple(
-            index for index in range(len(build.layers)) if _is_mapped(build, index, aesthetic)
-        )
-        if not layers:
-            continue
-        component = _guide_component(build, aesthetic)
-        if isinstance(component, GuideNone):
-            continue
-        if component is None:
-            # `plot.guides` 没有对应条目时回落到 `scale_*(guide=)`。
-            component = _scale_guide(scale)
-        if isinstance(component, GuideNone):
-            continue
-        guide = component if component is not None else _default_guide(build, aesthetic, scale)
-        if isinstance(guide, GuideColourbar) and bool(getattr(scale, "discrete", False)):
-            raise GuideError(
-                f"guide_colourbar 只能用于连续标度；{aesthetic!r} 是离散标度"
-                "（用 guide_legend() 或默认 guide）"
+        for key in by_aesthetic.get(aesthetic, ("",)):
+            scale = scales.scale(aesthetic, key)
+            if scale is None:
+                continue
+            layers = _guide_layers(build, aesthetic, key)
+            if not layers:
+                continue
+            # `plot.guides` 按美学登记，只作用于原路径那一套；新开的色阶用
+            # 默认 guide / `scale_*_(guide=)`（ggnewscale 的 guides 也是按
+            # 重命名后的美学名分开的）。
+            component = _guide_component(build, aesthetic) if key == "" else None
+            if isinstance(component, GuideNone):
+                continue
+            if component is None:
+                # `plot.guides` 没有对应条目时回落到 `scale_*(guide=)`。
+                component = _scale_guide(scale)
+            if isinstance(component, GuideNone):
+                continue
+            guide = component if component is not None else _default_guide(build, aesthetic, scale)
+            if isinstance(guide, GuideColourbar) and bool(getattr(scale, "discrete", False)):
+                raise GuideError(
+                    f"guide_colourbar 只能用于连续标度；{aesthetic!r} 是离散标度"
+                    "（用 guide_legend() 或默认 guide）"
+                )
+            if not _guide_supports(guide, aesthetic):
+                raise GuideError(
+                    f"{type(guide).__name__} 不能用于 {aesthetic!r} 美学；"
+                    f"它支持 {', '.join(guide.available_aes)}"
+                )
+            trained = (
+                guide.train(build, aesthetic, scale)
+                if key == ""
+                else guide.train(build, aesthetic, scale, key)
             )
-        if not _guide_supports(guide, aesthetic):
-            raise GuideError(
-                f"{type(guide).__name__} 不能用于 {aesthetic!r} 美学；"
-                f"它支持 {', '.join(guide.available_aes)}"
-            )
-        trained = guide.train(build, aesthetic, scale)
-        if trained is None:
-            continue
-        candidates.append(trained)
+            if trained is None:
+                continue
+            candidates.append(trained)
 
     merged = _merge_guides(candidates)
     custom = _custom_builds(build)
@@ -1459,6 +1495,9 @@ def _merge_hash(guide_build: GuideBuild) -> tuple[Any, ...]:
         guide_build.kind,
         guide_build.title,
         tuple(key.label for key in guide_build.keys),
+        # SIL-1232：不同代的标度即使标题 / 键完全相同也是两张图例
+        # （`new_scale_colour()` 的两套色阶各自可读，不合并）。
+        guide_build.scale_key,
     )
 
 
@@ -1519,6 +1558,7 @@ def _merge(left: GuideBuild, right: GuideBuild) -> GuideBuild:
         palette=left.palette if left.palette is not None else right.palette,
         name=left.name,
         bins=left.bins if left.bins is not None else right.bins,
+        scale_key=left.scale_key,
     )
 
 
@@ -1635,6 +1675,17 @@ _GEOM_KEYS: Mapping[str, Mapping[str, tuple[float, ...]]] = MappingProxyType(
             for name in ("rect", "tile", "raster")
         },
         "polygon": MappingProxyType({"x": (0.0, 0.0, 1.0, 1.0), "y": (0.0, 1.0, 1.0, 0.0)}),
+        # SIL-1234：图案三兄弟沿用各自的纯色模板；雷达用多边形的四点模板
+        # （key 格子里画一个小菱形，足够表达「哪一组」）。
+        "bar_pattern": MappingProxyType(
+            {"xmin": (0.0,), "xmax": (1.0,), "ymin": (0.0,), "ymax": (1.0,)}
+        ),
+        "area_pattern": MappingProxyType({"x": (0.0, 1.0), "ymin": (0.0, 0.0), "ymax": (0.0, 1.0)}),
+        "tile_pattern": MappingProxyType(
+            {"xmin": (0.0,), "xmax": (1.0,), "ymin": (0.0,), "ymax": (1.0,)}
+        ),
+        # 雷达的 key 需要 4 个互不相同的 x（轴数 = unique x），y 摆成菱形。
+        "radar": MappingProxyType({"x": (0.0, 0.75, 1.0, 0.25), "y": (0.5, 1.0, 0.5, 0.0)}),
         "ribbon": MappingProxyType({"x": (0.0, 1.0), "ymin": (0.0, 0.0), "ymax": (0.0, 1.0)}),
         # 区间族：errorbar 是横线（R 的 `draw_key_errorbar` → `draw_key_vpath`），
         # linerange 是竖线，pointrange 再加一个中点，crossbar 是一个窄箱。

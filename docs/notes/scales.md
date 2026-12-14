@@ -226,12 +226,33 @@ factor）仍依赖 ordered 标记，`ggcore.Column` 还没有它，
 - 水平顺序：普通字符列**升序**；`categorical`（factor）按 `Column.levels`；
   逻辑值 `False` 在前；跨层合并时以第一个 categorical 列的 levels 为基底，
   其余水平升序追加（上游 `DiscreteRange$train`）。
-- **NA 是一个水平**（排在最后）：`limits()` 返回 `("a", "b", None)`，映射成
-  `n + 1`。`geom_bar(aes(x = c("a", NA)))` 的 NA 因此是一根独立的柱。
+- **水平表只有一个来源**（SIL-1100 → SIL-1132）：`DiscreteScale.level_slots` 是
+  `limits()` 原序、**带 NA 占位**、重复水平只留首次出现的水平表；`breaks()` /
+  `labels()` / `codes()` / 轴的 tick / 网格（`axis._tick_positions`、
+  `geom.scene._grid_positions`）与几何编号（`geom.scene._value_code`）全部经
+  `scales.discrete_position_of()` 从 `level_positions()` 取号，不再各自
+  `levels.index(value) + 1`。
+- **位置号 = `match(x, limits)`**：号是水平在**原始 `limits`**（未去重、含 NA）
+  里的下标 + 1。所以
+  - `limits = c("b", NA, "a")` → breaks `b, NA, a`，bar 的 x = 3, 1（a, b），
+    数据里的 NA 落在 2 号；轴上是 `b | NA | a` 三个刻度（R 把 NA 槽画成 `NA`
+    文本）；
+  - `limits = c("a", "b", "b", "c")` → breaks 去重成 `a, b, c`，但 `c` 是
+    **4 号**（重复项占过的槽位不消失）；
+  - `limits = c(NA, "a", NA, "b")` → breaks `NA, a, b`，`b` 是 4 号；
+  - 面板范围仍是 `1 .. length(limits)`（重复 / NA 都算槽位），expand 后
+    `0.4 .. n + 0.6`。
+  R 4.0.3 `ggplot_build()` 的对照值见
+  `tests/fixtures/discrete_levels_r_reference.json`
+  （`pixi run -e refs refs:discrete-levels` 生成）。
+- **NA 是一个水平**：训练数据里出现 NA 时追加在末尾（`limits()` 返回
+  `("a", "b", None)`，映射成 `n + 1`）；写在显式 `limits` 里则保留在原位。
+  `geom_bar(aes(x = c("a", NA)))` 的 NA 因此是一根独立的柱。
 - `drop = FALSE`：保留 factor 里没出现的水平（`test_discrete_drop_false`）。
 - 显式 `limits` 完全接管：`scale_x_discrete(limits = c("b", "a", "z"))` 的编码是
   `2, 1, NA`（不在 limits 里的值 → NA；`z` 即使没出现过也占位置）。
-- colour / fill 的离散标度里 NA **不是**水平：走 `na.value`（默认 `"grey50"`）。
+- colour / fill 的离散标度里 NA **不是**水平：走 `na.value`（默认 `"grey50"`）；
+  palette 按去掉 NA 后的顺次号取色（`level_positions(na_as_level=False)`）。
 
 ## 6. 色板
 
@@ -511,3 +532,57 @@ size_area / size_binned_area / radius / size_ordinal / alpha_ordinal / alpha_man
 - **`scale_*_viridis_d` 的十六进制是 8 位**（`#440154FF`）：R 的 `pal_viridis()`
   把 alpha 一起编码，`$data$colour` 里就是 8 位；`gpar` 的 `col2rgb` 认 8 位，
   渲染结果与 6 位相同。viridis_c 走 `colour_ramp()`，输出是 6 位。
+
+## 13. 多色阶：`new_scale_colour()` / `new_scale_fill()`（SIL-1232）
+
+ggplot2 一张图里一个美学只有一套标度，ggnewscale 的 `new_scale_*()` 用一个
+「从这一层起另起一套」的组件绕开它。ggcore 的落点是同一条 `+` 语义：
+
+    p + geom_area(aes(fill = "series"))      # 原路径：fill
+      + new_scale_colour()                    # 从这里开始 colour 另起一套
+      + geom_line(aes(colour = "temp"))
+
+### 13.1 数据结构（opt-in）
+
+- `ggcore.scales.NewScale(aesthetic)`：`+` 时可加的组件，只记美学名。
+  `new_scale("colour")` / `new_scale_colour()` / `new_scale_fill()` 是入口；
+  位置美学（x / y）不能重复开标度，直接报 `ScaleError`。
+- `ggplot.scale_key_history`：`[(代次, 美学)]`，每加一个 `NewScale` 追加一项；
+  `scale_key_gen` 是当前代次。
+- `Layer.scale_key`：图层加入时记下的代次（`""` = 原路径）。**只影响之后加入
+  的图层**，已有图层与 `base` 对象都不变（`p + new_scale_*()` 返回克隆）。
+- `build.layer_scale_keys(plot, layer)`：把 `(代次, 美学)` 历史解析成
+  `{美学: key}`。同一层里 colour 与 fill 可以分属不同代（中间插过一次
+  `new_scale_fill()`），所以解析是**按美学**做的，不是按图层一个 key。
+- `ScaleSet` 内部把 key 拼在美学名后面（`colour@1`）；不传 key 时内部名就是
+  `colour`，与 M1-4 的字典键、训练顺序、映射结果完全一致。`train / map /
+  transform / transform_table` 都接受可选的 `key`（鸭子类型的老 `ScaleSet`
+  子类仍按两个参数被调用）。
+
+### 13.2 图例
+
+- `build_guides()` 遍历 `ScaleSet.scale_entries()`（每个 `(美学, key)` 一条），
+  每代单独训练一张图例；`_guide_layers()` 只收属于这一代的图层。
+- `GuideBuild.scale_key` 进入 `_merge_hash()`：**不同代不合并**，即使标题与
+  键完全相同（`new_scale_colour()` 的两套色阶各自可读）。标题取各自那一代的
+  第一条映射（`aes(colour="value")` → `"value"`）；`labs(colour=)` 仍作用于
+  两代（R 的 `plot$labels$colour` 是全局的）。
+- `plot.guides` 的条目按美学名登记，只作用于原路径那一套；新一代用默认 guide
+  或它自己的 `scale_*(guide=)`（ggnewscale 里新色阶的美学名也被重命名，口径
+  相同）。`guides(colour = "none")` 只关掉原路径的图例。
+- 渲染侧不需要改：`scene` / 组合层拿到的仍是 `GuideBuild` 列表，两代图例如同
+  「colour + size」那样并排；`composition._guide_fingerprint()` 只在两代图例
+  结构完全相同时按 patchwork 口径折叠。
+
+### 13.3 与 ggnewscale 的差异
+
+- 只支持非位置美学（`colour / fill / size / alpha / shape / linetype /
+  linewidth`）；位置标度不支持多套（ggplot2 本身也只有一对）。
+- `new_scale_*()` 之后的显式标度写进 `plot.scales` 的键是 `colour@<代>`；
+  之前的 `scale_colour_*()` 仍是 `colour`，两者并存。
+- 示例：`examples/sil1209/new_scale.py`（行 20），用例口径见
+  `docs/notes/sil1209-examples.md` 的 B3-SCALES 小节。
+- **T2 参考图暂时不可得**：本机 `refs` 环境里的 ggnewscale 0.5.2 + ggplot2 4.0.3
+  组合实测会把 `group` 映射打散（面积图 36 组、图例 36 个键），参考图不可信；
+  R 参考环境（`refs-ext-*`）留给 B2 收口 / 后续任务，本条按 T3 交付：示例的
+  两套标度 / 两张图例断言 + 双渲染器门槛 + 全量零位移证据。

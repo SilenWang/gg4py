@@ -23,6 +23,7 @@
 suppressPackageStartupMessages({
   library(ggplot2)
   library(svglite)
+  library(patchwork)
 })
 
 if (!identical(as.character(packageVersion("ggplot2")), "4.0.3")) {
@@ -200,3 +201,127 @@ save_case("text-emoji", ggplot(df_emoji, aes(x, y, label = label)) +
   axis_fixed(c(0, 1)) +
   y_fixed(c(0, 1)) +
   theme_case())
+
+# --- 8. 边际图与条件高亮（SIL-1212 / B1-EQ-ANNO） -------------------------------
+# 组合层四个 case：patchwork 的 5.5pt 默认外沿 margin 会改变面板几何，这里把
+# 每个子图与组合对象的 plot.margin 一起清零（`& zero`），R 侧与
+# `docs/cases/<case>/plot.py` 的 `margin(0, 0, 0, 0)` 一一对应。
+zero <- theme(plot.margin = margin(0, 0, 0, 0))
+
+# 行 4：小时热图 + 顶部柱状边际（4 天 × 6 小时）
+hours <- c("00", "04", "08", "12", "16", "20")
+days <- c("Mon", "Tue", "Wed", "Thu")
+grid <- expand.grid(hour = hours, day = days, stringsAsFactors = FALSE)
+grid$band <- paste0("b", (0:23 %% 4) + 1)
+totals <- data.frame(
+  hour = hours,
+  n = vapply(0:5, function(col) sum(((0:3) * 6 + col) %% 4 + 1), numeric(1))
+)
+heat_main <- ggplot(grid, aes(hour, day, fill = band)) +
+  geom_tile(colour = "white", linewidth = 0.7) +
+  scale_fill_manual(values = c(
+    b1 = "#1F3B73", b2 = "#3F6FB0", b3 = "#8FB3DD", b4 = "#DCE6F2"
+  )) +
+  theme_void() +
+  zero
+heat_top <- ggplot(totals, aes(hour, n)) +
+  geom_col(fill = "#4C78A8", width = 0.9) +
+  theme_void() +
+  zero
+save_case(
+  "sil1209-anno-marginal-heatmap",
+  ((heat_top / heat_main) + plot_layout(heights = c(1, 4))) &
+    zero &
+    theme(legend.position = "none")
+)
+
+# 行 8：散点 + 顶部密度 + 右侧直方图
+i <- 0:39
+df_marg <- data.frame(x = 20 + (i * 7) %% 60, y = 18 + (i * 13) %% 52)
+marg_main <- ggplot(df_marg, aes(x, y)) +
+  geom_point(size = 1.6, colour = "#3B6FB6") +
+  theme_minimal() +
+  zero
+marg_top <- ggplot(df_marg, aes(x)) +
+  geom_density(fill = "#DCE6F2", colour = "#3B6FB6", linewidth = 0.6) +
+  theme_void() +
+  zero
+marg_right <- ggplot(df_marg, aes(y)) +
+  geom_histogram(bins = 12, fill = "#DCE6F2", colour = "#3B6FB6", linewidth = 0.5) +
+  coord_flip() +
+  theme_void() +
+  zero
+save_case(
+  "sil1209-anno-marginal-density",
+  (marg_top + plot_spacer() + marg_main + marg_right +
+     plot_layout(ncol = 2, widths = c(5, 1), heights = c(1, 4))) & zero
+)
+
+# 行 148：散点 + 顶部箱线（四分位手搭）+ 右侧直方图
+q <- quantile(df_marg$x, c(0, 0.25, 0.5, 0.75, 1), type = 7)
+box <- data.frame(
+  xmin = q[2], xmax = q[4], ymin = 0.28, ymax = 0.72,
+  median = q[3],
+  low = min(df_marg$x[df_marg$x >= q[2] - 1.5 * IQR(df_marg$x)]),
+  high = max(df_marg$x[df_marg$x <= q[4] + 1.5 * IQR(df_marg$x)])
+)
+box_top <- ggplot(box) +
+  geom_rect(aes(xmin = xmin, xmax = xmax, ymin = ymin, ymax = ymax),
+            fill = "#E3F0E6", colour = "#55A868", linewidth = 0.5) +
+  geom_segment(aes(x = low, xend = xmin, y = 0.5, yend = 0.5),
+               colour = "#55A868", linewidth = 0.5) +
+  geom_segment(aes(x = xmax, xend = high, y = 0.5, yend = 0.5),
+               colour = "#55A868", linewidth = 0.5) +
+  geom_segment(aes(x = median, xend = median, y = ymin, yend = ymax),
+               colour = "#55A868", linewidth = 0.9) +
+  scale_y_continuous(limits = c(0, 1), expand = c(0, 0)) +
+  theme_void() +
+  zero
+box_main <- ggplot(df_marg, aes(x, y)) +
+  geom_point(size = 1.6, colour = "#55A868") +
+  theme_minimal() +
+  zero
+box_right <- ggplot(df_marg, aes(y)) +
+  geom_histogram(bins = 12, fill = "#E3F0E6", colour = "#55A868", linewidth = 0.5) +
+  coord_flip() +
+  theme_void() +
+  zero
+save_case(
+  "sil1209-anno-marginal-boxplot",
+  (box_top + plot_spacer() + box_main + box_right +
+     plot_layout(ncol = 2, widths = c(5, 1), heights = c(1, 4))) & zero
+)
+
+# 行 18：灰底折线 + 一条高亮线 + 直接标注
+i <- 0:23
+series <- do.call(rbind, lapply(0:9, function(step) data.frame(
+  t = i,
+  v = 10 + step * 1.3 + ((i * 7 + step * 3) %% 11) * 0.6,
+  series = step
+)))
+highlight <- data.frame(t = i, v = 12 + 1.2 * i)
+save_case(
+  "sil1209-anno-highlight-line",
+  ggplot(series, aes(t, v, group = series)) +
+    geom_line(colour = "grey70", linewidth = 0.45) +
+    geom_line(
+      data = highlight,
+      aes(t, v),
+      inherit.aes = FALSE,
+      colour = "#C44E52",
+      linewidth = 1.1
+    ) +
+    annotate(
+      "text",
+      x = 20,
+      y = 26,
+      label = "campaign launched",
+      colour = "#C44E52",
+      size = 3,
+      fontface = "bold",
+      hjust = 0
+    ) +
+    labs(title = "Conditional highlight", x = "month", y = "value") +
+    theme_minimal(base_size = 10) +
+    zero
+)

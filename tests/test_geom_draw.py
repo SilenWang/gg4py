@@ -25,8 +25,12 @@ from ggcore.data import Column, ColumnTable
 from ggcore.geom import GeomError, build_only_renderers, registered_renderers, renderer_for
 from ggcore.geom.scene import scene_from_build, scene_from_plot
 from ggcore.plot import aes, ggplot
+from ggcore.png import encode_rgba
 
 SIZE = dict(width_in=4.0, height_in=3.0)
+
+#: 1×1 的 PNG：`geom_image` 的 digest 只关心位图节点与 blob 表，不关心画面。
+_TINY_PNG = encode_rgba(1, 1, np.array([[[76, 120, 168, 255]]], dtype=np.uint8))
 
 
 #: 场景里的 strip / 文本需要度量；测试不关心真实字体，给一个稳定的假度量。
@@ -712,6 +716,31 @@ def _digest_plots() -> dict[str, object]:
     from ggcore.sf import st_point
 
     sf_data = sf_table({"a": [1.0, 2.0]}, geometry=[st_point(0.2, 0.3), st_point(0.6, 0.7)])
+    # SIL-1221：5 个独立 geom 的绘制入口各画一次（bump / circle / arc / pie / likert）。
+    bump = _table(
+        x=[0.1, 0.4, 0.7, 0.9, 0.1, 0.4, 0.7, 0.9],
+        y=[0.2, 0.5, 0.4, 0.7, 0.7, 0.4, 0.6, 0.3],
+        g=["a"] * 4 + ["b"] * 4,
+    )
+    circle = _table(x=[0.3, 0.7], y=[0.35, 0.6], r=[0.1, 0.15])
+    arc = _table(x=[0.5, 0.5], y=[0.5, 0.5], r=[0.3, 0.3], start=[0.0, 0.5], end=[1.5, 2.5])
+    pie = _table(
+        x=[0.3, 0.3, 0.7, 0.7],
+        y=[0.5, 0.5, 0.5, 0.5],
+        value=[1.0, 2.0, 2.0, 1.0],
+        g=["a", "b", "a", "b"],
+    )
+    likert = _table(
+        item=["a", "a", "a", "b", "b", "b"],
+        n=[1.0, 2.0, 3.0, 3.0, 2.0, 1.0],
+        resp=["x", "y", "z", "x", "y", "z"],
+    )
+    # SIL-1231：居中堆叠 + 平滑基线的河流图。
+    stream = _table(
+        x=[0.1, 0.3, 0.5, 0.7, 0.9] * 2,
+        y=[0.2, 0.5, 0.4, 0.3, 0.1, 0.1, 0.2, 0.4, 0.5, 0.3],
+        g=["a"] * 5 + ["b"] * 5,
+    )
     return {
         # --- M3-2：空间几何 ---------------------------------------------------
         "sf": ggplot(sf_data) + registry.geom_sf(),
@@ -744,6 +773,8 @@ def _digest_plots() -> dict[str, object]:
         + registry.geom_rect(),
         "tile": ggplot(tile, aes(x="x", y="y")) + registry.geom_tile(),
         "raster": ggplot(tile, aes(x="x", y="y")) + registry.geom_raster(),
+        "image": ggplot(tile, aes(x="x", y="y"))
+        + registry.geom_image(_TINY_PNG, xmin=0, xmax=1, ymin=0, ymax=1),
         "polygon": ggplot(polygon, aes(x="x", y="y")) + registry.geom_polygon(),
         "ribbon": ggplot(ribbon, aes(x="x", ymin="ymin", ymax="ymax")) + registry.geom_ribbon(),
         "step": ggplot(step, aes(x="x", y="y")) + registry.geom_step(),
@@ -796,6 +827,32 @@ def _digest_plots() -> dict[str, object]:
         "function": ggplot(step, aes(x="x", y="y")) + registry.geom_function(stat="identity"),
         # SIL-866：默认 stat 是 `bin`（`geom_line(stat = "bin")` 的等价物）。
         "freqpoly": ggplot(freqpoly, aes(x="x", colour="g")) + registry.geom_freqpoly(bins=4),
+        # SIL-1221：独立 geom（bump / arc / pie / likert）。
+        "arc": ggplot(arc, aes(x="x", y="y", r="r", start="start", end="end"))
+        + registry.geom_arc(),
+        "bump": ggplot(bump, aes(x="x", y="y", colour="g")) + registry.geom_bump(),
+        "circle": ggplot(circle, aes(x="x", y="y", r="r")) + registry.geom_circle(fill="#4C78A8"),
+        "likert": ggplot(likert, aes(x="n", y="item", fill="resp")) + registry.geom_likert(),
+        "pie": ggplot(pie, aes(x="x", y="y", value="value", fill="g"))
+        + registry.geom_pie(radius=0.2),
+        # SIL-1234：图案填充 + 雷达（pattern 走 TilePattern，radar 走 npc 几何）。
+        "area_pattern": ggplot(area, aes(x="x", y="y"))
+        + registry.geom_area_pattern(pattern="stripe", pattern_fill="black"),
+        "bar_pattern": ggplot(bar, aes(x="cls", fill="g"))
+        + registry.geom_bar_pattern(pattern="crosshatch", pattern_fill="black"),
+        "tile_pattern": ggplot(point, aes(x="x", y="y"))
+        + registry.geom_tile_pattern(pattern="circle", pattern_fill="black"),
+        "radar": ggplot(
+            _table(
+                axis=["a", "b", "c", "d"] * 2,
+                value=[0.9, 0.6, 0.4, 0.8, 0.5, 0.9, 0.7, 0.3],
+                g=["p"] * 4 + ["q"] * 4,
+            ),
+            aes(x="axis", y="value", group="g", colour="g"),
+        )
+        + registry.geom_radar(),
+        # SIL-1231：stream（居中堆叠 + 平滑基线）。
+        "stream": ggplot(stream, aes(x="x", y="y", fill="g")) + registry.geom_stream(n_grid=32),
     }
 
 

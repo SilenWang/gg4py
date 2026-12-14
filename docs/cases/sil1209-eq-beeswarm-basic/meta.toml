@@ -1,0 +1,7 @@
+family = "geom-point"
+features = ["aes-mapping", "aes-grouping", "scale-limits", "theme-void"]
+ci = true
+title = "蜂群图：确定性列偏移（行 15）"
+source = "svglite:ggplot2 4.0.3 (R 4.5.3, svglite 2.2.2)"
+tolerance = { png = 0.02 }
+notes = "refs-ext（r-ggbeeswarm）尚未在 pixi.toml 声明，按计划 §2.1 退 T3：布局由显式贪心算法给出，参考图用 R 核心 geom_point 画同一份坐标；不重叠断言见 examples:sil1209 -- --check。"

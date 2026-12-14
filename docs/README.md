@@ -19,7 +19,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [`dev/layout.md`](dev/layout.md) | 目录职责、pixi 环境、全部任务索引（原 README 的开发部分） |
-| [`dev/release.md`](dev/release.md) | 0.1.0 的版本号规则、PyPI / prefix.dev 产物与自检、发布前要准备的凭据与已知限制 |
+| [`dev/release.md`](dev/release.md) | 版本号规则（三处对齐）、PyPI / prefix.dev 产物与自检、发布前要准备的凭据与已知限制 |
 | [`examples.md`](examples.md) | `examples/` 的六张参考图：做了什么、跳过了什么、缺口归口 |
 | [`notes/gates.md`](notes/gates.md) | 横切门禁 X1 / X5：`pixi run check` 由什么组成、每道门拦什么 |
 | [`notes/upstream.md`](notes/upstream.md) | 上游钉版（ggplot2 4.0.3 @ `cc1444c1`）与周 diff 口径 |
