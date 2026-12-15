@@ -38,12 +38,20 @@
 频道包 129 个文件（119 content + 10 metadata）；`release:check` 与
 `package:channel` 全绿，频道包测试环境里 `ggsave` 产出的 PNG 头校验通过。
 
-当前 0.1.1 的实测值（2026-12-08 发布，tag `v0.1.1`）：wheel 920,527 B（sha256
+0.1.1 的实测值（2026-12-08 发布，tag `v0.1.1`）：wheel 920,527 B（sha256
 `f51978daa72c83bb499ac4e3fd2318e2535372924279957f8d60052c4370ffbf`）、sdist
 858,634 B（sha256 `340cedab0a91b277dd46101cca8f4787e245dd1325fbc1f5ae38defe217f0211`）、
 频道包 722,159 B。两个文件都稳定可复现：在 `v0.1.1` 上重跑 `build:dist` 两次，
 字节数与 sha256 相同，且与 PyPI / GitHub Release 上已发布的附件逐字节一致。
 （频道包只对齐文件数——字节不可复现的原因见 §6。）
+
+当前 0.1.2 的实测值（tag `v0.1.2`，2026-12-16）：wheel 1,123,156 B（sha256
+`9ce42d006f78cea5630cb46b83e006b6cb0226babef0f5504b381e8c7e43fc15`）、sdist
+1,048,743 B（sha256 `211d069590c6146a847da7d0e2b740aa0f0e0db4b00cca3fa8acedebe83dbaf5`）、
+频道包 867,019 B、157 个文件（147 content + 10 metadata，比 0.1.1 多出的是
+SIL-1209 收口的模块）；`release:check`（wheel 装进空目录画 PNG、sdist 带齐 wheel 的
+134 个模块、`twine check`）与 `package:channel`（import + `pip check` + `ggsave` 出图
+PNG 头校验）全绿。
 
 ## 3. 频道包依赖的 skia-python
 
@@ -59,7 +67,7 @@
 channels = ["https://prefix.dev/sylens", "conda-forge"]
 
 [dependencies]
-gg4py = "0.1.1.*"
+gg4py = "0.1.2.*"
 ```
 
 （反过来，`skia-python` 有问题就去 Recipes 仓库改，不要在本仓库里绕。）
