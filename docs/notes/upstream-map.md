@@ -234,7 +234,7 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 
 | Python 模块 | 上游文件:行 | 上游符号 | 状态 | 依据 / 缺口 |
 | --- | --- | --- | --- | --- |
-| `ggcore.cli` | — | CLI 辅助：`unimplemented()` 占位与 `EXIT_NOT_IMPLEMENTED` | 已实现 | 上游无对应；真正的 `render` / `diff` 入口在 `ggskia.cli` / `ggdiff.cli`（`ggcore` 的 X1 白名单不放 skia / Pillow） |
+| `ggcore.cli` | — | CLI 占位退出码 `EXIT_NOT_IMPLEMENTED` | 已实现 | 上游无对应；真正的 `render` / `diff` 入口在 `ggskia.cli` / `ggdiff.cli`（`ggcore` 的 X1 白名单不放 skia / Pillow） |
 
 ## 刻意不做的格子
 

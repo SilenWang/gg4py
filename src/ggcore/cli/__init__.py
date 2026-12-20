@@ -10,14 +10,5 @@ IR 与案例适配层（`ggcore.plotspec`），比对器与光栅化留在包外
 
 from __future__ import annotations
 
-import sys
-
 # 占位实现的退出码：与 lint/测试失败（1）区分开，便于 CI 与脚本判断。
 EXIT_NOT_IMPLEMENTED = 3
-
-
-def unimplemented(tool: str, milestone: str, hint: str) -> int:
-    """打印“尚未实现”并返回占位退出码。"""
-    print(f"gg4py {tool}: not implemented yet ({milestone}).", file=sys.stderr)
-    print(f"  {hint}", file=sys.stderr)
-    return EXIT_NOT_IMPLEMENTED

@@ -83,12 +83,6 @@ grep -l 'data:image' docs/cases/*/expected.svg | wc -l   # 35
 这是 svglite 对部分 grob 的光栅回退（同一张图、同一次渲染产生；`geom-raster`、
 colourbar、图例版面等），不是任何外部图片素材。
 
-### 非第三方资产的零碎
-
-`git ls-files` 里还有 3 个 `*.orig`（`src/ggcore/axis_guide.py.orig`、
-`src/ggcore/geom/scene.py.orig`、`tools/upstream/snapshots.toml.orig`）：本地
-冲突备份，内容都是本仓库自己的源码，不涉及第三方。它们不属于本次范围，未删除。
-
 ## 不入库的构建期资产
 
 这些是“看起来像第三方二进制、但仓里没有”的部分，逐个核实过：
