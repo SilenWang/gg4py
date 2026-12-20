@@ -300,6 +300,10 @@ p = (
 
 ## 6. 边界
 
+另有两套色阶并存的 `new_scale_colour()` / `new_scale_fill()`（ggnewscale 的
+等价物）：`+ new_scale_colour()` 之后的图层另起一套 colour 标度，口径见
+[`../notes/scales.md`](../notes/scales.md) §13。
+
 - `limits` 越界默认变 NA（`oob="censor"`），构图期会给一条 `BuildWarning:
   Removed N rows ...`；要和上游 R 一样「裁掉并告知」，不要静默改数据。
 - 离散标度的 `NA` 本身是一个水平（排在最后），想让它有颜色就设 `na_value=`。

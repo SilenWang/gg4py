@@ -1,6 +1,6 @@
 # 画廊：三种看法（SIL-893）
 
-案例库有 532 条 case（`docs/cases/<case>/`），每条都有 R 产线画的 `expected.svg`。
+案例库有 549 条 case（`docs/cases/<case>/`），每条都有 R 产线画的 `expected.svg`。
 「看看它们长什么样」有三种成本完全不同的做法——按你手里有什么工具挑一条就行。
 
 ## 0. 三种看法
@@ -8,7 +8,7 @@
 | 想干什么 | 命令 | 需要什么 | 看到什么 |
 | --- | --- | --- | --- |
 | 只看参考图 | 直接打开 `docs/cases/<case>/expected.svg` | 浏览器 / 任意 SVG 查看器，**零构建** | R（ggplot2 4.0.3 + svglite）画的那一张 |
-| 看整本画廊 + 在浏览器里交互（hover / 图例开关） | `pixi run viewer:gallery && pixi run viewer:serve` | pixi（npm + tsc 由 `viewer:build` 管），**不需要 Chromium** | 532 张卡片的 `gallery.html`，点卡片进 viewer 真渲染 |
+| 看整本画廊 + 在浏览器里交互（hover / 图例开关） | `pixi run viewer:gallery && pixi run viewer:serve` | pixi（npm + tsc 由 `viewer:build` 管），**不需要 Chromium** | 549 张卡片的 `gallery.html`，点卡片进 viewer 真渲染 |
 | 跑像素验证 | `pixi run viewer:cases` | 额外要 Chromium：`pixi run viewer:browsers` | 逐条 `expected.svg` × viewer DOM SVG 的 resvg 像素差（pass / fail / error / skip） |
 
 三者的差别不是「同一件事的三种速度」，而是**验证**与**浏览**的分工：像素对拍必须
@@ -40,23 +40,23 @@ pixi run viewer:gallery -- --check-assets   # 额外核对资产没有空文件
 渲染 SVG 是本职；用 resvg 逐条光栅化 500+ 张会把生成时间从十几秒推到分钟级，而缩略图
 不承担验证职责。
 
-### 实测（本机，2026-11-08，532 条合法 case）
+### 实测（本机，2026-11-08，532 条合法 case；2026-12 已增至 549 条，口径相同）
 
 ```
-viewer:gallery: 532 张卡片 / 532 个 case（合法 case 总数 532）；缩略图 532 张，IR 532 份
+viewer:gallery: 532 张卡片 / 532 个 case（合法 case 总数 532；现为 549）；缩略图 532 张，IR 532 份
 viewer:gallery: gallery.html → web/viewer/dist/gallery.html（11.4 s）
 ```
 
 `time pixi run viewer:gallery` 含 `viewer:build` 与 pixi 启动共 13.3 s；资产
 `web/viewer/gallery/` 12 MB，`gallery.html` 204 KB。远低于 60 s，所以它挂在
 `pixi run check` 里（放在 `viewer:cases:ci` 之后，让 check 结束时 `dist/gallery.html`
-是全量 532 张卡片，而不是 CI 抽样的 28 张）。
+是全量 549 张卡片，而不是 CI 抽样的 28 张）。
 
 链接全量核对（`pixi run gallery:check`，逐条 GET 卡片 href / scene / 缩略图）：
 
 ```
 gallery:check: 链接 1596/1596 返回 200
-gallery:check: 卡片 532 个（合法 case 532 个）
+gallery:check: 卡片 532 个（合法 case 532 个；现为 549 个）
 gallery:check: 全部链接 200，卡片与 case 台账一致
 ```
 

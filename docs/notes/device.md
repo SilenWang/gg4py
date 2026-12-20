@@ -12,7 +12,7 @@ ggplot2 自己不做设备。
 - 用例：`tests/test_device.py`（三路冒烟 + 能力清单）、
   `tests/test_device_r_parity.py`（曲线纯函数对拍）、
   `tests/test_device_render_r_parity.py`（设备级真渲染对拍）、
-  `tests/test_grob_cases.py`（16 张快照）
+  `tests/test_grob_cases.py`（17 张快照）
 - 冒烟图：`pixi run cases:device` → `docs/cases/device-smoke/current/`
 
 M2-S2 新增两件事：
@@ -241,7 +241,7 @@ IR 不展平曲线（`docs/notes/ir.md` §4），设备按公式求值：
 
 两条旧基线因此重录（临时设备是 Catmull-Rom 近似 + 二次曲线近似）：
 `docs/cases/grob-xspline/baseline`、`docs/cases/grob-curve/baseline`。
-`lwd` 折算又把 16 张 `docs/cases/grob-*/baseline` 全部重录了一遍：有描边的 13 张
+`lwd` 折算又把当时的 16 张 `docs/cases/grob-*/baseline` 全部重录了一遍（现 17 张，多了 `grob-dash-lwd`）：有描边的 13 张
 像素变化，`grob-text` / `grob-text-rot` / `grob-raster` 不含描边、逐字节不变。
 
 M2-12 的 dash 口径（`DASH_UNIT = 4/3`，见 `docs/notes/viewer.md` §10.1）与
@@ -269,7 +269,7 @@ M2-12 的 dash 口径（`DASH_UNIT = 4/3`，见 `docs/notes/viewer.md` §10.1）
 | SVG 可 XML 解析且含 `<path` | `::test_svg_is_xml_and_has_paths_not_text` |
 | CJK 在 PDF 与 SVG 里都是 path | `::test_cjk_text_becomes_outlines_in_svg_and_pdf`（换一句标签，产物必须不同） |
 | 三路同一张手搓图（rect+line+text+CJK+旋转视口文字） | `pixi run cases:device`；PNG 进 PR |
-| 3 张已有 grob case 与快照像素一致 | `pixi run cases:grob --check`（16 张全绿；`grob-text` / `grob-text-rot` / `grob-rect` 逐字节一致） |
+| 3 张已有 grob case 与快照像素一致 | `pixi run cases:grob --check`（17 张全绿；`grob-text` / `grob-text-rot` / `grob-rect` 逐字节一致） |
 | 曲线与 R 4.5.3 的渲染一致（SIL-636） | `tests/test_device_render_r_parity.py`：PNG IoU ≥ 0.9、SVG 折线逐点 < 0.01 pt、拐角在 `y2` 侧 |
 | `lwd` 与 R 同宽（SIL-636） | `::test_stroke_width_matches_r_at_150_ppi`（`lwd = 6` → 10 px） |
 | 坏 blob 干净失败、PDF 不段错误（SIL-636） | `tests/test_device.py::test_bad_raster_blob_fails_cleanly_in_every_backend`（子进程，返回码 2） |
@@ -294,7 +294,7 @@ M2-12 的 dash 口径（`DASH_UNIT = 4/3`，见 `docs/notes/viewer.md` §10.1）
 pixi run test                                   # 含 tests/test_device*.py
 pixi run cases:device                           # 三路冒烟图 → docs/cases/device-smoke/current/
 pixi run cases:device --check                   # 只验验收条目
-pixi run cases:grob --check                     # 16 张 grob 快照
+pixi run cases:grob --check                     # 17 张 grob 快照
 pixi run -e refs refs:device                    # 曲线对拍夹具（需要 R 环境）
 pixi run -e refs refs:device-render             # 设备级渲染夹具（R 真画 PNG + 设备坐标折线）
 pixi run render --scene <file.ggir.cbor> --out x.png

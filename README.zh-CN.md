@@ -2,8 +2,8 @@
 
 Python 下对 **ggplot2 4.0.3** 的对等复刻：图形语法从零实现，自带 IR 与渲染器（桌面走
 skia，出 PNG / SVG / PDF；浏览器走 TypeScript 直接生成 DOM SVG）。它不是 matplotlib /
-plotnine 之类的「语法封装」——内核只依赖 `numpy`，画出来的东西由自己的几何、标度、主题
-与设备一步步算出来。
+plotnine 之类的「语法封装」——内核只依赖 `numpy`、`contourpy`、`cbor2` 三个包，画出来的
+东西由自己的几何、标度、主题与设备一步步算出来。
 
 English version: [README.md](README.md)
 
@@ -48,7 +48,9 @@ gg4py.ggsave(p, "first-plot.png", width=6, height=4, dpi=150)
 ## 能画什么
 
 下面四张图各自是一个独立的 `plot.py`，只用了 gg4py 自己（`pixi run examples:<名字>` 可
-原样重画）。没画出来的参考图、以及它们缺什么能力，记在
+原样重画）。另有 `examples/sil1209/`：SIL-1209 的 107 例等价写法（布局 / 扩展 geom /
+`new_scale_*` / ggthemes 等），逐例索引见 [`docs/notes/sil1209-examples.md`](docs/notes/sil1209-examples.md)，
+用 `pixi run examples:sil1209` 重画。没画出来的参考图、以及它们缺什么能力，记在
 [`docs/examples.md`](docs/examples.md)。
 
 **[热图](examples/heatmap/plot.py)** —— `geom_tile` 铺 12 个月 × 8 年的合成气温，
@@ -75,16 +77,19 @@ gg4py.ggsave(p, "first-plot.png", width=6, height=4, dpi=150)
 
 | 层 | 职责 |
 | --- | --- |
-| `src/ggcore/` | 语法核心：aes、stat、geom、标度、坐标、分面、guide、主题。纯 Python + numpy，不依赖 pandas，也不依赖任何绘图库；同一份代码能在 Pyodide 里跑。 |
+| `src/ggcore/` | 语法核心：aes、stat、geom、标度、坐标、分面、guide、主题、布局。纯 Python + numpy（另用 contourpy、cbor2），不依赖 pandas，也不依赖任何绘图库；同一份代码能在 Pyodide 里跑。 |
 | IR（`ggcore.ir`） | 已解析的几何，float32 缓冲区 + canonical CBOR。内核与所有渲染器之间唯一的交接格式。 |
-| `src/ggio/` | 输入适配：pandas / Arrow / dict of arrays → 同一张列式表。 |
+| `src/ggio/` | 输入适配：pandas / Arrow / dict of arrays → 同一张列式表（另有 `csv.py`、`image.py`）。 |
 | `src/ggskia/` | skia-python 设备 → PNG / SVG / PDF，桌面与服务端渲染走这条腿。 |
+| `src/ggshape/` | HarfBuzz 字形整形，在 ggcore 之外（X1 白名单不放 `uharfbuzz`）。 |
+| `src/gg4py/` | 面向用户的顶层入口：把 `ggcore.plot` 的注册表投影到 `gg4py`，并惰性加载 `ggsave`。 |
 | `web/viewer/` | 浏览器查看器：TypeScript 直接生成 DOM SVG，零 wasm、零打包器。 |
 | `web/editor/` | 浏览器代码编辑器：CodeMirror 6 + Pyodide 执行 + 同一个 DOM SVG 渲染器，导出 SVG / PNG / JPG。一个静态页面，无后端（[docs/notes/editor.md](docs/notes/editor.md)）。 |
+| `web/runtime/` | 浏览器 Pyodide 运行时页：Service Worker、worker 与 demos（[docs/notes/pyodide.md](docs/notes/pyodide.md)）。 |
 | `src/ggdiff/` | 对拍：R 参考图 × 实测图，统一用 resvg 栅格化，比像素也比墨量。 |
 
 这些边界不是口头约定：X1 门禁把 `ggcore` 能 import 的包限制在标准库 / numpy /
-contourpy 之内；同一张图在 CPython 与 Pyodide 上产出的 IR 逐字节相同；渲染结果
+contourpy / cbor2 之内；同一张图在 CPython 与 Pyodide 上产出的 IR 逐字节相同；渲染结果
 与 ggplot2 4.0.3 自己生成的 311 份上游 SVG 快照逐张比对，浏览器查看器的 DOM 输出也纳入
 同一套对拍。
 

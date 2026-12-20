@@ -8,7 +8,7 @@
 
 - 代码：`src/ggcore/grobs.py`
 - 用例：`tests/test_grobs.py`（构造 / 遍历 / 契约）、`tests/test_grob_cases.py`
-  （16 张快照）
+  （17 张快照）
 - 快照：`docs/cases/grob-*/`，`pixi run cases:grob` 重生成
 - 下游：IR（`docs/notes/ir.md` 的 18 种节点）与 M0-8 的 Device
 
@@ -297,7 +297,7 @@ ggplot2 的 `geom_path` 是按组传标量 gp 的，碰不到这条。
   `外层格::子表名::子表格` 在 gg4py 里是 `外层格::子表格`（少一层）——量尺寸不依赖
   这一层，只是路径名少一段。
 
-## 10. 快照：16 张，和一台临时设备
+## 10. 快照：17 张，和一台临时设备
 
 `docs/cases/grob-<name>/case.json` + `baseline/<case>.png`，`pixi run cases:grob`
 重生成、`--check` 只比对。链路与正式渲染**一致到 IR 为止**：
@@ -310,7 +310,7 @@ case.json → grob 树 → scene()（场景遍历）→ Scene（float64）→ to
 也就是说快照验证的是遍历结果**加写 IR 这一步**（坐标、gpar、裁剪、顺序、节点分组）
 加设备本身，不是另一套几何计算。画图的是 M0-8 的
 `ggskia.SkiaRasterDevice`（`docs/notes/device.md`），输入同一份 `ir.Scene`（§7.2），
-所以快照同时也是设备的回归资产：16 张 `pixi run cases:grob --check` 全绿。
+所以快照同时也是设备的回归资产：17 张 `pixi run cases:grob --check` 全绿。
 
 临时设备在 M0-8 落地时退休，它当初的几处近似如下（现在都有真实现）：
 
@@ -330,11 +330,12 @@ case.json → grob 树 → scene()（场景遍历）→ Scene（float64）→ to
 是懒解码，它引用的是那份 `bytes`；字节对象先死掉再 `toarray()` 会安静地读出一片
 0。所以 `decode()` 必须让 bytes 与 image 在拷贝时都活着（见 `grob_cases.decode`）。
 
-案例清单（16 张）：13 种可绘制原语各一张——`rect` / `circle` / `lines` /
+案例清单（17 张）：13 种可绘制原语各一张——`rect` / `circle` / `lines` /
 `segments` / `polyline` / `polygon` / `path` / `points` / `text` / `raster` /
 `xspline` / `bezier` / `curve`——加 `clip`（`clipPath`）、`null`
-（`nullGrob` + `zeroGrob` + gtable + `gTree + childrenvp`），以及 `text-rot`
-（文本旋转合成，§7.1 的 A / A' / B）。`tests/test_grob_cases.py` 的
+（`nullGrob` + `zeroGrob` + gtable + `gTree + childrenvp`）、`text-rot`
+（文本旋转合成，§7.1 的 A / A' / B）与 `dash-lwd`（`lty = dashed` 的段长 × lwd
+边界，`lwd < 1` 按 1 算）。`tests/test_grob_cases.py` 的
 `EXPECTED_KINDS` 把名单钉死：加原语必须加案例。
 
 ## 11. 刻意不复制 / 不支持

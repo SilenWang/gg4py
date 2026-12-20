@@ -116,7 +116,7 @@ def build():
 `scale_*()`）；不合规时该 case 以 `render 退出 2` 判红，消息里带具体原因。
 
 **适配层形态**当前支持的 `geom`（与 `tools/refs/cases_ref.R` 一一对应；语法层形态
-支持注册表里的全部 29 个 geom）：
+支持注册表里的全部 62 个 geom）：
 
 | geom | 参数 | R 侧等价物 |
 | --- | --- | --- |
@@ -210,7 +210,7 @@ case 数 / 红数，并在开头直接指向 `matrix.md`。
 位置 × 方向 × 个数 16 格）的声明与 `tests/test_cases_matrix_combos.py` 共用同一份
 `required_combos`，`cases:matrix` 会把每格的 `已覆盖 / 格子` 打在 `matrix.md` 里。
 
-`report.md` 不受行数限制：上游验收资产是 314 份 SVG，案例库必然超过几十个，按行数
+`report.md` 不受行数限制：上游验收资产是 311 份 SVG，案例库必然超过几十个，按行数
 截断会把逐 case 表和「需要修的 case」整节切掉，红名单就没人看得到。CI 的 publish
 summary 步骤目前直接贴完整 `report.md`；需要 ≤60 行的短版本时用
 `pixi run cases:matrix --summary`（`render_summary()`：结论 + 红名单，只截名单尾部并
@@ -408,10 +408,11 @@ pixi run cases:viewport --check  # 只和仓库里的 baseline 比对
 
 **grob 快照**（M0-6）：规格字段 `"kind": "grob"`，一种原语一张，由
 `tools/cases/grob_cases.py` 走 `grob → 场景遍历 → IR → 临时 skia 设备` 画图
-（16 张：13 种可绘制原语各一张 `grob-rect` / `-circle` / `-lines` / `-segments` /
+（17 张：13 种可绘制原语各一张 `grob-rect` / `-circle` / `-lines` / `-segments` /
 `-polyline` / `-polygon` / `-path` / `-points` / `-text` / `-raster` / `-xspline` /
-`-bezier` / `-curve`，加 `-clip`（`clipPath`）、`-null`（`nullGrob` + gtable）与
-`-text-rot`（视口旋转 + `rot` 的合成）。口径见 `docs/notes/grobs.md` §10。
+`-bezier` / `-curve`，加 `-clip`（`clipPath`）、`-null`（`nullGrob` + gtable）、
+`-text-rot`（视口旋转 + `rot` 的合成）与 `-dash-lwd`（虚线 `lty=dashed` 的段长 × lwd
+边界）。口径见 `docs/notes/grobs.md` §10。
 
 `grob-text-rot` 是 SIL-634 的回归资产：`A`（视口 20° + `rot = 0`）与 `A'`
 （无旋转视口 + `rot = 20`）必须同向，`B`（`rot = 40`）比它们再转 20°。

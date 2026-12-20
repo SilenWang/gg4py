@@ -174,7 +174,7 @@ pixi run audit:gallery fig17
   ggstream / ggExtra / ggraph / treemapify / circlize / PROJ 一律不引入；这类图只给
   本体等价写法（§4），不实现同名 API。`docs/examples.md` 的两张跳过项同理。
 - 「可画」不等于「与 R 像素一致」：35 张没有参考图，像素判据仍由 `docs/cases/` 的
-  166 条 case 与 M2-10 的 314 份上游快照承担。
+  166 条 case 与 M2-10 的 311 份上游快照承担。
 - 缺口只登记进 SIL-715，不另建清单；后续按该 issue 的「追加规则」在对应 case 的
   `meta.toml` 里写 `ci = false` + issue key。
 

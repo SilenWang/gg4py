@@ -1,8 +1,9 @@
 # `geom_*`：几何对象
 
-几何对象决定「一行数据画成什么」。名字与 ggplot2 4.0.3 的 `NAMESPACE` 一致（51 个
+几何对象决定「一行数据画成什么」。名字与 ggplot2 4.0.3 的 `NAMESPACE` 一致（62 个
 注册名，覆盖上游 53 个 `geom_*` 导出；`geom_sf_text` / `geom_sf_label` 是图层组合，
-只在 `gg4py` 的公开命名空间里，见 [`r-to-python.md`](r-to-python.md) §4）。完整清单：
+只在 `gg4py` 的公开命名空间里，见 [`r-to-python.md`](r-to-python.md) §4；另有 11 个
+gg4py 扩展 geom，见 §11）。完整清单：
 
 | 族 | 名字 |
 | --- | --- |
@@ -14,6 +15,7 @@
 | 参考线 | `geom_abline` `geom_hline` `geom_vline` |
 | 统计快捷 | `geom_smooth` `geom_quantile` `geom_function` `geom_qq` `geom_qq_line` |
 | 空间 | `geom_sf` `geom_sf_text` `geom_sf_label`（见 [`sf.md`](sf.md)） |
+| 扩展（SIL-1209 起） | `geom_stream` `geom_bump` `geom_arc` `geom_circle` `geom_pie` `geom_likert` `geom_radar` `geom_image` `geom_area_pattern` `geom_bar_pattern` `geom_tile_pattern`（见 §11） |
 
 通用参数（所有 `geom_*()` 都收）：`mapping=`、`data=`、`stat=`、`position=`、
 `inherit_aes=`、`show_legend=`，其余 `**params` 是该几何自己的参数（`size` /
@@ -368,3 +370,25 @@ p = (
 - 2D 族里 `geom_bin2d` / `geom_bin_2d` 等别名共用同一个实现；两个名字都注册。
 - `geom_point(max_points=N)` 是 gg4py 扩展（按行号等距降采样），用于 10 万点以
   上的散点；默认不降采样（`docs/notes/performance.md`）。
+
+## 11. 扩展 geom（SIL-1209 起）
+
+这 11 个是 gg4py 在 ggplot2 4.0.3 之外新增的几何对象（上游 `NAMESPACE` 里没有同名
+项，所以不进 `api:coverage` 的分母）：
+
+| geom | 用途 | 口径 |
+| --- | --- | --- |
+| `geom_stream()` | 河流图（居中堆叠 + 平滑基线） | [`../notes/stream.md`](../notes/stream.md) |
+| `geom_bump()` | 排名变化图的弯头连线（逐段 logistic） | [`../notes/sil1209-examples.md`](../notes/sil1209-examples.md) B2-GEOM |
+| `geom_arc()` / `geom_circle()` | 数据坐标的弧 / 圆 | 同上（B2-GEOM） |
+| `geom_pie()` | 按 `(x, y)` 分组的饼图 | 同上（B2-GEOM） |
+| `geom_likert()` | 中性类别居中 + 0 中线 | 同上（B2-GEOM） |
+| `geom_radar()` | 雷达图（极坐标路径） | 同上（B3-GEOM） |
+| `geom_image()` | 在数据坐标矩形里贴一张位图 | 同上（B3-IMAGE） |
+| `geom_area_pattern()` / `geom_bar_pattern()` / `geom_tile_pattern()` | 图案填充三件套 | 同上（B3-GEOM） |
+
+布局类组件（treemap / tree / heatmap / venn / pack / pairs / network / chord /
+sankey / edge / voronoi / textpath）不是 geom：它们输出坐标表，再用现有
+`geom_rect()` / `geom_polygon()` / `geom_segment()` / `geom_text()` 画；口径见
+[`../notes/layout.md`](../notes/layout.md)，示例索引见
+[`../notes/sil1209-examples.md`](../notes/sil1209-examples.md)。

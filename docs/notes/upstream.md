@@ -6,7 +6,7 @@
 - repo: tidyverse/ggplot2
 - tag: `v4.0.3`
 - commit: cc1444c10edb87650fbe0cb31d56f0da1a255634
-- 参考资产：上游 314 份 SVG 快照 + 146 个测试
+- 参考资产：上游 311 份 SVG 快照 + 146 个测试
 - 取数校验：`git ls-remote https://github.com/tidyverse/ggplot2.git 'refs/tags/v4.0.3*'`
 
 ## 为什么钉 commit 而不是 tag
