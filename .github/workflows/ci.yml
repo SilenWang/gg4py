@@ -6,8 +6,13 @@ on:
     # SIL-835：PR 只对「改到 CI 会读的东西」的改动跑门禁。门禁内容（三个 job、
     # `pixi run check` 的依赖任务）一个字没动，收窄的只有触发范围。
     #
-    # 排除项只有三类：`docs/**`（默认）、根目录 `*.md`、`LICENSE`。
-    # 下面这些 docs 路径看似文档，实际被 CI 读取/校验，必须仍然触发：
+    # SIL-1137 修掉漏项：`docs:fences:check` 扫全仓 Markdown 的代码围栏，任一 md 都
+    # 是它的输入；`docs:guide:check` 读 `docs/guide/**`、`docs:upstream-map:check` 读
+    # `docs/notes/upstream-map.md`、`examples:*parity*:check` 读 `docs/notes/sil1209-*parity.md`
+    # ——这几类原来都在 `docs/**` 排除里，改了不跑 CI。现在所有 `*.md` / `**/*.md`
+    # 都重新包含进来。
+    #
+    # 非 md 的 docs 路径仍按原来点名：
     #   docs/cases/**                     案例三文件 + matrix.md，`cases:matrix:check` 与全部渲染门禁
     #   docs/spike/**                     度量语料 `corpus/labels_200.json`（gate:metrics）、
     #                                     E1/E2 实验脚本（gate:pyodide、tests 会读）
@@ -18,14 +23,15 @@ on:
     #   docs/notes/extension.md           文档里的代码块就是 doctest，tests 直接执行
     #   docs/notes/viewer-parity.md       parity 报告必须与实测一致
     #                                     （viewer:parity:report:check:measure，SIL-1017）
-    # 其余 docs/**（`docs/notes/` 的纯 prose、`docs/spike/**/report.md` 等）不触发；
-    # `docs/notes/snapshot-tiers.md` 也在其中——`tiers:check` 只读 meta.toml 的档位声明，
-    # 不读这份生成物（若将来给它加新鲜度门禁，记得把它加进例外）。
+    # 其余 docs/**（非 Markdown 的纯 prose 之外文件）不触发；`docs/notes/snapshot-tiers.md`
+    # 的 tiers:check 仍只读 meta.toml，改它也会因 `**/*.md` 而跑一遍 `docs:fences:check`。
     paths:
       - "**"
       - "!docs/**"
       - "!*.md"
       - "!LICENSE"
+      - "*.md"
+      - "**/*.md"
       - "docs/cases/**"
       - "docs/spike/**"
       - "docs/notes/snapshot-inventory.md"
