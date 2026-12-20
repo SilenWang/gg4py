@@ -68,7 +68,7 @@ Documentation = "https://github.com/SilenWang/gg4py/blob/main/docs/README.md"
 path = "src/ggcore/__init__.py"
 
 [tool.hatch.build]
-# `src/*.py.orig` are editor leftovers, not part of the distribution.
+# Editor conflict backups (`*.orig`) never belong in a build.
 exclude = ["**/*.orig"]
 
 [tool.hatch.build.targets.wheel]
