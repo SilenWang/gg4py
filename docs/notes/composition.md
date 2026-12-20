@@ -136,7 +136,7 @@ patchwork 1.3.2 的 `plot_table()` = `ggplotGrob()` + `add_strips()`：单面板
   patchwork 一样**不保证**对齐。
 
 `plot_layout(panel_box=…)` 与 `scene_from_build(panel_box=…)` 是新增的可选参数，
-默认 `None` 时逐值保持旧行为（532 份 `expected.svg` 不受影响）。
+默认 `None` 时逐值保持旧行为（当时 532 份 `expected.svg` 不受影响；现为 549 份）。
 
 ## 5. 与 patchwork 1.3.2 对拍
 

@@ -18,8 +18,13 @@
 | `pixi run snapshots:report:check` | `tools/upstream/snapshots.py --check-report` | 清单没重生成；或表头 / burndown 逐簇相加 / `snapshots.toml` 的 group owner / `matrix.md` 的上游快照表四处口径对不上（SIL-822） | 单条 owner 移交 m3 但 group owner 还写 m2-closeout |
 | `pixi run tiers:check` | `tools/cases/snapshot_tiers.py` | 某个 case 声明的容差超过它所在文本负载档位的上限（SIL-745 #3） | `text-light` case 写 `tolerance = { png = 0.05 }` |
 | `pixi run viewer:parity:report:check` | `tools/viewer/parity.py --check-report` | `docs/notes/viewer-parity.md` 与 `docs/cases` 实测不同源，或结论行 / 失败名单 / 机读摘要任一处被手改（SIL-1017）；CI 里跑 `:check:measure` 再加一层真跑逐条比对 | 报告还写着 82 条、清单已经 532 条；或把 `pass 513` 改成 `pass 532`；或把一条失败一致地改写成通过 |
+| `pixi run docs:fences:check` | `scripts/check_doc_fences.py` | 全仓 Markdown 的代码围栏未闭合，或代码块里出现被吞的二级标题（SIL-1238） | 少写一行闭合围栏、后续章节整段被渲染成代码块 |
+| `pixi run examples:parity:check` | `tools/viewer/examples_parity.py --check` | `docs/notes/sil1209-examples-parity.md` 与 B2 33 例清单 / 计数不同源（SIL-1236） | 手改报告里的 pass 数或删掉一条失败 |
+| `pixi run examples:sil1209:b3-dual:check` | `tools/viewer/examples_parity_b3.py --check` | `docs/notes/sil1209-b3-parity.md` 与 B3 49 例清单不同源（SIL-1240） | 同上 |
+| `pixi run examples:sil1209:t2-refs:check` | `tools/refs/layout_refs.py --check` | `examples/sil1209/refs/` 的 T2 参考值 / 清单过期（SIL-1236） | 改了参考数据没重生成清单 |
+| `pixi run examples:sil1209:b3-refs:check` | `tools/refs/b3_refs.py --check` | `docs/notes/sil1209-b3-evidence.md` 对应的 B3 证据腿与参考值不同源（SIL-1240） | 手改证据数字 |
 
-`pixi run check` = `lint` + `test` + 几道门全部。
+`pixi run check` = `lint` + `test` + 上表全部门禁 + 文档 / 示例门禁（共 54 个依赖任务；文档相关的 `docs:fences:check` / `docs:guide:check` / `docs:theme:check` / `docs:upstream-map:check` 与 22 个 `examples:*:check` 也在里面）。
 
 ### API 覆盖率（SIL-745）
 
@@ -46,7 +51,7 @@ X5 指的就是上表第 4 行（`gate:metrics`）：HarfBuzz 与 CanvasKit 对�
 
 - 标准库（`sys.stdlib_module_names`，外加 `__future__`）
 - `numpy`（计算内核）
-- `cbor2`（IR 的二进制编码；目前未引入，先放行）
+- `cbor2`（IR 的二进制编码；`pyproject.toml` 的硬依赖，CPython 侧用它；Pyodide 没有轮子，回落 `ggcore.ir._cbor`）
 - `contourpy`（等值线 / 等值带的 marching-squares 内核，M2-6 起；见下节）
 - `ggcore` 自身
 
@@ -136,7 +141,7 @@ Pyodide 里也要跑的纯 Python 内核，DataFrame-like 输入在边界处转�
 
 `src/ggcore/` 里禁止 `json.dumps` / `json.dump` / `json.JSONEncoder` /
 `from json import dumps` / `orjson.dumps` / `.to_json()`。IR 的 bulk 数据必须是
-float32 缓冲 + CBOR：314 份快照的规模下，逐元素 JSON 的体积与耗时都不达标。
+float32 缓冲 + CBOR：311 份快照的规模下，逐元素 JSON 的体积与耗时都不达标。
 需要 JSON 的地方（例如 web 端读取配置）放在包外。
 
 模块别名算同一个东西：`import json as j` 之后 `j.dumps(...)` /
@@ -201,10 +206,10 @@ scene，比较 stdout（`digest` / `bytes` / `plot_digest`）。两份载荷：
 
 **负向对照**：`pixi run gate:libm-noise:selftest`（挂进 `check`）把 libm 输出整体
 放大 1e-4（`libm_noise.libm_bias()`，远超 IR 的量化网格 1e-8 / 1e-5），断言至少
-一条 case 漂移——实测 351/530 条。一个永远绿的噪声门禁和「什么都没比」是同义词，
+一条 case 漂移——实测 351/530 条（SIL-864 收口时口径）。一个永远绿的噪声门禁和「什么都没比」是同义词，
 所以这道对照和 `gate:pyodide:selftest` 一起留在 `check` 里。
 
-当前数字（SIL-864 收口时）：530 条 case、三种模式 × seed 7，0 条漂移。把 seed 从
+SIL-864 收口时：530 条 case、三种模式 × seed 7，0 条漂移（现为 549 条）。把 seed 从
 「两个等价类」扩到 8 个等价类**没有**引入新的不稳，所以没有动任何阈值。
 
 ## 手测一次门禁是否真的会拦

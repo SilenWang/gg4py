@@ -194,6 +194,10 @@ p = (
 
 ## 8. 边界
 
+单面板纵向断轴是 opt-in 的 `coord_break(y=[...])`：把中间一段 y 区间挖掉、压成两段
+等高的面板（断口在 y 轴外沿画斜线，刻度与网格自动消失），示例见
+`examples/sil1209/coord_break.py`；不写它时走原来的 `coord_cartesian()` 路径。
+
 - 每个坐标系认的参数是**白名单**，多余参数直接报错（`CoordError` 带可用列表）。
 - `coord_polar()` / `coord_radial()` 与 `facet_wrap(space="free")` 一起用会报错：
   上游 4.0.3 在 `init_gtable()` 里自己失败，gg4py 不静默出非正圆面板。

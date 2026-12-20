@@ -17,6 +17,11 @@ pixi run examples:heatmap            # 重画 examples/heatmap/{heatmap.png,heat
 下面六张参考图都是 ggplot2 画的。规则是「现在能做到的画出来，做不到的写清缺什么」，
 不做等价物之外的替代、不为了凑数放宽标准。
 
+另有 `examples/sil1209/`（SIL-1209，三批共 107 例等价写法）：布局、扩展 geom、
+`new_scale_*`、ggthemes 等组件的示例合集，同一份 `plot.py` + `sil1209.{png,svg}`
+契约入库；逐例索引见 [`notes/sil1209-examples.md`](notes/sil1209-examples.md)，
+见下文 §4。
+
 | # | 参考 | 结果 |
 | --- | --- | --- |
 | 1 | [Chord diagram](https://www.data-to-viz.com/graph/chord.html) | **跳过**：本体没有弦图布局（见 §2.1） |
@@ -114,3 +119,27 @@ ggplot2 的写法。
 2. **`facet_wrap` 的面板顺序取决于分面列的 level 顺序**：单个数据源时按升序，多图层
    时按层内出现顺序拼接，所以上面 §2.2 的矩阵排不出 `a|a, a|b …` 的行优先顺序，只能
    靠构造数据顺序去凑。归口：SIL-715 / facet 版式。
+
+## 4. `examples/sil1209/`：SIL-1209 的 107 例
+
+`examples/sil1209/` 是 SIL-1209「117 缺失模块」三批收口的示例合集（107 例，按组件分区）：
+
+- 批 1（23 例）：等价标注写法 `eq_anno.py`（11 例）与等价 geom 写法 `eq_geoms.py`（12 例）；
+- 批 2（33 例）：布局 `treemap` / `tree` / `heatmap` / `venn` / `pack` / `pairs` 与独立
+  geom `bump` / `arc` / `pie` / `likert`；
+- 批 3（49 例）：`label` / `rich` / `network` / `signif` / `new_scale` / `pattern` /
+  `radar` / `stream` / `voronoi` / `edge` / `sankey` / `ggthemes` / `chord`。
+
+逐例索引（行号、函数、图形、档位）见 [`notes/sil1209-examples.md`](notes/sil1209-examples.md)；
+双渲染器对拍报告见 [`notes/sil1209-examples-parity.md`](notes/sil1209-examples-parity.md)（B2 33 例）
+与 [`notes/sil1209-b3-parity.md`](notes/sil1209-b3-parity.md)（B3 49 例）；证据腿台账见
+[`notes/sil1209-b3-evidence.md`](notes/sil1209-b3-evidence.md)。重画面廊：
+
+```bash
+pixi run examples:sil1209            # 107 例逐例写 out/，并把画廊写进 sil1209.{png,svg}
+pixi run examples:sil1209:check      # B1-EQ-GEOM 的 IR 预算检查
+pixi run examples:parity:check       # B2 33 例双渲染器报告同源检查
+```
+
+画廊资产 `examples/sil1209/sil1209.{png,svg}` 的宽度 ≤ 1200 px、PNG ≤ 300 KB，与 §1 的四张
+单图示例同一口径。

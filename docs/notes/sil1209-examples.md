@@ -1314,3 +1314,50 @@ pixi run examples:sil1209:chord -- --emit-data .pixi/sil1209-data
 
 行 31 / 34 是 `wrap_plots()` 的组合图，IR 预算按面板求和（`Patchwork` 不走
 `build_scene()`）；出图仍是整张组合图。
+
+## B2-VENN · 集合交集布局（5 例，SIL-1215）
+
+代码 `examples/sil1209/layout_venn.py`；布局在 `src/ggcore/layout/venn.py`，坐标契约与算法
+写在 [`layout.md`](layout.md) §5。5 例都只用布局表 + 现有 `geom_polygon` / `geom_rect` /
+`geom_point` / `geom_segment` / `geom_text` 画，内核零改动：
+
+| 行 | 原例（R Graph Gallery / SRplot） | 函数 | 图形 |
+| ---: | --- | --- | --- |
+| 106 | UpSet plot（4 集合） | `plot_106` | 13 个非空交集的 UpSet 柱 + 点阵 |
+| 119 | UpSet plot（7 集合，> 6 组） | `plot_119` | 同上，7 集合 / 17 个交集 |
+| 126 | Venn diagram（3 集合比例圆） | `plot_126` | 3 圆解析解，面积 ∝ 计数 |
+| 129 | Flower plot（8 样本 + core） | `plot_129` | 8 花瓣 + 中心圆 |
+| 147 | ChowRuskey venn diagram（4 集合） | `plot_147` | 15 个矩形区域按位递归切分 |
+
+- 档位 **T3**（T2 像素参考不可比：UpSetR 柱位 / VennDiagram Euler 近似 / plotrix 不在清单 /
+  Chow-Ruskey 无 R 包），断言是计数 / 面积 / 确定性，详见 `layout.md` §5.8。
+- 输入集合是固定夹具（`_sets_from_regions()`），`pixi run examples:sil1209:venn:check` 与
+  `tests/test_layout_venn.py` 逐位核对区域计数与面积。
+
+## B2-PAIRS · n×n 散点矩阵（1 例，SIL-1219；行 5）
+
+代码 `examples/sil1209/layout_pairs.py`；布局在 `src/ggcore/layout/pairs.py`，口径见
+[`layout.md`](layout.md) §7。上游是 `Correlogram with the car package`：6 个数值变量
+（mpg / disp / hp / drat / wt / qsec）铺 6×6 矩阵，对角线标变量名，行列共享范围。
+
+- 只做组合接线：格子几何 / 共享范围来自 `pairs_layout()` / `pairs_ranges()`，拼接复用
+  `wrap_plots()` / `plot_layout()` / `align_scales()`；不新增内核 API。
+- 有意降级：对角线用变量名（等价 `scatterplotMatrix(diagonal = FALSE)`），不画 car 默认的
+  对角线密度与 smooth/ellipse 回归线——那些会破坏「同行/同列共享范围」契约。
+- 档位 **T3**：`ggpairs()` 的默认语义与 car 口径不是同一张图，无共同像素基准；断言是 36 格
+  边界（宽高最大偏差 0.000e+00 pt）、行列共享范围、标注放得下（`examples:sil1209:pairs:check`）。
+
+## B3-IMAGE · 图片背景 + 数据图层（1 例，SIL-1214；行 6）
+
+代码 `examples/sil1209/image_bg.py`；图片入口 `ggio.image.read_image()`（只认容器头，不解像素），
+`geom_image()` / `annotation_raster()` 把 `bg.png`（16×12，由 `make_bg.py` 生成）铺到数据坐标的
+`0..4 × 0..3` 矩形上，再叠 `geom_line()` + `geom_point()`。图片范围参与标度训练，所以自带坐标
+范围。设计稿见 `docs/notes/upstream-map.md` 的 `ggcore.geom.image` 行与
+`docs/cases/sil1209-image-bg/` 三文件 case。
+
+## B3-COORD-BREAK · 单面板断轴（1 例，行 152）
+
+代码 `examples/sil1209/coord_break.py`；`coord_break(y=[(lo, hi)])` 是 opt-in 能力：把 y 轴的
+一段区间挖掉、压成两段等高的面板，断口在 y 轴外沿画平行斜线，刻度与网格线在断口内自动消失。
+示例是 6 组柱子的低/高两个量级（断口 `(300, 900)`）。不写 `coord_break()` 的图完全走
+`coord_cartesian()` 原路径。产物：`out/coord-break.{svg,png}`。

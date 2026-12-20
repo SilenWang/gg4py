@@ -324,7 +324,7 @@ null 面板行，`titled` 合计 **0.1012cm**（tag 0.0136 + title 0.0136 +
 subtitle 0.0169 + xlab-b 0.0169 + caption 0.0201 + axis-b 0.0201）。
 所以别把非 null 记录的容差一起放宽：固定行 / 列实测只差 0.0201cm，0.05cm 足够
 抓住 1mm 级的真实结构错。要收掉这 0.02cm 得让 gtable 的文字行按上面那条直线
-算，是独立改动；**不要**顺手改 `TEXT_LINE_EM`（会动 532 份 `expected.svg`）。
+算，是独立改动；**不要**顺手改 `TEXT_LINE_EM`（会动全部 `expected.svg`，现为 549 份）。
 
 `coord_fixed(ratio = 2)` 的整页表是 `respect = TRUE` + 面板行 `2null` / 面板列
 `1null`（与 R 的 `g$respect` 和 heights 实测一致），比例来自

@@ -42,8 +42,11 @@
 | [`notes/coord.md`](notes/coord.md) | 坐标：面板范围、expand、clip、等比例、极坐标 |
 | [`notes/facet.md`](notes/facet.md) | 分面：`facet_null` / `facet_wrap` / `facet_grid` 的布局与标度 |
 | [`notes/guide.md`](notes/guide.md) | 图例与主轴：legend / colourbar / bins / axis guide |
-| [`notes/theme.md`](notes/theme.md) | 主题：元素树、继承、`rel()`、四套内置主题的逐元素解析值 |
+| [`notes/theme.md`](notes/theme.md) | 主题：元素树、继承、`rel()`、9 套内置主题 + ggthemes 8 套的逐元素解析值 |
 | [`notes/sf.md`](notes/sf.md) | 空间数据：`geom_sf` 族 / `stat_sf` / `coord_sf` / `coord_map` |
+| [`notes/composition.md`](notes/composition.md) | 多图合并：组合骨架（`|`、`/`、`+`、`wrap_plots()`、`plot_layout()`）、guide area / layout 与 panel 几何对齐（M3-1） |
+| [`notes/layout.md`](notes/layout.md) | 布局层（`ggcore/layout/`）：坐标契约、确定性与逐组件口径（treemap / tree / venn / pack / pairs / network / chord / sankey / edge / voronoi / textpath） |
+| [`notes/stream.md`](notes/stream.md) | `geom_stream()`：河流图的语义、参数与验收（SIL-1231） |
 
 ## 3. 渲染与设备
 
@@ -70,6 +73,9 @@
 | [`notes/editor.md`](notes/editor.md) | 浏览器代码编辑器：CodeMirror + Pyodide 执行 + 导出（M3-4） |
 | [`notes/viewer-parity.md`](notes/viewer-parity.md) | 两条渲染腿的语义对拍。生成物：`pixi run viewer:parity:report`；CI 用 `viewer:parity:report:check` 校验报告与 `docs/cases` 同源（SIL-1017） |
 | [`notes/gallery-audit.md`](notes/gallery-audit.md) | r-graph-gallery 35 图人工核对与逐张归因 |
+| [`notes/sil1209-examples-parity.md`](notes/sil1209-examples-parity.md) | B2 33 例双渲染器对拍。生成物：`pixi run examples:parity`；`examples:parity:check` 守同源 |
+| [`notes/sil1209-b3-parity.md`](notes/sil1209-b3-parity.md) | B3 49 例双渲染器对拍。生成物：`pixi run examples:sil1209:b3-dual`；`examples:sil1209:b3-dual:check` 守同源 |
+| [`notes/sil1209-b3-evidence.md`](notes/sil1209-b3-evidence.md) | B3 各组件的 T2 / T3 证据腿（R 参考解没解出、门槛过没过、N/A 的检索证据） |
 
 ## 5. 快照与覆盖率
 
@@ -88,3 +94,4 @@
 | [`cases/README.md`](cases/README.md) | 案例目录的三文件约定（`plot.py` / `meta.toml` / `expected.svg`） |
 | [`cases/matrix.md`](cases/matrix.md) | 案例覆盖矩阵（生成物：`pixi run cases:matrix`） |
 | [`spike/README.md`](spike/README.md) | M-1 可行性实验（E1 冷启动 / E2 度量 / E3 导出）与结论 |
+| [`notes/sil1209-examples.md`](notes/sil1209-examples.md) | `examples/sil1209/` 的 107 例等价写法索引（按组件分区） |

@@ -26,6 +26,10 @@
 都收 `base_size=` / `base_family=` / `header_family=` / `base_line_size=` /
 `base_rect_size=`（4.0 起还有 `ink=` / `paper=` / `accent=`）。
 
+另有 ggthemes 7.0.0 的 8 个第三方主题（`theme_economist()` / `theme_excel()` /
+`theme_fivethirtyeight()` / `theme_hc()` / `theme_solarized()` / `theme_stata()` /
+`theme_tufte()` / `theme_wsj()`）；逐元素解析值见 [`../notes/theme.md`](../notes/theme.md)「主题族」。
+
 ```python
 from gg4py import aes, geom_point, ggplot, labs, theme_bw, to_column_table
 

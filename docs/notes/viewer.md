@@ -289,7 +289,7 @@ M2-12 新增的 4 条专攻渲染器本身（`viewer-linetype-all` 0.43% /
 
 `pixi run viewer:parity:report` 把**同一份 IR** 分别交给 `SkiaSvgDevice` 与浏览器查看器，
 再比归一化后的结果，全量重写 `docs/notes/viewer-parity.md`（SIL-1017 起这是唯一生成
-入口，报告不再手改）。CI 里跑两条：`viewer:parity:ci` 抽样 12 条（+ 负向对照）判红绿；
+入口，报告不再手改）。CI 里跑两条：`viewer:parity:ci` 抽样 28 条（12 轮转 + 13 raster + 3 report，+ 负向对照）判红绿；
 `viewer:parity:report:check`（CI 跑 `:check:measure` 变体）重算 `docs/cases` 清单，
 与报告的表格 / 结论行 / 机读摘要三处交叉比对；measure 变体还会真跑全量、
 逐条比 status 与失败名单——清单漂移、手改计数、或把一条失败一致地改写成通过
