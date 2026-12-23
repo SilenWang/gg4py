@@ -39,7 +39,8 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 | `ggcore.build` | `R/layer.R`、`R/plot-build.R` | `compute_aesthetics()` / `compute_statistic()` / `map_statistic()` / `compute_position()` / `build_ggplot()` | 已实现 | M1-3 六阶段流水线 + `build_plot()`（只算数据、不出 gtable），见 `docs/notes/build.md` |
 | `ggcore.position` | `R/position-*.R` | `Position*$compute_panel()` / `pos_stack()` / `pos_dodge()` / `pos_dodge2()` / `compute_jitter()` / `PositionNudge` | 已实现 | M1-9 + M2-8：NAMESPACE 的 8 个导出（identity / stack / fill / dodge / dodge2 / jitter / jitterdodge / nudge），见 `docs/notes/position.md` |
 | `ggcore.data` | — | 列式表 `ColumnTable`（上游数据在 R 的 `data.frame`） | 已实现 | 本项目自造的最小列存；口径见 `docs/notes/data.md` |
-| `ggio` | — | DataFrame-like（pandas / Arrow / dict of arrays）→ `ColumnTable`；图片路径 / 字节 → `Image` | 已实现 | 包外输入适配层（`ggio.frame` / `ggio.csv` / `ggio.image`），pandas / pyarrow 可选导入；见 `docs/notes/data.md` |
+| `ggio` | — | DataFrame-like（pandas / Arrow / dict of arrays）→ `ColumnTable`；图片路径 / 字节 → `Image`；内置 / 远程数据集 → `ColumnTable` | 已实现 | 包外输入适配层（`ggio.frame` / `ggio.csv` / `ggio.image` / `ggio.datasets`），pandas / pyarrow 可选导入；见 `docs/notes/data.md` |
+| `ggio.datasets` | — | 统一数据集入口 `load_dataset(name / url)` / `list_datasets()` | 已实现 | SIL-1357：内置 manifest 查找 + 远程 URL（CPython `urllib` / Pyodide `pyxhr` 分派）、sha256 与错误分支；见 `docs/notes/data.md` §9 |
 | `ggcore.plotspec` | `R/plot.R:106`（`ggplot()` 的极小子集）、`R/theme.R:341`（`theme_void()` 口径） | 案例适配层：plot 规格 → grob → IR（M0-9，**不是语法层**） | 已实现 | 只服务 `docs/cases/*/plot.py`；语法层入口是 `ggcore.plot` |
 | `ggcore.ir` | — | IR v0 公开接口（`encode` / `decode` / 节点表） | 已实现 | 本项目自造；线格式与节点表见 `docs/notes/ir.md` |
 | `ggcore.ir.nodes` | — | IR 节点类型表与 `Scene` | 已实现 | 18 种节点 + `f32` 缓冲，见 `docs/notes/ir.md` |
