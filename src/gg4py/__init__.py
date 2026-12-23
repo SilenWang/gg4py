@@ -46,7 +46,7 @@ _ADAPTERS: tuple[str, ...] = tuple(
 _LAZY: dict[str, str] = {"ggsave": "ggskia"}
 
 #: 开发者 API 的子命名空间，首次访问时才导入（`gg4py.diff` 会拉 numpy / pillow）。
-_SUBMODULES: tuple[str, ...] = ("diff", "io", "ir")
+_SUBMODULES: tuple[str, ...] = ("datasets", "diff", "io", "ir")
 
 _MISSING = object()
 

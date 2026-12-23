@@ -124,3 +124,33 @@ dict of arrays   ─┘
   （`test_three_inputs_encode_identical_ir_bytes`）、分类顺序、时区、`NaT`、
   全缺列的带类型 / 不带类型两态、float32 三路一致、有缺失的整型、缺失哨兵、
   可选依赖文案、1e6 行批量。
+
+## 9. 数据集入口：`ggio.datasets`
+
+统一入口 `ggio.datasets.load_dataset(ref, *, delimiter=None, timeout=30, max_bytes=32 MiB, sha256=None)`
+（`gg4py.datasets` 顶层再导出）按 `ref` 分两类：
+
+- `http://` / `https://` 开头：远程 URL；下载后解析为 `ColumnTable`（可直接喂
+  `ggplot`），CSV / TSV 复用 `ggio.csv.read_csv`，不引入 pandas；
+- 其余：按包内 manifest 名查找。manifest 是 `ggio/datasets/manifest.json`（或
+  `ggio/datasets/data/manifest.json`），条目形如
+  `name → {file | url, sha256, format, license, size}`；数据文件在
+  `ggio/datasets/data/<file>`，用 `importlib.resources` 读。
+
+分派规则只在 `ggio.datasets` 内部：CPython 走 `urllib.request`（带 `timeout` 与
+`max_bytes` 上限），Pyodide（`sys.platform == "emscripten"`）走同步
+`pyodide.http.pyxhr`，两边都不把 `fetch` / `urllib` 泄漏进绘图脚本。manifest 条目
+同时有 `file` 与 `url` 时先读包内文件，缺失再回退 URL（浏览器首屏包排除大数据集
+时走这条）。
+
+错误都是 `DatasetError` 的子类，文案带名称 / URL：`DatasetNotFoundError`、
+`DatasetHTTPError`（404 等非 2xx）、`DatasetTimeoutError`、
+`DatasetNetworkError`、`DatasetTooLargeError`、`DatasetFormatError`（非 UTF-8 /
+HTML / JSON / 表头无数据行等，不再把 URL 当 CSV 文本静默解析）、
+`DatasetChecksumError`、`DatasetManifestError`。`sha256=` 可带 `sha256:` 前缀；
+远程内容寻址场景用它钉版本。
+
+`list_datasets()` 返回按名称排序的 `DatasetInfo` 列表（`file` / `url` / `format` /
+`sha256` / `license` / `size`）。`tests/test_datasets.py` 覆盖 URL 分派、
+CPython / Pyodide 两条路径（Pyodide 用替身模块）、错误分支、sha256、内置名与
+manifest 注入；内置资产与 manifest 内容由 stage 2（SIL-1358）落地。
