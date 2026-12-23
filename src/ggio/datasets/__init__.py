@@ -17,19 +17,29 @@
 内置 manifest
 -------------
 
-manifest 是包内 JSON，按 ``name → {file | url, sha256, format, license, size}``
-描述数据集；读取顺序为 ``ggio/datasets/manifest.json``，其次
+manifest 是包内 JSON，**形状固定为包装器**（`schema` 记格式版本，`datasets` 是
+保留键名，不作为数据集名使用）：
+
+    {"schema": 1, "datasets": {"<name>": {"file" | "url", "sha256",
+                                          "format", "license", "size"}}}
+
+读取顺序为 ``ggio/datasets/manifest.json``，其次
 ``ggio/datasets/data/manifest.json``。数据文件放在
 ``ggio/datasets/data/<file>``，用 `importlib.resources` 读取（wheel / sdist /
-zip 导入都成立）。
+zip 导入都成立）。内置条目显式写 ``format``（``csv`` / ``tsv``），避免
+``file+url`` 回退时按扩展名猜测分隔符。
 
 - 只有 ``file``：只读包内资源；文件不存在直接报错。
-- 只有 ``url``：每次按 URL 拉取。
-- 两者都有：优先读包内文件（本地 / 浏览器小数据集离线可用）；文件不在包里
-  （例如浏览器首屏包被排除的大数据集）时回退到 ``url``。
+- 只有 ``url``：每次按 URL 拉取。``url`` 可以是 ``http(s)://`` 绝对地址，也可以
+  是 ``datasets/<name>-<sha8>.csv`` 这样的相对路径——相对路径按 base URL 解析，
+  base URL 用 `set_base_url()` 或环境变量 ``GGIO_DATASETS_BASE_URL`` 配置
+  （浏览器 worker 默认指向同源 ``vendor/`` 目录）。
+- 两者都有：优先读包内文件（本地 CPython 断网也能用）；文件不在包里（浏览器首屏
+  ``gg4py.tar`` 排除了大数据集）时回退到 ``url``。大数据集按内容寻址命名、由
+  `sha256` 钉版本。
 
 `list_datasets()` 返回 `DatasetInfo` 列表（含 ``file`` / ``url`` / ``sha256`` /
-``license`` / ``size`` 等元信息），按名称排序。
+``license`` / ``size`` 等元信息），按名称排序；``url`` 保留 manifest 里的原文。
 
 运行时网络分派
 --------------
@@ -66,6 +76,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -87,8 +98,10 @@ __all__ = [
     "DatasetNotFoundError",
     "DatasetTimeoutError",
     "DatasetTooLargeError",
+    "get_base_url",
     "list_datasets",
     "load_dataset",
+    "set_base_url",
 ]
 
 #: 网络请求的默认超时（秒）；Pyodide 侧仅用于校验 / 错误信息。
@@ -99,6 +112,12 @@ DEFAULT_MAX_BYTES = 32 * 1024 * 1024
 
 #: manifest 的查找顺序（相对 `ggio/datasets/`）。
 _MANIFEST_FILES = ("manifest.json", "data/manifest.json")
+
+#: 相对 ``url`` 的 base URL 环境变量（浏览器 worker 指向同源 vendor 目录）。
+BASE_URL_ENV = "GGIO_DATASETS_BASE_URL"
+
+#: manifest 包装器的格式版本（`schema: 1`）。
+_MANIFEST_SCHEMA = 1
 
 #: manifest 里允许的 ``format``。
 _ALLOWED_FORMATS = ("csv", "tsv")
@@ -128,6 +147,9 @@ _NON_CSV_CONTENT_TYPES = frozenset(
 
 #: 测试注入点：非 None 时完全替代包内 manifest（见 `tests/test_datasets.py`）。
 _MANIFEST_OVERRIDE: Mapping[str, Mapping[str, Any]] | None = None
+
+#: 进程内 base URL 覆盖（`set_base_url()`）；None 时读环境变量。
+_BASE_URL_OVERRIDE: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -271,11 +293,37 @@ def load_dataset(
 def list_datasets() -> list[DatasetInfo]:
     """列出全部内置数据集（含远程条目的元信息），按名称排序。
 
-    本阶段（SIL-1357）只提供读取 manifest 的接口；内置资产与 manifest 内容由
-    stage 2（SIL-1358）落地。manifest 缺失时返回空列表。
+    ``url`` 保留 manifest 里的原文（可能是相对路径）；相对路径的解析见
+    `get_base_url()`。
     """
     entries = _read_manifest()
     return [entries[name] for name in sorted(entries)]
+
+
+def set_base_url(base_url: str | None) -> None:
+    """配置 manifest 相对 ``url`` 的基地址（``None`` 恢复为读环境变量）。
+
+    基地址必须是 ``http(s)://`` URL；相对路径用字符串拼接解析到它下面（保留
+    部署前缀，例如 ``https://example.com/gg4py/``）。浏览器 worker 启动时会把
+    环境变量 ``GGIO_DATASETS_BASE_URL`` 设成同源 ``vendor/`` 目录。
+    """
+    global _BASE_URL_OVERRIDE
+    if base_url is None:
+        _BASE_URL_OVERRIDE = None
+        return
+    if not isinstance(base_url, str) or not _is_remote(base_url):
+        raise ValueError(f"base_url 必须是 http:// 或 https:// 开头的 URL，收到 {base_url!r}")
+    _BASE_URL_OVERRIDE = base_url
+
+
+def get_base_url() -> str | None:
+    """当前生效的 base URL：``set_base_url()`` 优先，其次环境变量，未配置为 None。"""
+    if _BASE_URL_OVERRIDE is not None:
+        return _BASE_URL_OVERRIDE
+    value = os.environ.get(BASE_URL_ENV)
+    if value is None or not value.strip():
+        return None
+    return value.strip()
 
 
 # ---------------------------------------------------------------------------
@@ -324,10 +372,22 @@ def _read_manifest() -> dict[str, DatasetInfo]:
 
 def _normalise_manifest(raw: Any) -> dict[str, DatasetInfo]:
     if not isinstance(raw, Mapping):
-        raise DatasetManifestError(f"manifest 必须是对象（name → 条目），收到 {type(raw).__name__}")
+        raise DatasetManifestError(f"manifest 必须是对象，收到 {type(raw).__name__}")
     entries: Mapping[Any, Any] = raw
-    wrapped = raw.get("datasets")
-    if isinstance(wrapped, Mapping):
+    if "datasets" in raw:
+        wrapped = raw.get("datasets")
+        if not isinstance(wrapped, Mapping):
+            raise DatasetManifestError(
+                "manifest 包装器的 datasets 必须是对象（name → 条目），"
+                f"收到 {type(wrapped).__name__}"
+            )
+        schema = raw.get("schema")
+        if schema is not None and (
+            isinstance(schema, bool) or not isinstance(schema, int) or schema != _MANIFEST_SCHEMA
+        ):
+            raise DatasetManifestError(
+                f"manifest 的 schema 只支持 {_MANIFEST_SCHEMA}，收到 {schema!r}"
+            )
         entries = wrapped
 
     out: dict[str, DatasetInfo] = {}
@@ -344,10 +404,16 @@ def _normalise_manifest(raw: Any) -> dict[str, DatasetInfo]:
             raise DatasetManifestError(f"manifest 条目 {name!r} 必须至少有 file 或 url")
         if file is not None:
             _validate_relative_path(file, name)
-        if url is not None and not _is_remote(url):
-            raise DatasetManifestError(
-                f"manifest 条目 {name!r} 的 url 必须是 http:// 或 https://：{url!r}"
-            )
+        if url is not None:
+            if _is_remote(url):
+                pass
+            elif "://" in url or url.startswith("//"):
+                raise DatasetManifestError(
+                    f"manifest 条目 {name!r} 的 url 必须是 http:// 或 https:// 绝对 URL，"
+                    f"或相对 base URL 的相对路径：{url!r}"
+                )
+            else:
+                _validate_relative_url(url, name)
         fmt = entry.get("format")
         if fmt is not None and fmt not in _ALLOWED_FORMATS:
             raise DatasetManifestError(
@@ -401,6 +467,14 @@ def _validate_relative_path(file: str, name: str) -> None:
         )
 
 
+def _validate_relative_url(url: str, name: str) -> None:
+    parts = url.split("/")
+    if url.startswith("/") or any(part in ("", ".", "..") for part in parts):
+        raise DatasetManifestError(
+            f"manifest 条目 {name!r} 的 url 必须是相对路径（不含 .. 或开头的 /），收到 {url!r}"
+        )
+
+
 def _parse_sha256(value: Any, *, context: str) -> str:
     if not isinstance(value, str):
         raise ValueError(f"{context} 的 sha256 必须是字符串，收到 {value!r}")
@@ -449,11 +523,20 @@ def _load_builtin(
         fmt = info.format
     else:
         assert info.url is not None  # manifest 校验保证 file/url 至少有一个
-        data, content_type = _fetch_bytes(info.url, timeout=timeout, max_bytes=max_bytes)
+        data, content_type = _fetch_bytes(
+            _resolve_dataset_url(info.url),
+            timeout=timeout,
+            max_bytes=max_bytes,
+        )
         source = info.url
         fmt = info.format
 
     _check_size(data, max_bytes=max_bytes, label=label)
+    if info.size is not None and len(data) != info.size:
+        raise DatasetError(
+            f"{label} 有 {len(data)} 字节，与 manifest 的 size={info.size} 不一致；"
+            "数据文件可能被改动或缺失，请重新生成 manifest"
+        )
     _verify_sha256(data, expected=expected, label=label)
     resolved = _resolve_delimiter(delimiter, fmt=fmt, location=source)
     return _parse_csv(
@@ -482,7 +565,11 @@ def _read_bundled(
                 f"{label} 的包内文件 {info.file!r} 不存在，且 manifest 没有给可回退的 url；"
                 "请检查是否漏打包数据文件（stage 2 的 gg4py.tar 排除规则）"
             ) from None
-        return _fetch_bytes(info.url, timeout=timeout, max_bytes=max_bytes)
+        return _fetch_bytes(
+            _resolve_dataset_url(info.url),
+            timeout=timeout,
+            max_bytes=max_bytes,
+        )
     except OSError as exc:
         raise DatasetError(f"{label} 读包内文件 {info.file!r} 失败：{exc}") from exc
 
@@ -529,6 +616,22 @@ def _expected_sha256(
 def _is_remote(ref: str) -> bool:
     lowered = ref.lower()
     return lowered.startswith("http://") or lowered.startswith("https://")
+
+
+def _resolve_dataset_url(url: str) -> str:
+    """把 manifest 里的 ``url`` 解析成可请求的绝对 URL。
+
+    绝对 ``http(s)://`` 原样返回；相对路径拼到 base URL 下（`get_base_url()`）。
+    """
+    if _is_remote(url):
+        return url
+    base = get_base_url()
+    if base is None or not _is_remote(base):
+        raise DatasetError(
+            f"manifest 的相对 url {url!r} 需要 base URL："
+            f"设置环境变量 {BASE_URL_ENV}，或调用 ggio.datasets.set_base_url()"
+        )
+    return f"{base.rstrip('/')}/{url.lstrip('/')}"
 
 
 def _is_pyodide() -> bool:

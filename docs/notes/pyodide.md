@@ -272,8 +272,17 @@ case 两端 IR 不一致（同长度、不同 sha256）。
 | `pyodide/pyodide-lock.json` | 119,077 | 21,689 | brotli；boot 时要读 |
 | `pyodide/pyodide.mjs` | 17,931 | 17,931 | 不到 32 KiB 门槛，不压 |
 | `pyodide/*.whl` | 2.96 + 4.18 + 0.12 + … MB | 同原始 | 本身是 zip，**按需**懒加载；brotli 赚不到 2%，不压 |
-| `gg4py.tar` | 3,563,520 | 1,017,919 | 确定性 tar（86 条目，源码已预编译成 `.pyc`）+ brotli |
+| `gg4py.tar` | 4,997,120 | 1,420,119 | 确定性 tar（121 条目，源码已预编译成 `.pyc`，小数据集随包）+ brotli |
+| `datasets/{diamonds,midwest,txhousing}-*.csv` | 3,053,033 | 602,781 | 大数据集按内容寻址放同源目录；不计入首屏，只在按需加载时下载 |
 | `fonts/*.ttf` | ≤ 2 MiB/字面 | 约一半 | 只有拉丁字面：Arimo / DejaVu / Noto Sans / Noto Emoji |
+
+SIL-1358 的内置数据集落在两处：≤ 64 KiB 的 `mtcars` / `iris` / `mpg` /
+`economics` 在 `gg4py.tar` 里（合计 40,751 B 原始）；更大的 `midwest` /
+`txhousing` / `diamonds` 从 tar 排除，按内容寻址落到
+`vendor/datasets/<name>-<sha8>.csv`，由 `ggio.datasets` 按 manifest 的同源相对 URL
+按需拉取。2026-12-23 实测首屏线上 **6,895,669 B / 7,000,000 B**（余量 104,331 B），
+`pixi run pyodide:bytes:check` 为 `ok`；大数据集 3 个共 3,053,033 B（线上
+602,781 B），不在 `BOOT_FILES` 里。
 
 五条刻意设计：
 

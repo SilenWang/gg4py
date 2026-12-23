@@ -248,6 +248,42 @@ def test_archive_ships_bytecode_and_keeps_data_files(tmp_path: Path) -> None:
     assert any(name.startswith("src/ggio/") and name.endswith(".pyc") for name in names)
 
 
+def test_archive_excludes_large_datasets_and_keeps_small_ones(tmp_path: Path) -> None:
+    """SIL-1358：带 url 的大数据集不进首屏 tar；小数据集与 manifest 照常随包。"""
+    stage.build_archive(tmp_path / "gg4py.tar", bytecode=False)
+    import tarfile
+
+    with tarfile.open(tmp_path / "gg4py.tar") as archive:
+        names = [member.name for member in archive.getmembers()]
+    entries = stage.dataset_entries()
+    assert entries
+    for name, entry in entries.items():
+        path = f"src/ggio/datasets/data/{entry['file']}"
+        if entry.get("url"):
+            assert path not in names, f"大数据集 {name} 不该进 gg4py.tar"
+        else:
+            assert path in names, f"小数据集 {name} 应随包进 gg4py.tar"
+    assert "src/ggio/datasets/manifest.json" in names
+    assert "src/ggio/datasets/data/diamonds.csv" not in names
+    assert "src/ggio/datasets/data/mpg.csv" in names
+
+
+def test_stage_datasets_stages_content_addressed_files(tmp_path: Path) -> None:
+    """大数据集按 `datasets/<name>-<sha8>.csv` 落到同源静态目录并校验摘要。"""
+    entries = stage.large_dataset_entries()
+    assert set(entries) == {"diamonds", "midwest", "txhousing"}
+    files = stage.stage_datasets(tmp_path / "datasets")
+    by_file = {entry["file"]: entry for entry in files}
+    assert set(by_file) == {entry["url"] for entry in entries.values()}
+    for entry in entries.values():
+        target = tmp_path / "datasets" / Path(entry["url"]).name
+        data = target.read_bytes()
+        assert len(data) == entry["size"]
+        assert stage.sha256_bytes(data) == entry["sha256"]
+        assert by_file[entry["url"]]["sha256"] == entry["sha256"]
+        assert by_file[entry["url"]]["bytes"] == entry["size"]
+
+
 def test_stage_fonts_keeps_only_small_faces(tmp_path: Path) -> None:
     if not (REPO / "web" / "viewer" / "fonts.css").is_file():
         pytest.skip("先跑 `pixi run viewer:build`")

@@ -6,9 +6,10 @@
 
 ## 结论
 
-**仓内无第三方二进制资产。** 字体、CanvasKit wasm、Pyodide 运行时、Chromium 全部
-在构建期或按需从 pixi / npm 取，落点都在 `.gitignore` 覆盖的目录里；入库的二进制
-只有我们自己的渲染产物（PNG / PDF / 度量表）。
+**仓内无第三方二进制资产；随包内置的数据集是 7 个纯文本 CSV（见「内置数据集」一节）。**
+字体、CanvasKit wasm、Pyodide 运行时、Chromium 全部在构建期或按需从 pixi / npm 取，
+落点都在 `.gitignore` 覆盖的目录里；入库的二进制只有我们自己的渲染产物（PNG / PDF /
+度量表）。
 
 ```bash
 # 字体 / wasm / wheel / 动态库：应当没有任何输出
@@ -85,6 +86,36 @@ grep -l 'data:image' docs/cases/*/expected.svg | wc -l   # 36
 
 这是 svglite 对部分 grob 的光栅回退（同一张图、同一次渲染产生；`geom-raster`、
 colourbar、图例版面等），不是任何外部图片素材。
+
+### 内置数据集（SIL-1358）
+
+`src/ggio/datasets/data/*.csv` 共 7 个数据集，合计 3,093,784 B（文本 CSV，不是二进制）。
+来源与许可以 `src/ggio/datasets/manifest.json` 的 `license` 字段为准，逐条登记如下；
+转换口径：从 Rdatasets 的 CSV 镜像去掉行号列（`mtcars` 的行名保留为 `model` 列），
+数值逐字保留，不手工改写数据。
+
+| 数据集 | 文件大小 | 上游来源 | 再分发许可 | 备注 |
+| --- | ---: | --- | --- | --- |
+| `diamonds` | 2,448,483 B | `tidyverse/ggplot2` v4.0.3（`data/diamonds.rda`） | MIT（ggplot2 包） | 随 ggplot2 分发；`docs/notes/data.md` §9.2 标为大数据集 |
+| `economics` | 22,119 B | `tidyverse/ggplot2` v4.0.3（`data/economics.rda`）；ggplot2 文档注明源自 FRED（`fred.stlouisfed.org`） | MIT（ggplot2 包） | 574 行 US economic time series |
+| `midwest` | 95,559 B | `tidyverse/ggplot2` v4.0.3（`data/midwest.rda`）；ggplot2 文档注明 2000 US census 示例数据 | MIT（ggplot2 包） | 437 行 |
+| `mpg` | 13,216 B | `tidyverse/ggplot2` v4.0.3（`data/mpg.rda`）；ggplot2 文档注明 EPA `fueleconomy.gov` 子集 | MIT（ggplot2 包） | 234 行 |
+| `txhousing` | 508,991 B | `tidyverse/ggplot2` v4.0.3（`data/txhousing.rda`）；ggplot2 文档注明 TAMU TRERC（`trerc.tamu.edu`） | MIT（ggplot2 包） | 8,602 行；`docs/notes/data.md` §9.2 标为大数据集 |
+| `iris` | 3,716 B | R `datasets`（R 4.5.x，`datasets::iris`）；原始为 Fisher/Anderson 鸢尾花数据 | GPL-2.0-or-later（R `datasets`） | 150 行；CC BY 4.0 的 UCI 版本同源，本文件取自 R `datasets`，按 R 的许可分发 |
+| `mtcars` | 1,700 B | R `datasets`（R 4.5.x，`datasets::mtcars`）；原始为 1974 Motor Trend 车型数据 | GPL-2.0-or-later（R `datasets`） | 32 行；R 行名落成 `model` 列，其余 11 列原样 |
+
+说明：
+
+- ggplot2 包的许可为 MIT（`DESCRIPTION`：`License: MIT + file LICENSE`）；上面 5 个
+  `diamonds` / `economics` / `midwest` / `mpg` / `txhousing` 取自 ggplot2 4.0.3 的
+  包内数据，按 MIT 再分发，来源 URL / 文档见上游 `R/data.R`（tag `v4.0.3`）。
+- R 的 `datasets` 包属于 R（GPL-2 | GPL-3）；`iris` / `mtcars` 两个 CSV 作为**独立
+  数据文件**沿用 GPL-2.0-or-later，不改变本项目其余代码与资产的 MIT 许可，分发时
+  保留本表与 manifest 的 `license` 标注即可。若后续要求全仓数据统一为 MIT/CC0，
+  可把这两个条目改为外部 URL 或换用同为 CC0 / MIT 的同类数据。
+- 新增 / 替换数据集时同步三处：`src/ggio/datasets/data/<file>`、`manifest.json`
+  的 `sha256` / `size` / `license` / `format`、本表；大数据集（> 64 KiB）还要在
+  manifest 写内容寻址 `url` 并跑 `pixi run pyodide:bytes:check`。
 
 ## 不入库的构建期资产
 
