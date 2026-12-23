@@ -8,7 +8,8 @@
 产物：
 
     web/runtime/vendor/pyodide/       pyodide 运行时 + stdlib + 锁文件 + 轮子
-    web/runtime/vendor/gg4py.tar      ggcore / ggio（含兜底度量表），页面解包用
+    web/runtime/vendor/gg4py.tar      ggcore / ggio（含兜底度量表、小数据集），页面解包用
+    web/runtime/vendor/datasets/      manifest 里带 url 的大数据集（内容寻址，按需拉取）
     web/runtime/vendor/*.br           上面这些文件的 brotli 预压缩兄弟（静态服务按
                                       `Content-Encoding: br` 回放，浏览器不感知）
     web/runtime/vendor/fonts/         受管字体里的**拉丁**字面（每个 ≤ 2 MiB）
@@ -72,6 +73,10 @@ OUT = REPO / "web" / "runtime" / "vendor"
 SRC = REPO / "src"
 #: 打进源码包的包：ggcore 是内核，ggio 是 DataFrame-like 适配层（示例会用到）。
 PACKAGES = ("ggcore", "ggio")
+#: 内置数据集 manifest 与数据目录：小数据集随源码包进首屏；带 `url` 的大数据集
+#: 从 `gg4py.tar` 排除，按内容寻址落到 `vendor/datasets/` 供同源按需拉取（SIL-1358）。
+DATASET_MANIFEST = SRC / "ggio" / "datasets" / "manifest.json"
+DATASET_DATA = SRC / "ggio" / "datasets" / "data"
 #: 进首屏的字体上限。CJK（35 MB）与彩色 emoji（9.5 MB）超过它，见模块说明第 4 条。
 MAX_FONT_BYTES = 2 * 1024 * 1024
 VIEWER = REPO / "web" / "viewer"
@@ -176,13 +181,44 @@ def stage_fonts(dest: Path) -> list[dict]:
     return files
 
 
+def dataset_entries() -> dict[str, dict]:
+    """读包内数据集 manifest 的条目表；没有 manifest 时返回空表。"""
+    if not DATASET_MANIFEST.is_file():
+        return {}
+    try:
+        raw = json.loads(DATASET_MANIFEST.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise SystemExit(f"读取数据集 manifest {DATASET_MANIFEST} 失败：{exc}") from exc
+    entries = raw.get("datasets", raw) if isinstance(raw, dict) else None
+    if not isinstance(entries, dict):
+        raise SystemExit(f"数据集 manifest {DATASET_MANIFEST} 的 datasets 必须是对象")
+    return entries
+
+
+def large_dataset_entries() -> dict[str, dict]:
+    """带 `url` 的大数据集：它们不随首屏 tar，改走同源静态 / 内容寻址 URL。"""
+    return {
+        name: entry
+        for name, entry in dataset_entries().items()
+        if isinstance(entry, dict) and entry.get("url")
+    }
+
+
 def source_files() -> list[tuple[str, bytes]]:
     """`src/{ggcore,ggio}` 的打包清单：排序 + 跳过缓存与备份文件。
 
     条目路径从**仓库根**算起（`src/ggcore/...`），这样 `extractDir="/app"` 之后
     得到的是 `/app/src/ggcore`——与仓库布局一致，`sys.path` 也只需指到 `/app/src`。
     从 `src/` 算起会把包解到 `/app/ggcore`，两边路径口径就不一样了。
+
+    manifest 里带 `url` 的大数据集文件不进首屏 tar（它们在 wheel 里仍随包发货，
+    本地 CPython 离线可用；浏览器侧由 `stage_datasets()` 落到 `vendor/datasets/`）。
     """
+    excluded = {
+        f"src/ggio/datasets/data/{entry['file']}"
+        for entry in large_dataset_entries().values()
+        if entry.get("file")
+    }
     entries: list[tuple[str, bytes]] = []
     for package in PACKAGES:
         root = SRC / package
@@ -191,10 +227,58 @@ def source_files() -> list[tuple[str, bytes]]:
                 continue
             if "__pycache__" in path.parts or path.suffix in (".pyc", ".orig"):
                 continue
-            entries.append((path.relative_to(REPO).as_posix(), path.read_bytes()))
+            relative = path.relative_to(REPO).as_posix()
+            if relative in excluded:
+                continue
+            entries.append((relative, path.read_bytes()))
     if not entries:
         raise SystemExit(f"{SRC} 下没有可打包的源码")
     return entries
+
+
+def stage_datasets(dest: Path) -> list[dict]:
+    """把 manifest 里带 `url` 的大数据集按内容寻址落到 `vendor/datasets/`。
+
+    文件名与 manifest 的 `url` 必须一致（`datasets/<name>-<sha8>.csv`），构建时
+    校验 sha256 / size；不一致直接失败，避免浏览器端按 URL 下到的字节与本地包内
+    数据不同源。绝对 `http(s)://` url 指向外部托管时不在此落盘。
+    """
+    entries = large_dataset_entries()
+    files: list[dict] = []
+    if not entries:
+        return files
+    dest.mkdir(parents=True, exist_ok=True)
+    for name, entry in sorted(entries.items()):
+        file_name = entry.get("file")
+        url = entry.get("url")
+        if not isinstance(file_name, str) or not isinstance(url, str):
+            raise SystemExit(f"数据集 {name!r} 的 file / url 必须是字符串")
+        source = DATASET_DATA / file_name
+        if not source.is_file():
+            raise SystemExit(f"数据集 {name!r} 缺少数据文件 {source}")
+        data = source.read_bytes()
+        digest = sha256_bytes(data)
+        if isinstance(entry.get("sha256"), str) and entry["sha256"].lower() != digest:
+            raise SystemExit(
+                f"数据集 {name!r} 的 sha256 与 manifest 不符：实际 {digest}，"
+                f"manifest {entry['sha256']}"
+            )
+        if entry.get("size") is not None and entry["size"] != len(data):
+            raise SystemExit(
+                f"数据集 {name!r} 的 size 与 manifest 不符：实际 {len(data)}，"
+                f"manifest {entry['size']}"
+            )
+        if url.lower().startswith(("http://", "https://")):
+            continue
+        expected = f"datasets/{name}-{digest[:8]}{source.suffix}"
+        if url != expected:
+            raise SystemExit(
+                f"数据集 {name!r} 的 manifest url {url!r} 不是内容寻址路径 {expected!r}"
+            )
+        target = dest / expected.removeprefix("datasets/")
+        target.write_bytes(data)
+        files.append({"file": expected, "bytes": len(data), "sha256": digest})
+    return files
 
 
 def compile_bytecode(optimize: int = 0) -> tuple[dict[str, bytes], dict]:
@@ -355,6 +439,13 @@ def main(argv: list[str] | None = None) -> int:
 
     files = copy_runtime(out / "pyodide")
     files.extend(stage_fonts(out / "fonts"))
+    staged_datasets = stage_datasets(out / "datasets")
+    if staged_datasets:
+        print(
+            f"datasets: staged {len(staged_datasets)} large dataset(s) under vendor/datasets/: "
+            + ", ".join(entry["file"] for entry in staged_datasets)
+        )
+    files.extend(staged_datasets)
     archive = build_archive(
         out / "gg4py.tar", bytecode=not args.no_bytecode, optimize=args.optimize
     )

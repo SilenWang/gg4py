@@ -39,8 +39,12 @@ from ggcore.data import Column, ColumnTable
 
 __all__ = ["SUPPORTED_INPUTS", "from_arrow", "from_dict", "from_pandas", "to_column_table"]
 
-#: 认不出的输入类型在报错里列出的三种支持形态。
-SUPPORTED_INPUTS = "dict of arrays（列名 → 一维数组）/ pandas.DataFrame / pyarrow.Table"
+#: 认不出的输入类型在报错里列出的支持形态。`ggio.datasets.load_dataset()` 返回
+#: 的 `ColumnTable` 也可以直接传给 `to_column_table()` / `ggplot()`。
+SUPPORTED_INPUTS = (
+    "ggio.datasets.load_dataset() 返回的 ColumnTable / dict of arrays（列名 → 一维数组）"
+    " / pandas.DataFrame / pyarrow.Table"
+)
 
 _EPOCH_DATE = dt.date(1970, 1, 1)
 _EPOCH_DATETIME = dt.datetime(1970, 1, 1)

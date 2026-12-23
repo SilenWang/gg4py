@@ -204,7 +204,12 @@ async function boot() {
   // 编辑器把数据面板的 CSV 写到 `/app/data.csv`，脚本用相对路径 `data.csv` 读它
   // ——桌面端（`tools/editor/check_editor.py`）在临时目录里放同名文件跑同一段
   // 代码，两端都不需要在源码里写死绝对路径。
-  pyodide.runPython('import os; os.chdir("/app")');
+  // `GGIO_DATASETS_BASE_URL` 指向同源 vendor/：manifest 里相对 url 的大数据集
+  // （diamonds / txhousing 这类被排除出首屏 tar 的）按需从 `vendor/datasets/` 拉。
+  pyodide.globals.set("GG_VENDOR_BASE_URL", VENDOR);
+  pyodide.runPython(
+    'import os; os.chdir("/app"); os.environ["GGIO_DATASETS_BASE_URL"] = GG_VENDOR_BASE_URL',
+  );
 
   stage("ready", "运行时就绪（数值栈尚未加载）");
   post({

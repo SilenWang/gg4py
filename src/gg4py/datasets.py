@@ -24,8 +24,10 @@ from ggio.datasets import (
     DatasetNotFoundError,
     DatasetTimeoutError,
     DatasetTooLargeError,
+    get_base_url,
     list_datasets,
     load_dataset,
+    set_base_url,
 )
 
 __all__ = [
@@ -41,6 +43,8 @@ __all__ = [
     "DatasetNotFoundError",
     "DatasetTimeoutError",
     "DatasetTooLargeError",
+    "get_base_url",
     "list_datasets",
     "load_dataset",
+    "set_base_url",
 ]

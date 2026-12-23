@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "datasets": {
+    "diamonds": {
+      "file": "diamonds.csv",
+      "sha256": "243996d7650e84e190a88d505b44c3a0be1bcfc7b4f32606d60d103a51494b9e",
+      "format": "csv",
+      "license": "MIT",
+      "size": 2448483,
+      "url": "datasets/diamonds-243996d7.csv"
+    },
+    "economics": {
+      "file": "economics.csv",
+      "sha256": "1e233b5e2b8038baad973efde6a48e44b5919c9d6380964bdc7c75f6ee60cc0c",
+      "format": "csv",
+      "license": "MIT",
+      "size": 22119
+    },
+    "iris": {
+      "file": "iris.csv",
+      "sha256": "6c17bdaf4419befba3352385793b1518e23e8fe1f76501e0850b573dc908d1e8",
+      "format": "csv",
+      "license": "GPL-2.0-or-later",
+      "size": 3716
+    },
+    "midwest": {
+      "file": "midwest.csv",
+      "sha256": "e0bd469596ec6a07a9866d5283567e032ccb9fe05ceab9d2203d84154fcaf445",
+      "format": "csv",
+      "license": "MIT",
+      "size": 95559,
+      "url": "datasets/midwest-e0bd4695.csv"
+    },
+    "mpg": {
+      "file": "mpg.csv",
+      "sha256": "d3b426489bc03bbb96c9376cb1869a6166963d18b7bb7f6583388aa05b27725e",
+      "format": "csv",
+      "license": "MIT",
+      "size": 13216
+    },
+    "mtcars": {
+      "file": "mtcars.csv",
+      "sha256": "b7d914b5d47c73b3ea5aab8e7298886d70c6fdf873087df0d4a382393f81065b",
+      "format": "csv",
+      "license": "GPL-2.0-or-later",
+      "size": 1700
+    },
+    "txhousing": {
+      "file": "txhousing.csv",
+      "sha256": "d79f7e5edff3d53d1d8493bd65637e2bc1a8fcd0ad3faa1b19e9f2fe8e4b9bd2",
+      "format": "csv",
+      "license": "MIT",
+      "size": 508991,
+      "url": "datasets/txhousing-d79f7e5e.csv"
+    }
+  }
+}
