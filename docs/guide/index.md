@@ -15,6 +15,7 @@
 
 | 页面 | 模块 | 内容 |
 | --- | --- | --- |
+| [`install.md`](install.md) | 安装 | pip 安装与 extras、环境要求、字体、第一张图、环境自检 |
 | [`r-to-python.md`](r-to-python.md) | 迁移 | R → Python 对照表：函数、参数、写法、第三方扩展的等价写法 |
 | [`browser.md`](browser.md) | 浏览器 | 在浏览器编辑器里写 `ggcore` 代码：代码契约、数据面板、导出 |
 | [`aes.md`](aes.md) | `aes` | 映射：表达式、常量、`after_stat()`、分组、图层级映射 |
@@ -76,7 +77,13 @@ pixi run ggsave examples/heatmap/plot.py:plot my-first-plot.png
 ```bash
 pixi run docs:guide          # 逐块执行 docs/guide 的示例，打印每块的结果
 pixi run docs:guide:check    # 同上，只打汇总；挂在 `pixi run check` 里
+pixi run docs:guide:manifest:check   # manifest ↔ 页面 ↔ 本页页面表 三方一致
 ```
+
+本目录的机器可读清单是 [`manifest.json`](manifest.json)（`schemaVersion: 1`、
+`locale: "zh-CN"`、每页一条 `{id, title, path, summary?}`，按上表顺序）。下游
+（gg4py-gallery 的 MCP）只靠它发现安装与语法文档；`docs:guide:manifest:check`
+保证清单、页面与本页页面表不漂移——新增 / 改名页面时三处要一起改。
 
 判定标准：代码块执行不抛错；如果它定义了 `build()` 或留下 `plot` / `p` 变量，
 还要走完 `ggcore.plotspec.build_scene()` → `ggcore.ir.encode()`（真构图、真编码），

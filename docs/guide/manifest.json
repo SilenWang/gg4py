@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "locale": "zh-CN",
+  "documents": [
+    {
+      "id": "install",
+      "title": "安装与快速开始",
+      "path": "docs/guide/install.md",
+      "summary": "pip 安装与 extras、环境要求、字体依赖、第一张图、ggsave 与环境自检"
+    },
+    {
+      "id": "index",
+      "title": "gg4py 使用指南",
+      "path": "docs/guide/index.md",
+      "summary": "指南总览：页面表、十分钟第一张图、三条必读约定与文档门禁"
+    },
+    {
+      "id": "r-to-python",
+      "title": "R → Python 对照表",
+      "path": "docs/guide/r-to-python.md",
+      "summary": "R → Python 对照表：函数、参数、写法、第三方扩展的等价写法"
+    },
+    {
+      "id": "browser",
+      "title": "在浏览器里写 gg4py 代码",
+      "path": "docs/guide/browser.md",
+      "summary": "在浏览器编辑器里写 ggcore 代码：代码契约、数据面板、导出"
+    },
+    {
+      "id": "aes",
+      "title": "`aes`：映射",
+      "path": "docs/guide/aes.md",
+      "summary": "映射：表达式、常量、after_stat()、分组、图层级映射"
+    },
+    {
+      "id": "data",
+      "title": "数据输入",
+      "path": "docs/guide/data.md",
+      "summary": "dict / pandas / Arrow → 一张列式表；类型、分类顺序、日期、缺失"
+    },
+    {
+      "id": "layers",
+      "title": "图层：`ggplot()` 与 `+`",
+      "path": "docs/guide/layers.md",
+      "summary": "用 + 加图层、克隆语义、方法链别名、图层自带数据与映射"
+    },
+    {
+      "id": "geom",
+      "title": "`geom_*`：几何对象",
+      "path": "docs/guide/geom.md",
+      "summary": "62 个几何对象：点线面、区间、文本、2D 族、sf、布局/扩展族"
+    },
+    {
+      "id": "stat",
+      "title": "`stat_*`：统计变换",
+      "path": "docs/guide/stat.md",
+      "summary": "统计变换：bin / count / boxplot / smooth / density / qq / summary …"
+    },
+    {
+      "id": "position",
+      "title": "`position_*`：位置调整",
+      "path": "docs/guide/position.md",
+      "summary": "堆叠 / 填充 / 并排 / 抖动 / 微移"
+    },
+    {
+      "id": "scale",
+      "title": "`scale_*`：标度",
+      "path": "docs/guide/scale.md",
+      "summary": "位置与颜色标度：limits / breaks / labels / trans / 色板"
+    },
+    {
+      "id": "coord",
+      "title": "`coord_*`：坐标系",
+      "path": "docs/guide/coord.md",
+      "summary": "笛卡尔 / 等比例 / 翻转 / 变换 / 极坐标 / 放射 / sf / 地图"
+    },
+    {
+      "id": "facet",
+      "title": "`facet_*`：分面",
+      "path": "docs/guide/facet.md",
+      "summary": "facet_wrap / facet_grid：布局、自由标度、标签"
+    },
+    {
+      "id": "guide",
+      "title": "`guide_*`：图例与主轴",
+      "path": "docs/guide/guide.md",
+      "summary": "图例与主轴：legend / colourbar / bins / axis / 无图例"
+    },
+    {
+      "id": "theme",
+      "title": "`theme_*`：主题",
+      "path": "docs/guide/theme.md",
+      "summary": "主题：元素树、theme()、element_*()、全局默认"
+    },
+    {
+      "id": "annotation",
+      "title": "注释：`annotate()` 与 `annotation_*()`",
+      "path": "docs/guide/annotation.md",
+      "summary": "annotate()、annotation_logticks()、annotation_borders()"
+    },
+    {
+      "id": "sf",
+      "title": "空间数据：`geom_sf` / `coord_sf` / `coord_map`",
+      "path": "docs/guide/sf.md",
+      "summary": "geom_sf 族、coord_sf、coord_map、CRS 与经纬网"
+    },
+    {
+      "id": "export",
+      "title": "导出：PNG / SVG / PDF 与 IR",
+      "path": "docs/guide/export.md",
+      "summary": "ggsave → PNG / SVG / PDF、IR、脚本执行"
+    }
+  ]
+}
