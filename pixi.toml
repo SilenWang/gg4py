@@ -312,6 +312,11 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 # `<!-- no-run: 原因 -->` 标出，工具会数进「跳过」。
 "docs:guide" = "PYTHONPATH=src python tools/docs/guide_examples.py"
 "docs:guide:check" = "PYTHONPATH=src python tools/docs/guide_examples.py --quiet"
+# SIL-1390：`docs/guide/manifest.json` 是 gg4py-gallery MCP 取文档的唯一清单。
+# 门禁三件事：清单里每个 path 存在、页面能提取出与 title 逐字一致的 H1、
+# `index.md` 的「## 页面」表与清单顺序一致；清单覆盖 docs/guide/*.md 全集。
+# 纯静态校验（不 import ggcore），挂在 `check` 里。
+"docs:guide:manifest:check" = "python tools/docs/guide_manifest.py"
 
 # SIL-872：模块 ↔ 上游对照表（`docs/notes/upstream-map.md`）的双向门禁。
 # 正向：表里写出的每个 `ggcore.*` / `ggio.*` / `ggshape.*` / `ggskia.*` /
@@ -928,6 +933,8 @@ check = { depends-on = [
   "tiers:check",
   "docs:theme:check",
   "docs:guide:check",
+  # SIL-1390：manifest ↔ 页面 ↔ index 页面表三方一致（纯静态，几毫秒）。
+  "docs:guide:manifest:check",
   "docs:upstream-map:check",
   # SIL-1238：Markdown 围栏配对 + 代码块内吞标题；纯文档门禁，不依赖浏览器。
   "docs:fences:check",
