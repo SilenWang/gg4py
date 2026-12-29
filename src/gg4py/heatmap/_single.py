@@ -49,6 +49,15 @@ from ggcore.plot import (
 from ggcore.theme import margin, theme
 from ggio.frame import to_column_table
 
+from ._annotations import (
+    AnnotationTrack,
+    normalize_annotation,
+    reorder_track,
+    track_value_limits,
+)
+from ._annotations import (
+    build_panel as _build_track_panel,
+)
 from ._errors import HeatmapError
 from ._matrix import (
     MatrixInput,
@@ -103,6 +112,10 @@ class CellSpec:
     geom: str | None = None
     table: Any = None
     angle: float | None = None
+    #: 注释轨道格的类型 / 名字 / 挂载位置（stage 3；非轨道格是 None）。
+    track: str | None = None
+    track_name: str | None = None
+    track_side: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,6 +140,8 @@ class PreparedHeatmap:
     plot_width: float
     plot_height: float
     na_color: str
+    #: 挂载到这张热图的注释轨道（`ggheatmap(annotation=...)` 的输入，按声明序）。
+    tracks: tuple[AnnotationTrack, ...] = ()
 
     @property
     def numeric(self) -> bool:
@@ -217,8 +232,8 @@ def build_heatmap(
     供仓库内测试与审计核对几何数字。
     """
     _reject_unknown(kwargs)
+    tracks = normalize_annotation(annotation)
     _stage_gates(
-        annotation=annotation,
         legend=legend,
         row_km=row_km,
         column_km=column_km,
@@ -378,6 +393,9 @@ def build_heatmap(
         row_names_width=row_names_width,
         column_names_height=column_names_height,
         legend=legend,
+        annotation=tracks,
+        row_order=row_order,
+        column_order=column_order,
     )
     grid = builder.build()
 
@@ -460,6 +478,7 @@ def build_heatmap(
         plot_width=plot_width,
         plot_height=plot_height,
         na_color=na_color,
+        tracks=tracks,
     )
 
 
@@ -476,15 +495,10 @@ def _reject_unknown(kwargs: Mapping[str, Any]) -> None:
 
 def _stage_gates(
     *,
-    annotation: Any,
     legend: Any,
     row_km: int | None,
     column_km: int | None,
 ) -> None:
-    if annotation is not None:
-        raise NotImplementedError(
-            "ggheatmap(annotation=...) 在 stage 3（SIL-1430）实现；路线见 docs/notes/heatmap.md"
-        )
     if row_km is not None or column_km is not None:
         raise NotImplementedError(
             "ggheatmap(row_km=/column_km=) 的默认聚类在 stage 7（SIL-1427）接入；"
@@ -898,6 +912,7 @@ class _ColumnSpec:
     kind: str
     weight: float
     slice_index: int | None = None
+    track_spec: Any = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -905,6 +920,16 @@ class _RowSpec:
     kind: str
     weight: float
     slice_index: int | None = None
+    track_spec: Any = None
+
+
+@dataclass(frozen=True, slots=True)
+class _TrackSpec:
+    """一条挂好的轨道：轨道对象 + 显示序数据 + 厚度方向 limits。"""
+
+    track: AnnotationTrack
+    display: Any
+    value_limits: tuple[float, float] | None
 
 
 class _GridBuilder:
@@ -924,6 +949,12 @@ class _GridBuilder:
             self._column_rights,
             self.gap_pt,
             axis="column",
+        )
+        self._tracks = _prepare_track_specs(
+            getattr(self, "annotation", ()),
+            source=self.source,
+            row_order=self.row_order,
+            column_order=self.column_order,
         )
 
     # -- 入口 -------------------------------------------------------------
@@ -969,9 +1000,13 @@ class _GridBuilder:
             columns.append(_ColumnSpec("row_tree", self.row_tree_width))
         if self.row_names and self.row_names_side == "left":
             columns.append(_ColumnSpec("row_names", self._row_names_extent()))
+        for spec in reversed(self._tracks.get("left", ())):
+            columns.append(_ColumnSpec("annotation_left", spec.track.size_pt, track_spec=spec))
         for index, _slice in enumerate(self.column_slices):
             left, right = self._column_limits[index]
             columns.append(_ColumnSpec("body", right - left, slice_index=index))
+        for spec in self._tracks.get("right", ()):
+            columns.append(_ColumnSpec("annotation_right", spec.track.size_pt, track_spec=spec))
         if self.row_names and self.row_names_side == "right":
             columns.append(_ColumnSpec("row_names", self._row_names_extent()))
         return columns
@@ -991,9 +1026,13 @@ class _GridBuilder:
             rows.append(_RowSpec("column_tree", self.column_tree_height))
         if self.column_names and self.column_names_side == "top":
             rows.append(_RowSpec("column_names", self._column_names_extent()))
+        for spec in reversed(self._tracks.get("top", ())):
+            rows.append(_RowSpec("annotation_top", spec.track.size_pt, track_spec=spec))
         for index, _slice in enumerate(self.row_slices):
             bottom, top = self._row_limits[index]
             rows.append(_RowSpec("body", top - bottom, slice_index=index))
+        for spec in self._tracks.get("bottom", ()):
+            rows.append(_RowSpec("annotation_bottom", spec.track.size_pt, track_spec=spec))
         if self.column_names and self.column_names_side == "bottom":
             rows.append(_RowSpec("column_names", self._column_names_extent()))
         return rows
@@ -1046,7 +1085,66 @@ class _GridBuilder:
         if row.kind == "column_slice_title" and column.kind == "body":
             assert column.slice_index is not None
             return self._column_slice_title(column.slice_index, row.weight)
+        if row.kind in ("annotation_top", "annotation_bottom") and column.kind == "body":
+            assert column.slice_index is not None
+            return self._annotation(row.track_spec, column.slice_index)
+        if column.kind in ("annotation_left", "annotation_right") and row.kind == "body":
+            assert row.slice_index is not None
+            return self._annotation(column.track_spec, row.slice_index)
         return _spacer()
+
+    # -- 注释轨道 ---------------------------------------------------------
+
+    def _annotation(self, spec: _TrackSpec, slice_index: int) -> Any:
+        track = spec.track
+        if track.axis == "column":
+            axis_limits = self._column_limits[slice_index]
+            centres = self._column_centres
+            lows = self._column_lefts
+            highs = self._column_rights
+            cell_span = float(self.layout.cell_width)
+            row_slice, column_slice = None, slice_index
+        else:
+            axis_limits = self._row_limits[slice_index]
+            centres = self._row_centres
+            lows = self._row_bottoms
+            highs = self._row_tops
+            cell_span = float(self.layout.cell_height)
+            row_slice, column_slice = slice_index, None
+        panel = _build_track_panel(
+            track,
+            display=spec.display,
+            value_limits=spec.value_limits,
+            centres=centres,
+            lows=lows,
+            highs=highs,
+            axis_limits=axis_limits,
+            cell_span=cell_span,
+        )
+        if track.axis == "column":
+            width = axis_limits[1] - axis_limits[0]
+            height = track.size_pt
+        else:
+            width = track.size_pt
+            height = axis_limits[1] - axis_limits[0]
+        self.cells.append(
+            CellSpec(
+                kind=f"annotation_{track.side}",
+                plot=panel.plot,
+                row_slice=row_slice,
+                column_slice=column_slice,
+                xlim=panel.xlim,
+                ylim=panel.ylim,
+                width=width,
+                height=height,
+                geom=panel.geom,
+                table=panel.table,
+                track=track.type,
+                track_name=track.name,
+                track_side=track.side,
+            )
+        )
+        return panel.plot
 
     # -- 本体 -------------------------------------------------------------
 
@@ -1445,6 +1543,34 @@ class _GridBuilder:
             )
         )
         return plot
+
+
+def _prepare_track_specs(
+    tracks: Sequence[AnnotationTrack],
+    *,
+    source: MatrixInput,
+    row_order: Sequence[int],
+    column_order: Sequence[int],
+) -> dict[str, tuple[_TrackSpec, ...]]:
+    """校验每一条轨道与主热图的轴位数量，并按显示序准备数据与 limits。"""
+    grouped: dict[str, list[_TrackSpec]] = {"top": [], "bottom": [], "left": [], "right": []}
+    for track in tracks:
+        expected = source.nrow if track.axis == "row" else source.ncol
+        if track.n is not None and track.n != expected:
+            axis_name = "行" if track.axis == "row" else "列"
+            raise HeatmapError(
+                f"{track.type} 轨道有 {track.n} 个轴位，主热图有 {expected} {axis_name}"
+            )
+        order = row_order if track.axis == "row" else column_order
+        display = reorder_track(track, order)
+        grouped[track.side].append(
+            _TrackSpec(
+                track=track,
+                display=display,
+                value_limits=track_value_limits(track, display),
+            )
+        )
+    return {side: tuple(specs) for side, specs in grouped.items()}
 
 
 # ---------------------------------------------------------------------------

@@ -350,7 +350,8 @@ def test_tree_and_explicit_order_conflict_and_size_mismatch() -> None:
 def test_stage_gated_parameters_point_at_their_issues() -> None:
     with pytest.raises(NotImplementedError, match="SIL-1427"):
         build_heatmap(MATRIX, row_km=2, cluster_rows=False, cluster_columns=False)
-    with pytest.raises(NotImplementedError, match="SIL-1430"):
+    # stage 3（SIL-1430）已实现 annotation：非轨道输入报 HeatmapError。
+    with pytest.raises(HeatmapError, match="AnnotationTrack"):
         build_heatmap(MATRIX, annotation=object(), cluster_rows=False, cluster_columns=False)
     with pytest.raises(NotImplementedError, match="SIL-1426"):
         build_heatmap(MATRIX, legend="right", cluster_rows=False, cluster_columns=False)

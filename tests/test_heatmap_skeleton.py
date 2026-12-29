@@ -25,6 +25,7 @@ SRC = REPO / "src"
 DOC = REPO / "docs" / "notes" / "heatmap.md"
 
 EXPECTED_PUBLIC = (
+    "AnnotationTrack",
     "HeatmapError",
     "color_ramp2",
     "ggheatmap",
@@ -108,18 +109,10 @@ def test_docstrings_name_the_standard_return_contract_and_stage() -> None:
     assert "stage 4" in gg4py.heatmap.ggheatmap_list.__doc__
 
 
-@pytest.mark.parametrize(
-    ("name", "args", "kwargs"),
-    [
-        ("heatmap_annotation", ({"a": [1.0]},), {}),
-        ("ggheatmap_list", (), {}),
-    ],
-)
-def test_skeleton_placeholders_point_at_the_route_doc(
-    name: str, args: tuple[object, ...], kwargs: dict[str, object]
-) -> None:
+def test_skeleton_placeholders_point_at_the_route_doc() -> None:
+    # stage 3 已实现 `heatmap_annotation()`；只剩 stage 4 的 `ggheatmap_list()` 占位。
     with pytest.raises(NotImplementedError, match=r"docs/notes/heatmap\.md"):
-        getattr(gg4py.heatmap, name)(*args, **kwargs)
+        gg4py.heatmap.ggheatmap_list()
 
 
 def test_route_doc_has_the_required_sections_and_branch_constraints() -> None:
