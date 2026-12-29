@@ -109,9 +109,9 @@ def test_docstrings_name_the_standard_return_contract_and_stage() -> None:
     assert "stage 4" in gg4py.heatmap.ggheatmap_list.__doc__
 
 
-def test_skeleton_placeholders_point_at_the_route_doc() -> None:
-    # stage 3 已实现 `heatmap_annotation()`；只剩 stage 4 的 `ggheatmap_list()` 占位。
-    with pytest.raises(NotImplementedError, match=r"docs/notes/heatmap\.md"):
+def test_empty_heatmap_list_raises_heatmap_error() -> None:
+    # stage 4 已实现 `ggheatmap_list()`；空参数按统一错误口径报 HeatmapError。
+    with pytest.raises(gg4py.heatmap.HeatmapError):
         gg4py.heatmap.ggheatmap_list()
 
 
