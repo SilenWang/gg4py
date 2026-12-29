@@ -24,6 +24,8 @@ from typing import Any
 
 import numpy as np
 
+from ggcore.data import ColumnTable
+
 from ._errors import HeatmapError
 
 __all__ = [
@@ -36,6 +38,8 @@ __all__ = [
 
 #: pandas / arrow 的缺失哨兵按类型名认，不为此 import 可选依赖。
 _NA_TYPE_NAMES = frozenset({"NAType", "NaTType"})
+#: `ColumnTable` 里按连续数值处理的列类型（与 `ggcore.data._NUMERIC` 同口径）。
+_NUMERIC_COLUMN_KINDS = frozenset({"float", "int", "datetime", "date", "timedelta"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,6 +108,9 @@ def coerce_input(data: Any) -> MatrixInput:
 
 
 def _extract(data: Any) -> tuple[Any, list[str], list[str]]:
+    if isinstance(data, ColumnTable):
+        return _extract_column_table(data)
+
     if isinstance(data, np.ndarray):
         matrix = data
         row_labels = _default_labels(int(matrix.shape[0])) if matrix.ndim == 2 else []
@@ -125,14 +132,75 @@ def _extract(data: Any) -> tuple[Any, list[str], list[str]]:
     except Exception as exc:  # pragma: no cover - 取决于第三方对象的 __array__
         raise TypeError(
             f"不认识的输入类型 {type(data).__module__}.{type(data).__qualname__}；"
-            "支持 numpy 二维数组 / dict of arrays / pandas.DataFrame / pyarrow.Table"
+            "支持 numpy 二维数组 / dict of arrays / pandas.DataFrame / "
+            "pyarrow.Table / ColumnTable"
         ) from exc
     if matrix.ndim != 2:
         raise HeatmapError(
             f"不认识的输入类型 {type(data).__module__}.{type(data).__qualname__}；"
-            "支持 numpy 二维数组 / dict of arrays / pandas.DataFrame / pyarrow.Table"
+            "支持 numpy 二维数组 / dict of arrays / pandas.DataFrame / "
+            "pyarrow.Table / ColumnTable"
         )
     return matrix, _default_labels(matrix.shape[0]), _default_labels(matrix.shape[1])
+
+
+def _extract_column_table(table: ColumnTable) -> tuple[Any, list[str], list[str]]:
+    """`ggio.frame.from_dict()` / `to_column_table()` 的产物 → 矩阵。
+
+    全部列都是数值族（float / int / datetime / date / timedelta）时保持连续；
+    混有 bool / str / categorical 时按离散处理，NA 通过 `None` 保留。
+    categorical 按 levels 还原成标签（与 str 列同一路），bool / 数值列同样
+    转成可比较的标签值。
+    """
+    names = list(table.names)
+    columns = table.columns()
+    if not names:
+        raise HeatmapError("ColumnTable 至少需要一列")
+    if table.nrows < 1:
+        raise HeatmapError(f"ColumnTable 至少需要一行，实际 nrows = {table.nrows}")
+    if all(column.kind in _NUMERIC_COLUMN_KINDS for column in columns):
+        arrays: list[np.ndarray] = []
+        for column in columns:
+            values = np.asarray(column.values, dtype=np.float64).copy()
+            if column.na_mask is not None:
+                values[np.asarray(column.na_mask, dtype=bool)] = np.nan
+            arrays.append(values)
+        matrix = np.column_stack(arrays)
+    else:
+        arrays = [_column_table_values(column) for column in columns]
+        matrix = np.column_stack(arrays).astype(object)
+    return matrix, _default_labels(table.nrows), names
+
+
+def _column_table_values(column: Any) -> np.ndarray:
+    kind = column.kind
+    size = int(column.values.shape[0])
+    out = np.empty(size, dtype=object)
+    mask = (
+        np.zeros(size, dtype=bool)
+        if column.na_mask is None
+        else np.asarray(column.na_mask, dtype=bool)
+    )
+    if kind == "categorical":
+        levels = column.levels
+        codes = np.asarray(column.values, dtype=np.int64)
+        for index in range(size):
+            out[index] = None if mask[index] else str(levels[int(codes[index])])
+        return out
+    if kind == "str":
+        values = np.asarray(column.values, dtype=str)
+        for index in range(size):
+            out[index] = None if mask[index] else str(values[index])
+        return out
+    if kind == "bool":
+        values = np.asarray(column.values, dtype=bool)
+        for index in range(size):
+            out[index] = None if mask[index] else bool(values[index])
+        return out
+    values = np.asarray(column.values, dtype=np.float64)
+    for index in range(size):
+        out[index] = None if mask[index] else float(values[index])
+    return out
 
 
 def _extract_mapping(data: Mapping[Any, Any]) -> tuple[Any, list[str], list[str]]:

@@ -220,6 +220,27 @@ def test_input_forms_are_equivalent() -> None:
     assert as_arrow.source.column_labels == ("c1", "c2")
 
 
+def test_column_table_input_from_from_dict() -> None:
+    from ggio.frame import from_dict
+
+    table = from_dict({"a": [1.0, 2.0, 3.0], "b": [4.0, 5.0, 6.0]})
+    prepared = build_heatmap(table, cluster_rows=False, cluster_columns=False)
+    assert prepared.numeric is True
+    assert prepared.source.column_labels == ("a", "b")
+    assert prepared.source.row_labels == ("1", "2", "3")
+    assert prepared.display_values.tolist() == [[1.0, 4.0], [2.0, 5.0], [3.0, 6.0]]
+    assert prepared.scale.params["limits"] == (1.0, 6.0)
+    # 离散 / NA 的 ColumnTable 同样保留缺失与水平顺序。
+    discrete_table = from_dict({"g": ["a", "b", None], "h": ["b", "a", "a"]})
+    discrete = build_heatmap(discrete_table, cluster_rows=False, cluster_columns=False)
+    assert discrete.numeric is False
+    assert discrete.levels == ("a", "b")
+    assert discrete.source.column_labels == ("g", "h")
+    values, mask = body_fill(discrete)
+    assert values.tolist() == ["a", "b", "b", "a", "", "a"]
+    assert mask.tolist() == [False, False, False, False, True, False]
+
+
 def test_subset_and_explicit_order() -> None:
     matrix = np.asarray([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]])
     prepared = build_heatmap(
@@ -565,14 +586,18 @@ def test_diagonal_tree_leaves_touch_the_body_edge() -> None:
         row_tree_style="diagonal",
         column_tree_style="diagonal",
     )
+    tile_y = ordered_centres(prepared.layout, "row")
+    tile_x = ordered_centres(prepared.layout, "column")
     row_cell = next(cell for cell in prepared.cells if cell.kind == "row_tree")
     columns = _table_columns(row_cell)
     leaves = (columns["child"] >= 0) & (columns["child"] < row_tree.n_leaves)
     assert np.allclose(columns["x"][leaves], prepared.layout.body[0], atol=1e-9)
+    assert sorted(columns["y"][leaves].tolist()) == pytest.approx(sorted(tile_y.tolist()), abs=1e-9)
     col_cell = next(cell for cell in prepared.cells if cell.kind == "column_tree")
     columns = _table_columns(col_cell)
     leaves = (columns["child"] >= 0) & (columns["child"] < column_tree.n_leaves)
     assert np.allclose(columns["y"][leaves], prepared.layout.body[3], atol=1e-9)
+    assert sorted(columns["x"][leaves].tolist()) == pytest.approx(sorted(tile_x.tolist()), abs=1e-9)
 
 
 def test_circular_tree_with_split_is_clipped_per_slice() -> None:
