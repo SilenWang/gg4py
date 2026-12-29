@@ -1,4 +1,4 @@
-"""`gg4py.heatmap` — 复杂热图的高层 helper（骨架，SIL-1428）。
+"""`gg4py.heatmap` — 复杂热图的高层 helper。
 
 这是 `gg4py` 的**惰性子命名空间**，不进入 `gg4py.__all__`，因此不改变顶层
 ggplot2 4.0.3 对等公开面。所有公共入口最终返回**标准 `ggplot` / `Patchwork`**
@@ -9,13 +9,18 @@ ggplot2 4.0.3 对等公开面。所有公共入口最终返回**标准 `ggplot` 
 - 不改 IR / 渲染器 / 注册表语义；
 - 不引入 grid 子系统，不做 ComplexHeatmap API 克隆。
 
-口径、边界与阶段划分见 `docs/notes/heatmap.md`。本模块当前只有 stage 1 骨架：
-公共入口与签名已经固定，调用一律抛出指向对应 stage 的 `NotImplementedError`。
+口径、边界与阶段划分见 `docs/notes/heatmap.md`。stage 2（SIL-1432）实现了单
+热图核心：`ggheatmap()` 与 `color_ramp2()`；`heatmap_annotation()`（stage 3）与
+`ggheatmap_list()`（stage 4）仍是抛出 `NotImplementedError` 的占位。
 """
 
 from __future__ import annotations
 
 from typing import Any
+
+from ._errors import HeatmapError
+from ._scales import color_ramp2
+from ._single import build_heatmap as _build_heatmap
 
 __all__ = [
     "HeatmapError",
@@ -24,44 +29,6 @@ __all__ = [
     "ggheatmap_list",
     "heatmap_annotation",
 ]
-
-
-class HeatmapError(ValueError):
-    """复杂热图 helper 的输入或参数冲突（例如切分与顺序、树与矩阵不匹配）。"""
-
-
-def color_ramp2(
-    colors: Any,
-    values: Any = None,
-    *,
-    space: str = "Lab",
-    na_color: str = "#DDDDDD",
-) -> Any:
-    """`colorRamp2` 等价 helper：由颜色停靠点构造可复用的连续色标。
-
-    参数
-    ----
-    colors:
-        颜色序列（长度 >= 2）。
-    values:
-        与 ``colors`` 等长的数值锚点；省略时按 ``0..1`` 等距。
-    space:
-        插值色彩空间（默认 ``"Lab"``，对齐 R ``colorRamp2``）。
-    na_color:
-        缺失值的显示颜色。
-
-    返回
-    ----
-    可传入 :func:`ggheatmap` ``color=`` 与注释轨道色标的标准 scale / 色标对象，
-    不是自定义绘图对象。
-
-    状态
-    ----
-    stage 2（SIL-1432）实现；当前为占位。
-    """
-    raise NotImplementedError(
-        "gg4py.heatmap.color_ramp2 在 stage 2（SIL-1432）实现；路线见 docs/notes/heatmap.md"
-    )
 
 
 def ggheatmap(
@@ -86,6 +53,36 @@ def ggheatmap(
     legend: Any = None,
     width: Any = None,
     height: Any = None,
+    row_labels: Any = None,
+    column_labels: Any = None,
+    subset: Any = None,
+    row_names_side: str = "right",
+    column_names_side: str = "bottom",
+    row_names_rot: float = 0.0,
+    column_names_rot: float = 270.0,
+    row_names_colour: str = "#333333",
+    column_names_colour: str = "#333333",
+    row_title_side: str = "left",
+    column_title_side: str = "top",
+    row_title_rot: float = 0.0,
+    column_title_rot: float = 90.0,
+    row_tree_style: str = "rectangular",
+    column_tree_style: str = "rectangular",
+    row_tree_width: float = 50.0,
+    column_tree_height: float = 50.0,
+    row_split_titles: Any = None,
+    column_split_titles: Any = None,
+    border: bool = False,
+    border_colour: str = "#333333",
+    border_linewidth: float = 0.4,
+    tree_colour: str = "#333333",
+    tree_linewidth: float = 0.4,
+    gap_pt: float = 4.0,
+    cell_size: float | None = None,
+    label_size: float = 10.0,
+    title_size: float = 12.0,
+    row_names_width: float | None = None,
+    column_names_height: float | None = None,
     **kwargs: Any,
 ) -> Any:
     """单张复杂热图的总入口（ggheatmap 式 helper）。
@@ -93,42 +90,132 @@ def ggheatmap(
     参数
     ----
     data:
-        矩阵或 DataFrame-like（pandas / Arrow / dict of arrays）。
+        矩阵或 DataFrame-like（numpy 二维数组 / dict of arrays / pandas /
+        Arrow）。连续数据走连续色标，字符串 / 布尔等离散数据走离散色标。
     color, na_color:
         连续 / 离散色标与缺失值颜色；``color`` 可接受 :func:`color_ramp2`
-        的返回值或标准 scale。
+        的返回值、标准 ``scale_fill_*``、颜色序列或（离散时）水平 → 颜色 dict。
     cluster_rows, cluster_columns:
-        是否画行 / 列树；调用方可传入预计算 linkage 或显式顺序。
+        是否画行 / 列树。stage 2 **只接受调用方传入** 预计算 linkage
+        （``(n−1)×3`` 数组 / R ``hclust`` 的 ``{"merge", "height"}``）或
+        :class:`ggcore.layout.tree.Tree`；默认的自动聚类由 stage 7（SIL-1427）
+        接入。纯 ``True`` 且没有显式顺序时会报错。
     row_order, column_order:
-        显式行列顺序；与聚类同时给出时以调用方顺序为准。
+        显式行列顺序（索引或标签的完整排列）；与 ``cluster_*=True`` 同时给出
+        时以调用方顺序为准（不画树）。与 linkage / Tree 同时给出会报错。
     row_split, column_split:
-        切片规则（分组或 ``k`` / ``h``）；用 composition 子图拼装，不用 facet。
+        切片规则：``k`` / ``h``（需要树，按 `stats::cutree`）或调用方分组
+        （标签序列 / 顺序分组列表 / 分组名 → 成员 dict；无树时可用，**有树时
+        本阶段不支持按调用方分组**）。切片用 composition 子图拼装，不用 facet；
+        缝隙与 `ggcore.layout.heatmap` 的 `find_gaps` 口径一致。
     row_km, column_km:
-        k-means 切片数；默认聚类算法在 stage 7 接入。
+        k-means 切片数；默认聚类在 stage 7 接入，本阶段给出即抛
+        ``NotImplementedError``。
     use_raster:
-        tile 与 raster 两条绘制路径的选择；``None`` 表示按尺寸策略决定。
+        ``True`` 走 `geom_raster`、``False`` 走 `geom_tile`；``None`` 表示按
+        格子数自动决定（≥ 2000 格走 raster）。切片内单行 / 单列的格子自动回落
+        tile（`geom_raster` 的等距像素在单格上无法定尺寸）。
     row_names, column_names, row_title, column_title:
-        行列标签与标题。
+        行列标签与标题；另见 ``row_names_side`` / ``column_names_side`` /
+        ``*_rot`` / ``row_split_titles`` 等。
     annotation:
-        注释轨道（:func:`heatmap_annotation` 的返回值或轨道列表）。
-    legend, width, height:
-        图例排布与热图尺寸。
+        注释轨道（stage 3 / SIL-1430）；本阶段非 ``None`` 抛
+        ``NotImplementedError``。
+    legend:
+        图例开关；本阶段只接受 ``None`` / ``True`` / ``False``（排布在 stage 5
+        / SIL-1426 实现）。
+    width, height, cell_size:
+        热图**本体**尺寸（pt，与 `ggcore.layout.heatmap` 同单位）；图幅尺寸
+        在 `ggsave()` / `to_scene()` 时给。都省略时按 20 pt 见方格子。
+    row_labels, column_labels:
+        覆盖矩阵自带的标签文本。
+    subset:
+        ``{"rows": ..., "columns": ...}``，值可为标签 / 索引 / 布尔掩码 /
+        slice；先 subset 再按顺序 / 切分处理。
+    row_names_side, column_names_side:
+        行列标签位置：``right`` / ``left``、``bottom`` / ``top``。
+    row_names_rot, column_names_rot, row_title_rot, column_title_rot:
+        标签与标题旋转角度（度）。列标签默认 270、行标题默认 0、列标题默认 90。
+    row_tree_style, column_tree_style:
+        树投影：``rectangular`` / ``diagonal`` / ``circular``；坐标来自
+        `ggcore.layout.tree` 的三种投影。
+    row_tree_width, column_tree_height:
+        行树宽 / 列树高（pt），默认 50（与 `layout/heatmap.py` 一致）。
+    row_split_titles, column_split_titles:
+        切片标题：``None`` / ``True`` 自动（分组名或 ``Cluster k``）、
+        ``False`` 不画、或与切片等长的字符串序列。
+    border:
+        是否给每个切片（无切分时为整个本体）画边框。
+    gap_pt:
+        切片之间的缝隙（pt），默认 4 pt（与 `layout/heatmap.py` 一致）。
+    label_size, title_size:
+        标签 / 标题字号（pt）。
     **kwargs:
-        其他组件选项；保持 keyword-only，稳定参数清单随 stage 2–5 补充。
+        不接受未知参数（拼错会抛 ``HeatmapError``）。
 
     返回
     ----
-    标准 ``ggplot`` 或 ``Patchwork`` 对象，可继续 ``+ theme()`` / ``+ geom_*()``
-    或与其他图拼接。
+    标准 ``ggplot`` 或 ``Patchwork`` 对象（带标签 / 标题时是嵌套 Patchwork），
+    可继续 ``+ theme()`` / ``+ geom_*()`` 或与其他图拼接。
 
     状态
     ----
     stage 2（SIL-1432）实现单热图核心；stage 3–6 扩展注释、拼接、图例与装饰。
-    当前为占位。
     """
-    raise NotImplementedError(
-        "gg4py.heatmap.ggheatmap 在 stage 2（SIL-1432）实现；路线见 docs/notes/heatmap.md"
+    prepared = _build_heatmap(
+        data,
+        color=color,
+        na_color=na_color,
+        cluster_rows=cluster_rows,
+        cluster_columns=cluster_columns,
+        row_order=row_order,
+        column_order=column_order,
+        row_split=row_split,
+        column_split=column_split,
+        row_km=row_km,
+        column_km=column_km,
+        use_raster=use_raster,
+        row_names=row_names,
+        column_names=column_names,
+        row_title=row_title,
+        column_title=column_title,
+        annotation=annotation,
+        legend=legend,
+        width=width,
+        height=height,
+        row_labels=row_labels,
+        column_labels=column_labels,
+        subset=subset,
+        row_names_side=row_names_side,
+        column_names_side=column_names_side,
+        row_names_rot=row_names_rot,
+        column_names_rot=column_names_rot,
+        row_names_colour=row_names_colour,
+        column_names_colour=column_names_colour,
+        row_title_side=row_title_side,
+        column_title_side=column_title_side,
+        row_title_rot=row_title_rot,
+        column_title_rot=column_title_rot,
+        row_tree_style=row_tree_style,
+        column_tree_style=column_tree_style,
+        row_tree_width=row_tree_width,
+        column_tree_height=column_tree_height,
+        row_split_titles=row_split_titles,
+        column_split_titles=column_split_titles,
+        border=border,
+        border_colour=border_colour,
+        border_linewidth=border_linewidth,
+        tree_colour=tree_colour,
+        tree_linewidth=tree_linewidth,
+        gap_pt=gap_pt,
+        cell_size=cell_size,
+        label_size=label_size,
+        title_size=title_size,
+        row_names_width=row_names_width,
+        column_names_height=column_names_height,
+        **kwargs,
     )
+    return prepared.plot
 
 
 def heatmap_annotation(

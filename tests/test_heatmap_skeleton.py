@@ -111,10 +111,8 @@ def test_docstrings_name_the_standard_return_contract_and_stage() -> None:
 @pytest.mark.parametrize(
     ("name", "args", "kwargs"),
     [
-        ("ggheatmap", ({"a": [1.0]},), {}),
         ("heatmap_annotation", ({"a": [1.0]},), {}),
         ("ggheatmap_list", (), {}),
-        ("color_ramp2", (["white", "red"],), {}),
     ],
 )
 def test_skeleton_placeholders_point_at_the_route_doc(
