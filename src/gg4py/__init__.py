@@ -13,8 +13,8 @@
   `ggsave` 与 `__version__`。名字**不手抄**：`__all__` 每次从
   `ggcore.plot.__all__` 现算，新登记的组件自动出现在顶层
   （`tests/test_public_api.py` 守着这条）。
-- **子命名空间**：`gg4py.io` / `gg4py.ir` / `gg4py.diff` —— IR、codec、差分这类
-  开发者 API，首次访问时才导入。
+- **子命名空间**：`gg4py.io` / `gg4py.ir` / `gg4py.diff` / `gg4py.heatmap` ——
+  IR、codec、差分这类开发者 API 与复杂热图 helper，首次访问时才导入。
 - **内部包**：`ggcore.*` / `ggio` / `ggshape` / `ggskia` / `ggdiff` 路径与导出
   完全不变，高级入口、既有文档与扩展写法不受影响。
 
@@ -45,8 +45,9 @@ _ADAPTERS: tuple[str, ...] = tuple(
 #: 所以只能惰性取。
 _LAZY: dict[str, str] = {"ggsave": "ggskia"}
 
-#: 开发者 API 的子命名空间，首次访问时才导入（`gg4py.diff` 会拉 numpy / pillow）。
-_SUBMODULES: tuple[str, ...] = ("datasets", "diff", "io", "ir")
+#: 开发者 API / 高层 helper 的子命名空间，首次访问时才导入（`gg4py.diff` 会拉
+#: numpy / pillow；`gg4py.heatmap` 是复杂热图 helper，见 docs/notes/heatmap.md）。
+_SUBMODULES: tuple[str, ...] = ("datasets", "diff", "heatmap", "io", "ir")
 
 _MISSING = object()
 
