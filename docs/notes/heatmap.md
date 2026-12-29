@@ -829,12 +829,18 @@ helper 会先换回输入序行号再映射；行轨道的 `ymin` / `ymax` 按�
 #### 5.9.2 `dist` / `hclust` 的 R 对齐口径
 
 - **`dist`**：六种 metric 的公式、NA 缩放、边界逐位照 R 4.5.3
-  `src/library/stats/src/distance.c`——只在两两都非 NA 的坐标上求和，
-  `count != m` 时 euclidean / manhattan / canberra / minkowski 按 `count / m`
-  缩放（不是逐坐标缩放），maximum 不缩放；一个坐标都不剩给 NaN；
-  canberra 跳过「两坐标都近似 0」的列（`DBL_MIN` 判据）且被跳过的列计入
-  非缺失比例；binary 的分母是「至少一个非零」的坐标数、全零对全零给 0；
-  ±inf 直接报 `ClusterError`（R 的 binary 只 warning，这里拒绝静默换语义）。
+  `src/library/stats/src/distance.c`：
+  - euclidean / manhattan / minkowski 只在两两都非 NA 的坐标上求和，
+    `count != m` 时按 `count / m` 缩放（不是逐坐标缩放）；maximum 不缩放；
+    一个坐标都不剩给 NaN；
+  - **canberra 的分母只用保留列数（kept）**：只有 `|x| + |y| > DBL_MIN`
+    或 `|x − y| > DBL_MIN` 的列才计入 kept 并累加 `|x − y| / (|x| + |y|)`；
+    被跳过的列（两坐标都近似 0）与 NA 列都**不计入** kept，缩放用
+    `dist × m / kept`（`m` 是总列数），全部被跳过（kept = 0）给 NaN。
+    夹具 `zero-rows-canberra` 的 `[3, NaN, 3]` 即此口径：pair (0,1) 的
+    m=3、kept=2、sum=2 → `2 × 3 / 2 = 3`（若被跳过的列也计数应为 2）；
+  - binary 的分母是「至少一个非零」的坐标数、全零对全零给 0；
+  - ±inf 直接报 `ClusterError`（R 的 binary 只 warning，这里拒绝静默换语义）。
 - **`hclust`**：逐行移植 R 4.5.3 `src/library/stats/src/hclust.f`：初始
   `NN` / `DISNN` 最近邻链、主循环 `DISNN(I) < DMIN`（严格小于 → 并列取最小
   `I`）、初始最近邻 `DMIN > DISS`（严格大于 → 并列取最小 `J`）、更新距离与
@@ -869,9 +875,11 @@ helper 会先换回输入序行号再映射；行轨道的 `ymin` / `ymax` 按�
 
 R 的 `stats::kmeans` 默认 Hartigan-Wong、初始中心由 R RNG 抽，逐位对拍做不到，
 所以对拍口径是「**分离良好数据上的分区 / 中心 / 平方和**」：3 组夹具
-（`blobs3-2d` / `blobs4-3d` / `line1d`）重标号后 37/37 个标签一致，中心最大
-绝对误差 7.105e-15，`tot_withinss` 最大绝对误差 4.263e-14、`totss` 最大绝对
-误差 3.411e-13（§5.9.5）。
+（`blobs3-2d` = 显式中心 `(0,0)/(8,8)/(-8,8)` + `N(0,0.05)` 噪声、每块 4 点；
+`blobs4-3d` = 显式中心 `(0,0,0)/(9,0,0)/(0,9,0)/(0,0,9)` + `N(0,0.05)` 噪声、
+每块 4 点；`line1d` = `0/5/10` 三组各 3 点）重标号后 37/37 个标签一致，中心
+最大绝对误差 3.553e-15，`tot_withinss` 最大绝对误差 5.274e-16、`totss` 最大
+绝对误差 3.411e-13，三个 case 的 `iter` 均为 2（§5.9.5）。
 
 #### 5.9.4 单热图默认聚类与 `row_km` / `column_km`
 
@@ -903,12 +911,12 @@ R 夹具：`tests/fixtures/cluster_parity.json`，由
 生成；21 个 dist case / 15 个 hclust case / 3 个 kmeans case。
 
 - **dist**：21 个 case，773 个有限距离值 + 2 个 NaN 对；与 R 的最大绝对误差
-  4.974e-14、最大相对误差 4.599e-15（测试阈值 `rtol=1e-12`、
+  4.9738e-14、最大相对误差 4.5993e-15（测试阈值 `rtol=1e-12`、
   `atol=1e-14`）。
 - **hclust**：15 个 case（8 种 method 在 8×3 连续矩阵、6 种 method 在 10×2
   整数格点 ties、1 个列方向转置 case）；`merge` 15/15 逐位相等、`order`
-  15/15 逐位相等、112 个高度最大绝对误差 1.066e-14 / 最大相对误差
-  5.325e-15；全部 method 的 `cutree(k=1..n)` 127/127 逐位相等。
+  15/15 逐位相等、112 个高度最大绝对误差 1.0658e-14 / 最大相对误差
+  5.3250e-15；全部 method 的 `cutree(k=1..n)` 127/127 逐位相等。
 - **既有夹具**：`tests/fixtures/heatmap_cutree.json` 的 5 个 case 用新的
   `dist` + `hclust` 重算后 `merge` / `height` / `order` 全部逐位相等，原有
   的 `cutree_k` / `cutree_h` / `gaps_k` 断言不变；`tests/fixtures/tree_hclust_*.json`
@@ -916,9 +924,12 @@ R 夹具：`tests/fixtures/cluster_parity.json`，由
 - **pheatmap 参考顺序**：示例矩阵（`examples/sil1209/layout_heatmap.py`）只给
   默认聚类（不传 linkage），复现 `examples/sil1209/refs/heatmap-pheatmap.csv`
   的 36/36 行序与 10/10 列序。
-- **kmeans**：3 个 case、37 个观测，重标号后 37/37 标签与 R 一致；中心最大
-  绝对误差 7.105e-15；`tot_withinss` 最大绝对误差 4.263e-14、`totss` 最大
-  绝对误差 3.411e-13（`n_iter=2`）。
+- **kmeans**：3 个 case、37 个观测（`blobs3-2d` 12 点 = 3 簇 × 4；`blobs4-3d`
+  16 点 = 4 簇 × 4；`line1d` 9 点 = 3 簇 × 3），重标号后 37/37 标签与 R 一致；
+  中心最大绝对误差 3.5527e-15；`tot_withinss` 最大绝对误差 5.2736e-16、
+  `totss` 最大绝对误差 3.4106e-13；三个 case 的 `iter` 均为 2。夹具形态由
+  `test_kmeans_fixture_really_has_separated_blobs` 守住：每个 blobs 簇恰 4 点、
+  簇内最大成对距离 < 0.5、中心两两最小距离 > 4（防止 `each=` 误写把块打散）。
 - **视觉**：默认聚类的 4×2 离散矩阵（A/A/B/B 交错）显示序为
   `(0, 2, 1, 3)`；40×80 pt 本体按 72 dpi 采样 tile 中心 4/4 命中
   `(255, 0, 0)` / `(0, 255, 0)`（不是输入序）。

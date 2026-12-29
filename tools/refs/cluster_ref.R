@@ -134,21 +134,28 @@ for (method in c("complete", "average", "single", "mcquitty", "median", "centroi
 }
 
 # --- 3. kmeans：分离良好的块数据 ------------------------------------------
+# 显式中心 + 独立噪声；每个中心重复 per 行必须用 `times = per`，
+# 用 `each = per` 会把向量的每个分量分别重复，得到错的块（见修前夹具）。
+blob <- function(center, per = 4L, sd = 0.05) {
+  dimension <- length(center)
+  matrix(rep(center, times = per), ncol = dimension, byrow = TRUE) +
+    matrix(rnorm(per * dimension, sd = sd), ncol = dimension)
+}
+
+set.seed(2027)
 blobs3 <- rbind(
-  matrix(rep(c(0.0, 0.0), each = 4), ncol = 2, byrow = TRUE) + matrix(rnorm(8, sd = 0.05), ncol = 2),
-  matrix(rep(c(8.0, 8.0), each = 4), ncol = 2, byrow = TRUE) + matrix(rnorm(8, sd = 0.05), ncol = 2),
-  matrix(rep(c(-8.0, 8.0), each = 4), ncol = 2, byrow = TRUE) + matrix(rnorm(8, sd = 0.05), ncol = 2)
+  blob(c(0.0, 0.0)),
+  blob(c(8.0, 8.0)),
+  blob(c(-8.0, 8.0))
 )
-set.seed(99)
 add_kmeans("blobs3-2d", blobs3, k = 3)
 
 blobs4 <- rbind(
-  matrix(rep(c(0, 0, 0), each = 4), ncol = 3, byrow = TRUE) + matrix(rnorm(12, sd = 0.05), ncol = 3),
-  matrix(rep(c(9, 0, 0), each = 4), ncol = 3, byrow = TRUE) + matrix(rnorm(12, sd = 0.05), ncol = 3),
-  matrix(rep(c(0, 9, 0), each = 4), ncol = 3, byrow = TRUE) + matrix(rnorm(12, sd = 0.05), ncol = 3),
-  matrix(rep(c(0, 0, 9), each = 4), ncol = 3, byrow = TRUE) + matrix(rnorm(12, sd = 0.05), ncol = 3)
+  blob(c(0.0, 0.0, 0.0)),
+  blob(c(9.0, 0.0, 0.0)),
+  blob(c(0.0, 9.0, 0.0)),
+  blob(c(0.0, 0.0, 9.0))
 )
-set.seed(101)
 add_kmeans("blobs4-3d", blobs4, k = 4)
 
 line1d <- matrix(c(0.0, 0.1, 0.2, 5.0, 5.1, 5.2, 10.0, 10.1, 10.2), ncol = 1)
@@ -162,7 +169,8 @@ payload <- list(
   note = paste0(
     "dist 存压缩距离向量（R 的 as.numeric(dist(x)) 顺序）；hclust 存 R merge 编码 + ",
     "height + hclust$order（1-based）；kmeans 只作分离良好数据的分区 / 中心对拍，",
-    "R 的 RNG 与 numpy 不同，不逐位对拍初始化。"
+    "blobs3-2d / blobs4-3d 是显式中心 + N(0, 0.05) 噪声（每块 4 点），",
+    "line1d 是 3 组 1D 点；R 的 RNG 与 numpy 不同，不逐位对拍初始化。"
   ),
   dist_cases = dist_cases,
   hclust_cases = hclust_cases,

@@ -268,6 +268,34 @@ def test_kmeans_partition_matches_r_on_separated_data(case: dict) -> None:
     assert sorted(result["size"].tolist()) == sorted(int(value) for value in case["size"])
 
 
+def test_kmeans_fixture_really_has_separated_blobs() -> None:
+    """守夹具本身：blobs* 必须是 4 点 / 簇的紧凑块，中心两两远离。
+
+    修前 `rep(..., each = 4)` 会把向量中心按分量拆开（`blobs3-2d` 实际是
+    6×(8,8) + 2×(-8,-8) + 4×(0,0)，`blobs4-3d` 出现跨 9 个单位的「簇」），
+    分区对拍仍能过但证据形态与名字不符；这条断言让夹具回归立刻可见。
+    """
+    checked = 0
+    for case in KMEANS_CASES:
+        if not case["name"].startswith("blobs"):
+            continue
+        checked += 1
+        matrix = np.asarray(case["matrix"], dtype=np.float64)
+        labels = np.asarray(case["cluster"], dtype=np.int64)
+        k = int(case["k"])
+        assert np.bincount(labels, minlength=k + 1)[1:].tolist() == [4] * k
+        for cluster in range(1, k + 1):
+            members = matrix[labels == cluster]
+            assert float(np.max(dist(members))) < 0.5
+        centers = np.asarray(case["centers"], dtype=np.float64)
+        if centers.ndim == 1:
+            centers = centers.reshape(k, -1)
+        center_dist = dist(centers)
+        np.fill_diagonal(center_dist, np.inf)
+        assert float(np.min(center_dist)) > 4.0
+    assert checked == 2
+
+
 def test_kmeans_is_deterministic_and_relabels_by_first_index() -> None:
     first = kmeans(TWO_BLOCKS, 2, seed=0)
     again = kmeans(TWO_BLOCKS, 2, seed=0)

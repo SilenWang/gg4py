@@ -6,8 +6,9 @@
 
 - :func:`dist`：R 4.5.3 ``stats::dist`` 的六种 metric（euclidean / maximum /
   manhattan / canberra / binary / minkowski），缺失值口径与 R 的
-  ``distance.c`` 一致（只在两两都非 NA 的坐标上求和，并按非缺失比例缩放；
-  binary 用「至少一个非零」作分母）；
+  ``distance.c`` 一致（euclidean / manhattan / minkowski 只在两两都非 NA 的
+  坐标上求和并按 `count/m` 缩放；canberra 的分母只用保留列数 `kept`，被
+  `DBL_MIN` 跳过的列不计入；binary 用「至少一个非零」作分母）；
 - :func:`hclust`：逐行移植 R 4.5.3 ``stats::hclust`` 的 Fortran 内核
   ``hclust.f``（含 `NN` / `DISNN` 最近邻链与更新顺序），支持 ward.D /
   single / complete / average / mcquitty / median / centroid / ward.D2；
@@ -153,11 +154,14 @@ def dist(x: Any, method: str = "euclidean", *, p: float = 2.0) -> np.ndarray:
     缺失值口径（逐位照 R `distance.c`）：
 
     - 只在**两两都非 NA** 的坐标上求和；``count != m`` 时 euclidean /
-      manhattan / canberra / minkowski 按 ``count / m`` 缩放（不是逐坐标缩
-      放），maximum 不缩放；
-    - 一个坐标都不剩 → NaN；
-    - canberra 跳过「两坐标都近似 0」的列（``DBL_MIN`` 判据），被跳过的列
-      同样计入非缺失比例；
+      manhattan / minkowski 按 ``count / m`` 缩放（不是逐坐标缩放），
+      maximum 不缩放；一个坐标都不剩 → NaN；
+    - **canberra 是保留列口径**：只有 ``|x| + |y| > DBL_MIN`` 或
+      ``|x − y| > DBL_MIN`` 的列才算保留列（`kept`）并累加
+      ``|x − y| / (|x| + |y|)``；被跳过的列（两坐标都近似 0）与 NA 列
+      都**不计入** `kept`，缩放用 ``dist × m / kept``（`m` 是总列数），
+      ``kept == 0`` 给 NaN。夹具 `zero-rows-canberra` 的 ``[3, NaN, 3]`` 就是这个口径：
+      pair (0,1) 的 m=3、kept=2、sum=2 → ``2 × 3 / 2 = 3``；
     - binary 的分母是「至少一个非零」的坐标数，全零对全零给 0。
     """
     values = _as_observations(x)
