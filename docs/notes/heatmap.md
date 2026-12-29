@@ -1,9 +1,9 @@
 # 复杂热图（`gg4py.heatmap`）：路线、边界与首期功能清单
 
 状态：stage 1 骨架（SIL-1428）、stage 2 单热图核心（SIL-1432）、stage 3 注释
-轨道（SIL-1430）、stage 4 多热图拼接（SIL-1425）、stage 5 图例（SIL-1426）与
-stage 6 图层期装饰（SIL-1429）已落地。实现按 stage 7–8 串行推进，所有改动只在
-`gg4py-heatmap` 分支，详见 §6。
+轨道（SIL-1430）、stage 4 多热图拼接（SIL-1425）、stage 5 图例（SIL-1426）、
+stage 6 图层期装饰（SIL-1429）与 stage 7 计算 helper / 默认聚类（SIL-1427）
+已落地。实现按 stage 8 串行推进，所有改动只在 `gg4py-heatmap` 分支，详见 §6。
 
 来源：SIL-1423 调研与 SIL-1424 路线（用户于 2026-12-29 确认）。本文件是该路线的
 落盘版本；范围、计算边界、实现路线、分支约束、本期不做清单与首期功能清单以
@@ -138,6 +138,9 @@ tests/test_heatmap_decoration.py
 
 后续阶段只在本包内增加模块（如矩阵准备、色标、树、切片、注释轨道、拼接、图例），
 不新增顶层包名；`gg4py/__init__.py` 只需要把 `heatmap` 留在 `_SUBMODULES`。
+stage 7（SIL-1427）的纯 numpy 计算 helper 落在内核 `src/ggcore/cluster.py`
+（`dist` / `hclust` / `kmeans`；`cutree` 仍复用 `ggcore/layout/heatmap.py`），
+由 `gg4py.heatmap` 公开转发，不新增第六个 wheel 包。
 
 ### 5.3 公共入口与 API 边界
 
@@ -150,6 +153,10 @@ tests/test_heatmap_decoration.py
 | `AnnotationTrack` | 轨道对象（`type` / `name` / `side` / `axis` / `size_pt` / `n` / `decorations` / `plot` 与 `with_size()` / `with_side()` / `+`）；见 §5.5 / §5.8 | 可挂到 `ggheatmap(annotation=...)` 或 `insert_*` | stage 3 已实现；stage 6 追加 `decorations` |
 | `ggheatmap_list(*items, *, direction="horizontal", align_rows=True, widths=None, heights=None, guides=None, row_order=None, column_order=None)` | 多热图横向 / 纵向拼接、行对齐、只拼注释、尺寸权重；`guides=` 在 stage 4 模式下追加选项 dict（`mode` / `area` / `layout`），见 §5.7 | 标准 `Patchwork` | stage 4 已实现；stage 5 扩展多图例排布 |
 | `color_ramp2(colors, values=None, *, space="Lab", ...)` | `colorRamp2` 等价 helper，供 `ggheatmap(color=...)` 与注释轨道色标使用 | 标准 `ggcore.components.Scale`（`fill_gradientn`） | stage 2 已实现 |
+| `dist(x, method="euclidean", *, p=2.0)` | R `stats::dist` 六种 metric（euclidean / maximum / manhattan / canberra / binary / minkowski）；默认值、NA 缩放与 `p` 口径对齐 R 4.5.3 | `(n, n)` 对称 float64 矩阵（= `as.matrix(dist(x))`） | stage 7 已实现 |
+| `hclust(d, method="complete", *, labels=None)` | R `stats::hclust` 八种 method（ward.D / single / complete / average / mcquitty / median / centroid / ward.D2）；逐行移植 `hclust.f`，tie-break / 叶序对齐 R | R `hclust` 口径 dict（`merge` / `height` / `order` / `labels` / `method`），可直接喂 `ggheatmap(cluster_rows=...)` / `cutree()` | stage 7 已实现 |
+| `kmeans(x, k, *, seed=0, n_init=10, max_iter=100, tol=1e-6)` | 确定性 Lloyd + k-means++（种子 / 初始化口径见 §5.9.3） | dict（`cluster` / `centers` / `size` / `withinss` / `totss` / `tot_withinss` / `betweenss` / `iter` / `seed` / `k`） | stage 7 已实现 |
+| `cutree(tree, *, k=None, h=None)` | 复用 `ggcore.layout.heatmap.cutree`；新增接受 `Tree` / linkage / `hclust()` 返回的 dict | `(n,)` int64 簇号（1-based） | stage 2 已实现布局侧；stage 7 公开转发 |
 | `HeatmapError` | 非法输入 / 冲突参数的显式异常 | `ValueError` 子类 | stage 2 起 |
 
 边界规则：
@@ -161,14 +168,15 @@ tests/test_heatmap_decoration.py
 - `gg4py.heatmap` 不进入 `gg4py.__all__`，也不注册新的 `geom_*` / `stat_*` /
   `scale_*` 名字到注册表；需要自定义绘制时走 stage 6 的图层期 / 自定义 `Geom`
   约定。
-- stage 1–6 的公共入口均已落地；stage 7–8 若还有未实现入口，占位只抛
+- stage 1–7 的公共入口均已落地；stage 8 若还有未实现入口，占位只抛
   `NotImplementedError` 并指向本文件与对应 stage，不返回假对象；导入与契约由
   `tests/test_heatmap_skeleton.py` 守住。
 - 新增关键字参数保持 keyword-only，避免锁死位置参数；稳定参数的完整清单在
   stage 2–6 实现时补进本节与 docstring（stage 4 见 §5.6，stage 5 见 §5.7，
-  stage 6 见 §5.8）。stage 5 / stage 6 都不新增公共名字：
-  `gg4py.heatmap.__all__` 与
-  `tests/test_heatmap_skeleton.py::EXPECTED_PUBLIC` 仍是同一组 6 个名字。
+  stage 6 见 §5.8，stage 7 见 §5.9）。stage 5 / stage 6 都不新增公共名字；
+  stage 7 只为计算 helper 追加四个名字：`gg4py.heatmap.__all__` 与
+  `tests/test_heatmap_skeleton.py::EXPECTED_PUBLIC` 从同一组 6 个名字扩展为
+  10 个（`cutree` / `dist` / `hclust` / `kmeans`），仍不进 `gg4py.__all__`。
 
 ### 5.4 stage 2 单热图核心的稳定参数与边界
 
@@ -177,22 +185,31 @@ tests/test_heatmap_decoration.py
 | 类别 | 参数 |
 | --- | --- |
 | 色标 | `color`、`na_color`（连续：颜色序列 / `color_ramp2()` / `scale_fill_*`；离散：dict 或颜色序列） |
-| 顺序 / 聚类 | `cluster_rows`、`cluster_columns`（`bool` / `Tree` / linkage / `{"merge", "height"}`）、`row_order`、`column_order` |
-| 切分 | `row_split`、`column_split`（`k` / `h` / 分组序列 / 顺序分组列表 / dict）、`row_split_titles`、`column_split_titles`、`gap_pt`、`border`、`border_colour`、`border_linewidth` |
+| 顺序 / 聚类 | `cluster_rows`、`cluster_columns`（`bool` / `Tree` / linkage / `{"merge", "height"}` / `hclust()` 返回值）、`row_order`、`column_order` |
+| 切分 | `row_split`、`column_split`（`k` / `h` / 分组序列 / 顺序分组列表 / dict）、`row_km`、`column_km`（k-means 分组，stage 7）、`row_split_titles`、`column_split_titles`、`gap_pt`、`border`、`border_colour`、`border_linewidth` |
 | 标签 / 标题 | `row_names`、`column_names`、`row_labels`、`column_labels`、`subset`、`row_names_side`、`column_names_side`、`row_names_rot`、`column_names_rot`、`row_names_colour`、`column_names_colour`、`row_title`、`column_title`、`row_title_side`、`column_title_side`、`row_title_rot`、`column_title_rot`、`label_size`、`title_size`、`row_names_width`、`column_names_height` |
 | 尺寸 / raster | `width`、`height`（**热图本体** pt，与 `ggcore.layout.heatmap` 同单位）、`cell_size`、`use_raster` |
 | 树 | `row_tree_style`、`column_tree_style`（`rectangular` / `diagonal` / `circular`）、`row_tree_width`、`column_tree_height`、`tree_colour`、`tree_linewidth` |
 | 注释轨道（stage 3 起） | `annotation`（单个 `AnnotationTrack` 或它的序列；按轨道自身的 `side` 挂载，见 §5.5） |
 | 图例（stage 5 起追加） | `legend`（bool / 方位字符串 / `Guide` / 选项 dict；见 §5.7） |
 | 装饰（stage 6 起追加） | `decorations`（标准 `Layer` / 选项 dict / 序列；见 §5.8） |
-| 预留（本阶段报错） | `row_km`、`column_km`（stage 7 / SIL-1427） |
+| k-means 切片（stage 7 起追加） | `row_km`、`column_km`（正整数；k-means 分组即切片，见 §5.9.4） |
 
 行为口径（stage 2）：
 
 - **输入**：numpy 二维数组 / dict of arrays（列 → 一维数组）/ pandas.DataFrame（index → 行标签、columns → 列标签）/ pyarrow.Table / `ColumnTable`。数值 dtype 走连续色标；字符串 / 布尔等走离散色标，离散水平默认按 R `factor()`（字符串字典序、数值数值序），带 `None` / NaN 的格子映射到 `na_color`。导入与构图不拉 pandas / pyarrow / skia（`tests/test_heatmap_single.py` 用 import blocker 守）。
-- **树**：本阶段只接受调用方传入的 linkage / `Tree`（`cluster_*=True` 且没有显式顺序会报 `HeatmapError` 并指向 SIL-1427）。坐标走 `ggcore.layout.heatmap.heatmap_layout` 与 `ggcore.layout.tree` 的三种投影；矩形 / 斜向树的叶位与 tile 中心逐位相等（`tests/test_heatmap_single.py` 断言 0 偏差），圆形树在树格内按圆周投影、只保证叶的**角序**与 `hclust$order` 一致（不做线性 y 对齐）。
-- **顺序**：显式 `row_order` / `column_order` 接受索引或标签的完整排列；没有树时按该顺序排列矩阵（`layout` 自然序），有树时显示序来自 `tree.leaf_order()`。树与显式顺序同时给出报错；显式顺序优先于 `cluster_*=True` 的自动聚类占位（不画树）。
-- **切分**：`k` / `h` 用 `ggcore.layout.heatmap.cutree` + `find_gaps`（与 `tests/fixtures/heatmap_cutree.json` 的 R 4.5.3 夹具逐位一致）；调用方分组在无树时可用，有树时本阶段报错（请改 `k` / `h`，或 `cluster_*=False`）。切片按 composition 子图网格拼装，**不用 facet**；切片顺序 = 树序上的簇顺序或分组的给定顺序；切片标题默认分组名 / `Cluster k`；缝隙是真实坐标留白（`gap_pt`，默认 4 pt，与 `layout/heatmap.py` 的 `DEFAULT_GAP_PT` 一致）。
+- **树**：`cluster_*=True` 且没有显式顺序时按 R 4.5.3 默认口径现算
+  `hclust(dist(x), method="complete")`（行方向对矩阵本身、列方向对转置；
+  欧氏距离 + complete linkage，与 `stats::hclust` / `pheatmap` 的默认一致）；
+  也可传调用方预计算 linkage / `Tree` / `{"merge", "height"}` / `hclust()`
+  返回值。坐标走 `ggcore.layout.heatmap.heatmap_layout` 与
+  `ggcore.layout.tree` 的三种投影；矩形 / 斜向树的叶位与 tile 中心逐位相等
+  （`tests/test_heatmap_single.py` 断言 0 偏差），圆形树在树格内按圆周投影、
+  只保证叶的**角序**与 `hclust$order` 一致（不做线性 y 对齐）。单观测不画树；
+  全缺失行 / 非有限值让默认距离出 NaN 时显式报 `HeatmapError` 并给出旁路
+  （§5.9.4）。
+- **顺序**：显式 `row_order` / `column_order` 接受索引或标签的完整排列；没有树时按该顺序排列矩阵（`layout` 自然序），有树时显示序来自 `tree.leaf_order()`。树与显式顺序同时给出报错；显式顺序优先于 `cluster_*=True` 的自动聚类（不画树）。
+- **切分**：`k` / `h` 用 `ggcore.layout.heatmap.cutree` + `find_gaps`（与 `tests/fixtures/heatmap_cutree.json` 的 R 4.5.3 夹具逐位一致）；调用方分组在无树时可用，有树时报错（请改 `k` / `h`，或 `cluster_*=False`）。`row_km` / `column_km` 是 k-means 分组切片（§5.9.4）。切片按 composition 子图网格拼装，**不用 facet**；切片顺序 = 树序上的簇顺序或分组的给定顺序；切片标题默认分组名 / `Cluster k`；缝隙是真实坐标留白（`gap_pt`，默认 4 pt，与 `layout/heatmap.py` 的 `DEFAULT_GAP_PT` 一致）。
 - **对齐与拼版**：每个子图的 `coord_cartesian` 范围与它在 composition 网格里的宽度 / 高度权重取同一段 pt 数（含 gap）；`theme_void()` + 零 panel margin + `guides="collect"` 让 panel 恰好占满格子，同一行 / 列的 body / 树 / 标签子图严格对齐。`border=True` 在每个切片本体四周画 4 条 `geom_segment` 边框。
 - **raster**：`use_raster=True` 走 `geom_raster`，`False` 走 `geom_tile`，`None` 按格子数 ≥ 2000 自动选 raster；切片内单行 / 单列的子图自动回落 tile（等距像素在单格上无法定尺寸）。
 - **标签 / 标题**：行列标签可放右 / 左、下 / 上并设旋转；总体 `row_title` / `column_title` 作为外侧条带 nesting 拼到网格外（不改变内部网格比例），旋转默认行 0°、列 90°；默认字号 10 pt / 12 pt。
@@ -787,6 +804,125 @@ helper 会先换回输入序行号再映射；行轨道的 `ymin` / `ymax` 按�
   `(0, 0, 255)`、`(10, 50)` 命中 `(0, 255, 0)`、`(30, 70)` 命中 `(0, 255, 0)`、
   `(30, 10)` 命中 `(255, 0, 0)`。
 
+### 5.9 stage 7 计算 helper 与默认聚类接入（SIL-1427）
+
+这一节是 stage 7 写死的计算边界与默认聚类口径。实现落在
+`src/ggcore/cluster.py`（`dist` / `hclust` / `kmeans`，numpy-only）与
+`src/ggcore/layout/heatmap.py`（`cutree` 复用 + 接受 `hclust()` 的 dict），
+`gg4py.heatmap` 公开转发；不新增 layer、不改 IR / 渲染器 / 注册表，依赖白名单
+仍是 stdlib + numpy + cbor2 + contourpy（无 scipy / sklearn / pandas）。
+
+#### 5.9.1 公开入口与返回口径
+
+| 入口 | 签名 | 返回 |
+| --- | --- | --- |
+| `dist(x, method="euclidean", *, p=2.0)` | `x` 为 `(n, m)` 观测（一维按 `n×1`）；`method` 取 R `stats::dist` 六种；`p` 只服务 `minkowski`（有限正数） | `(n, n)` 对称 float64 矩阵，对角线 0（= R `as.matrix(dist(x))`） |
+| `hclust(d, method="complete", *, labels=None)` | `d` 是 `(n, n)` 对称距离矩阵或 R 压缩向量（长度 `n(n−1)/2`，顺序与 R 一致）；`method` 取八种；`ward` 是 `ward.D` 的旧别名 | R `hclust` 口径 dict：`merge` `(n−1, 2)` int64（R 编码）/ `height` `(n−1,)` float64 / `order` `(n,)` int64（0-based，R `hclust$order` 减 1）/ `labels` / `method` |
+| `kmeans(x, k, *, seed=0, n_init=10, max_iter=100, tol=1e-6)` | `x` 为 `(n, d)` 有限观测（一维按 `n×1`）；`k` 取 `1..n` | dict：`cluster` `(n,)` int64（1..k）/ `centers` `(k, d)` / `size` / `withinss` / `totss` / `tot_withinss` / `betweenss` / `iter` / `seed` / `k` |
+| `cutree(tree, *, k=None, h=None)` | 复用 `ggcore.layout.heatmap.cutree`；`tree` 接受 `Tree` / linkage / `hclust()` 的 dict | `(n,)` int64 簇号（1-based；按原始叶号扫描编号，R `cutree` 同） |
+
+`hclust()` 的 `merge` / `height` 可以直接给 `ggheatmap(cluster_rows=...)`、
+`heatmap_layout(row_tree=...)` 或 `cutree()`；三者都识别 R 口径的
+`{"merge", "height"}` dict。`gg4py.heatmap.__all__` 由 6 个名字扩为 10 个
+（新增 `cutree` / `dist` / `hclust` / `kmeans`），仍不进 `gg4py.__all__`。
+
+#### 5.9.2 `dist` / `hclust` 的 R 对齐口径
+
+- **`dist`**：六种 metric 的公式、NA 缩放、边界逐位照 R 4.5.3
+  `src/library/stats/src/distance.c`——只在两两都非 NA 的坐标上求和，
+  `count != m` 时 euclidean / manhattan / canberra / minkowski 按 `count / m`
+  缩放（不是逐坐标缩放），maximum 不缩放；一个坐标都不剩给 NaN；
+  canberra 跳过「两坐标都近似 0」的列（`DBL_MIN` 判据）且被跳过的列计入
+  非缺失比例；binary 的分母是「至少一个非零」的坐标数、全零对全零给 0；
+  ±inf 直接报 `ClusterError`（R 的 binary 只 warning，这里拒绝静默换语义）。
+- **`hclust`**：逐行移植 R 4.5.3 `src/library/stats/src/hclust.f`：初始
+  `NN` / `DISNN` 最近邻链、主循环 `DISNN(I) < DMIN`（严格小于 → 并列取最小
+  `I`）、初始最近邻 `DMIN > DISS`（严格大于 → 并列取最小 `J`）、更新距离与
+  「修正指向 `i2` / `j2` 的最近邻」的扫描顺序都保持一致；`ward.D2` 先把距离
+  平方、高度最后开方；`merge` 编码与 `HCASS2` 的左右序一致（叶在前、内部
+  节点按合并行号），所以叶序直接复用 `Tree.leaf_order()`（R `hclust$order`
+  口径）。tie-break 不按高度均值、不按输入距离矩阵的 `(i, j)` 全局扫描。
+- **`cutree`**：仍复用既有实现（`docs/notes/layout.md` §4）；stage 7 只新增
+  接受 `hclust()` dict，语义未改。
+- **不支持 / 不做的**：除 R `stats::dist` 六种 metric 外的距离（如
+  mahalanobis / gower）、除 `stats::hclust` 八种 method 外的连接法（如
+  PAM / DBSCAN）、统计推断（显著性 / p 值 / 多重比较）一律不做，也不引入
+  scipy / sklearn；需要这些能力时由调用方预计算 linkage / 分组后走预计算
+  入口。
+
+#### 5.9.3 `kmeans` 的种子与初始化口径（写死）
+
+`kmeans()` 是**确定性**最小实现，不复刻 R 的 Hartigan-Wong / R RNG：
+
+1. 初始中心用 **k-means++**：第一个中心由
+   `numpy.random.default_rng(seed)` 均匀抽一个观测，之后按「到最近已有中心的
+   平方距离」为权重抽下一个；所有点重合时退化为再均匀抽一个；
+2. 重复 `n_init` 次（默认 10），取收敛后 **总平方误差（inertia）最小** 的
+   一次；并列取先跑的那次（严格 `<`）；
+3. Lloyd 迭代到「分配不再变化」或「中心最大平方位移 ≤ `tol`」（默认
+   `1e-6`）或 `max_iter`（默认 100）；空簇把离自己中心最远的点移过去
+   （并列取最小下标）；
+4. 收敛后按「簇内最小原始观测下标」升序重编号 `1..k`，所以标签与初始中心
+   顺序无关，同输入重复调用逐位相同（CPython / Pyodide 同源）。
+5. 观测必须是有限值；`k > n`、`k < 1`、`bool` / 非整数、负 `seed`、
+   `n_init < 1`、`max_iter < 1`、负 `tol` 都报 `ClusterError`。
+
+R 的 `stats::kmeans` 默认 Hartigan-Wong、初始中心由 R RNG 抽，逐位对拍做不到，
+所以对拍口径是「**分离良好数据上的分区 / 中心 / 平方和**」：3 组夹具
+（`blobs3-2d` / `blobs4-3d` / `line1d`）重标号后 37/37 个标签一致，中心最大
+绝对误差 7.105e-15，`tot_withinss` 最大绝对误差 4.263e-14、`totss` 最大绝对
+误差 3.411e-13（§5.9.5）。
+
+#### 5.9.4 单热图默认聚类与 `row_km` / `column_km`
+
+- **默认聚类**：`cluster_rows=True` / `cluster_columns=True` 且没有显式顺序时，
+  行方向对矩阵本身、列方向对转置现算
+  `hclust(dist(x), method="complete")`（R `stats` / `pheatmap` 的默认
+  euclidean + complete）。树照 stage 2 的 `layout/tree` 投影画；单观测不画树、
+  自然顺序；部分 NA 按 R `dist` 的成对缩放仍可聚类，**某对观测没有共同有效坐标
+  （如全缺失行）/ 非有限值**让距离出 NaN 时显式报 `HeatmapError`，旁路是
+  先处理缺失值、传入预计算 linkage / `Tree`，或设 `cluster_*=False`。
+- **预计算入口不变**：`Tree` / `(n−1)×3` linkage / `{"merge", "height"}` /
+  `hclust()` 返回值直接使用，不重算；显式 `row_order` / `column_order` 仍优先于
+  `cluster_*=True`（不画树）；树与显式顺序同时给出仍报错。
+- **`row_km` / `column_km`**：对行 / 列观测（行方向是矩阵本身、列方向是转置）
+  做确定性的 `kmeans(seed=0)` 分组，每组一个切片、切片名 `Cluster 1..k`，
+  组内保持输入序，该方向**不画整体树**，缝隙由切片大小给出。`row_km` /
+  `column_km` 与同方向的 `row_split` / `column_split`、`row_order` /
+  `column_order`、调用方 linkage / `Tree` 冲突时报 `HeatmapError`（两套分组
+  口径不能并存）；`k` 必须是 `1..n` 的整数（`bool` / 浮点拒绝）。
+- **本阶段登记的边界**：k-means 切片**不画每片的子树**（ComplexHeatmap 的
+  `row_km` + `cluster_rows=TRUE` 会在每个 km 组内再聚类）；需要树时用
+  预计算 linkage + `cutree(k/h)`，或关掉 `row_km`。这条边界在 stage 8 的
+  参考图对拍里按「`row_km` + `cluster_rows=FALSE`」的等价形态取证。
+
+#### 5.9.5 本阶段实测数字（`tests/test_cluster.py`）
+
+R 夹具：`tests/fixtures/cluster_parity.json`，由
+`pixi run -e refs refs:cluster`（`tools/refs/cluster_ref.R`，R 4.5.3 base R）
+生成；21 个 dist case / 15 个 hclust case / 3 个 kmeans case。
+
+- **dist**：21 个 case，773 个有限距离值 + 2 个 NaN 对；与 R 的最大绝对误差
+  4.974e-14、最大相对误差 4.599e-15（测试阈值 `rtol=1e-12`、
+  `atol=1e-14`）。
+- **hclust**：15 个 case（8 种 method 在 8×3 连续矩阵、6 种 method 在 10×2
+  整数格点 ties、1 个列方向转置 case）；`merge` 15/15 逐位相等、`order`
+  15/15 逐位相等、112 个高度最大绝对误差 1.066e-14 / 最大相对误差
+  5.325e-15；全部 method 的 `cutree(k=1..n)` 127/127 逐位相等。
+- **既有夹具**：`tests/fixtures/heatmap_cutree.json` 的 5 个 case 用新的
+  `dist` + `hclust` 重算后 `merge` / `height` / `order` 全部逐位相等，原有
+  的 `cutree_k` / `cutree_h` / `gaps_k` 断言不变；`tests/fixtures/tree_hclust_*.json`
+  的 34/34 叶序不受影响（`layout/tree.py` 未改）。
+- **pheatmap 参考顺序**：示例矩阵（`examples/sil1209/layout_heatmap.py`）只给
+  默认聚类（不传 linkage），复现 `examples/sil1209/refs/heatmap-pheatmap.csv`
+  的 36/36 行序与 10/10 列序。
+- **kmeans**：3 个 case、37 个观测，重标号后 37/37 标签与 R 一致；中心最大
+  绝对误差 7.105e-15；`tot_withinss` 最大绝对误差 4.263e-14、`totss` 最大
+  绝对误差 3.411e-13（`n_iter=2`）。
+- **视觉**：默认聚类的 4×2 离散矩阵（A/A/B/B 交错）显示序为
+  `(0, 2, 1, 3)`；40×80 pt 本体按 72 dpi 采样 tile 中心 4/4 命中
+  `(255, 0, 0)` / `(0, 255, 0)`（不是输入序）。
+
 ## 6. 分支与合并约束（强制）
 
 - 全部实现、示例、文档与汇总只在独立分支 **`gg4py-heatmap`** 上进行；该分支
@@ -835,5 +971,5 @@ helper 会先换回输入序行号再映射；行轨道的 `ymin` / `ymax` 按�
 | 4 | SIL-1425 | 多热图拼接与行对齐（横 / 纵拼接、只拼注释、尺寸权重）；已实现 `ggheatmap_list()` |
 | 5 | SIL-1426 | 图例与 guide 布局；已实现 `ggheatmap(legend=...)` 非 bool、`AnnotationTrack(legend=/name=)` 与 `ggheatmap_list(guides=...)` 选项 |
 | 6 | SIL-1429 | 图层期装饰（`decorations=`：标准 `Layer` / `annotate()` / `geom_*()` / `annotation_raster()` / 自定义 `Geom`，data / cell / panel 坐标与切分 / 拼接对齐）；已实现 |
-| 7 | SIL-1427 | 计算 helper 与默认聚类接入 |
+| 7 | SIL-1427 | 纯 numpy 计算 helper（`dist` / `hclust` / `kmeans` / `cutree`）+ 预计算入口 + 单热图默认聚类 / k-means 切片；已实现 |
 | 8 | SIL-1431 | 验收与汇总（对拍、双端、IR 预算、示例文档） |

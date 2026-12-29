@@ -28,9 +28,13 @@ EXPECTED_PUBLIC = (
     "AnnotationTrack",
     "HeatmapError",
     "color_ramp2",
+    "cutree",
+    "dist",
     "ggheatmap",
     "ggheatmap_list",
+    "hclust",
     "heatmap_annotation",
+    "kmeans",
 )
 
 

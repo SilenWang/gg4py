@@ -49,7 +49,7 @@ from typing import Any
 import numpy as np
 
 from ggcore.layout import LayoutResult, assemble_table
-from ggcore.layout.tree import Tree, tree_from_linkage, tree_layout
+from ggcore.layout.tree import Tree, tree_from_hclust, tree_from_linkage, tree_layout
 
 __all__ = [
     "DEFAULT_GAP_PT",
@@ -91,6 +91,14 @@ class HeatmapError(ValueError):
 def _coerce_tree(source: Any) -> Tree:
     if isinstance(source, Tree):
         return source
+    if isinstance(source, Mapping):
+        # R `hclust` 口径的 dict（`ggcore.cluster.hclust()` 的返回值）可直接用。
+        if "merge" in source and "height" in source:
+            return tree_from_hclust(source["merge"], source["height"])
+        raise HeatmapError(
+            "树的 dict 需要 'merge' / 'height'（R hclust 口径），"
+            f"收到键 {sorted(str(key) for key in source)}"
+        )
     return tree_from_linkage(np.asarray(source, dtype=np.float64))
 
 
@@ -112,12 +120,15 @@ def _resolve_cut(
 
 
 def cutree(
-    tree: Tree | Sequence[Sequence[float]] | np.ndarray,
+    tree: Tree | Mapping[str, Any] | Sequence[Sequence[float]] | np.ndarray,
     *,
     k: int | None = None,
     h: float | None = None,
 ) -> np.ndarray:
     """把树齐根切成 `k` 簇（或按高度 `h` 切），返回每个**原始叶**的簇号。
+
+    ``tree`` 可以是 :class:`Tree`、scipy 风格 linkage、或 R `hclust` 口径的
+    ``{"merge", "height"}`` dict（:func:`ggcore.cluster.hclust` 的返回值）。
 
     语义逐位对齐 R 4.5.3 `stats::cutree` / `hclust-utils.c`：
 
@@ -319,8 +330,8 @@ class HeatmapLayout:
 def heatmap_layout(
     matrix: Any,
     *,
-    row_tree: Tree | Sequence[Sequence[float]] | np.ndarray | None = None,
-    col_tree: Tree | Sequence[Sequence[float]] | np.ndarray | None = None,
+    row_tree: Tree | Mapping[str, Any] | Sequence[Sequence[float]] | np.ndarray | None = None,
+    col_tree: Tree | Mapping[str, Any] | Sequence[Sequence[float]] | np.ndarray | None = None,
     cutree_rows: int | None = None,
     cutree_cols: int | None = None,
     cutree_rows_h: float | None = None,
@@ -350,8 +361,8 @@ def heatmap_layout(
     matrix:
         `(nrow, ncol)` 的数值矩阵；NA / NaN 原样保留在 `tiles.value` 的 na_mask 里。
     row_tree, col_tree:
-        `Tree` 或 `(n−1)×3` linkage；给 `None` 表示该方向不聚类（自然顺序，
-        与 `pheatmap(cluster_rows = FALSE)` 一致）。
+        `Tree`、`(n−1)×3` linkage 或 R `hclust` 口径的 `{"merge", "height"}`
+        dict；给 `None` 表示该方向不聚类（自然顺序，与 `pheatmap(cluster_rows = FALSE)` 一致）。
     cutree_rows, cutree_cols:
         切分簇数 `k`（`pheatmap` 的 `cutree_rows/cols`）。
     cutree_rows_h, cutree_cols_h:

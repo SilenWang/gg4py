@@ -635,6 +635,9 @@ r-quantreg = ">=6.1,<7"
 "refs:tree" = "LC_ALL=C.UTF-8 LANG=C.UTF-8 Rscript tools/refs/tree_ref.R"
 # SIL-1220：聚类热图的 cutree(k / h) + pheatmap 缝隙夹具（base R，不装 pheatmap）。
 "refs:heatmap" = "LC_ALL=C.UTF-8 LANG=C.UTF-8 Rscript tools/refs/heatmap_ref.R"
+# SIL-1427：计算 helper 的对拍夹具（dist 六种 metric / hclust 八种 method /
+# kmeans 分离数据分区；base R，不装扩展包）。
+"refs:cluster" = "LC_ALL=C.UTF-8 LANG=C.UTF-8 Rscript tools/refs/cluster_ref.R"
 # SIL-871：`facet_wrap(strip.position = "bottom"/"left"/"right")` 的 3 条参考图。
 # 只**新增**这三条（不重写历史 expected.svg）。
 "refs:wrap-strip-cases" = "LC_ALL=C.UTF-8 LANG=C.UTF-8 Rscript tools/refs/wrap_strip_cases_ref.R"

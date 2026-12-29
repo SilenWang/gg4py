@@ -20,12 +20,18 @@ ggplot2 4.0.3 对等公开面。所有公共入口最终返回**标准 `ggplot` 
 `guide_area()` / `set_guide_area()` / `set_guide_layout()` 上；stage 6（SIL-1429）
 接入图层期装饰 `decorations=...`：标准 `Layer` 在组装阶段按 data / cell /
 panel 坐标改写后追加到主热图本体与注释轨道面板，不新增 layer 类型、不做
-draw 后回调。
+draw 后回调；stage 7（SIL-1427）接入纯 numpy 计算 helper（`dist` / `hclust` /
+`kmeans` / `cutree`）与单热图默认聚类（`cluster_rows=True` / `cluster_columns=True`
+按 `hclust(dist(x), "complete")` 现算；`row_km` / `column_km` 用确定性
+k-means 切片），口径见 `docs/notes/heatmap.md` §5.9。
 """
 
 from __future__ import annotations
 
 from typing import Any
+
+from ggcore.cluster import dist, hclust, kmeans
+from ggcore.layout.heatmap import cutree
 
 from ._annotations import AnnotationTrack
 from ._annotations import make_track as _make_track
@@ -38,9 +44,13 @@ __all__ = [
     "AnnotationTrack",
     "HeatmapError",
     "color_ramp2",
+    "cutree",
+    "dist",
     "ggheatmap",
     "ggheatmap_list",
+    "hclust",
     "heatmap_annotation",
+    "kmeans",
 ]
 
 
@@ -110,10 +120,12 @@ def ggheatmap(
         连续 / 离散色标与缺失值颜色；``color`` 可接受 :func:`color_ramp2`
         的返回值、标准 ``scale_fill_*``、颜色序列或（离散时）水平 → 颜色 dict。
     cluster_rows, cluster_columns:
-        是否画行 / 列树。stage 2 **只接受调用方传入** 预计算 linkage
-        （``(n−1)×3`` 数组 / R ``hclust`` 的 ``{"merge", "height"}``）或
-        :class:`ggcore.layout.tree.Tree`；默认的自动聚类由 stage 7（SIL-1427）
-        接入。纯 ``True`` 且没有显式顺序时会报错。
+        是否画行 / 列树。``True`` 且没有显式顺序时按 R 4.5.3 默认口径现算：
+        ``hclust(dist(x), method="complete")``（行方向对矩阵本身，列方向对
+        转置；欧氏距离 + complete linkage，单观测不画树）；也可传调用方
+        预计算 linkage（``(n−1)×3`` 数组 / R ``hclust`` 的
+        ``{"merge", "height"}`` 或 :func:`hclust` 的返回值）或
+        :class:`ggcore.layout.tree.Tree`，helper 直接使用不重算。
     row_order, column_order:
         显式行列顺序（索引或标签的完整排列）；与 ``cluster_*=True`` 同时给出
         时以调用方顺序为准（不画树）。与 linkage / Tree 同时给出会报错。
@@ -123,8 +135,11 @@ def ggheatmap(
         本阶段不支持按调用方分组**）。切片用 composition 子图拼装，不用 facet；
         缝隙与 `ggcore.layout.heatmap` 的 `find_gaps` 口径一致。
     row_km, column_km:
-        k-means 切片数；默认聚类在 stage 7 接入，本阶段给出即抛
-        ``NotImplementedError``。
+        k-means 分组切片（stage 7 / SIL-1427）：对行 / 列观测做确定性
+        k-means（k-means++ 初始化、固定 ``seed=0``，口径见
+        :func:`kmeans` / ``docs/notes/heatmap.md`` §5.9），组内保持输入序、
+        切片名 ``Cluster 1..k``；该方向不画整体树，与 ``row_split`` /
+        ``row_order`` / 调用方 linkage / Tree 冲突时报错。
     use_raster:
         ``True`` 走 `geom_raster`、``False`` 走 `geom_tile`；``None`` 表示按
         格子数自动决定（≥ 2000 格走 raster）。切片内单行 / 单列的格子自动回落
@@ -191,7 +206,10 @@ def ggheatmap(
     ----
     stage 2（SIL-1432）实现单热图核心；stage 3（SIL-1430）接入注释轨道
     `annotation=...`（13 种轨道类型）；stage 4–5 扩展拼接与图例；stage 6
-    （SIL-1429）接入图层期装饰 `decorations=...`。
+    （SIL-1429）接入图层期装饰 `decorations=...`；stage 7（SIL-1427）接入
+    默认聚类（`cluster_rows=True` / `cluster_columns=True`）与 k-means 切片
+    （`row_km` / `column_km`），计算 helper 为同包的 `dist` / `hclust` /
+    `kmeans` / `cutree`。
     """
     prepared = _build_heatmap(
         data,
