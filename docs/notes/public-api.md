@@ -28,7 +28,7 @@ gg4py.ggsave(p, "first-plot.png", width=6, height=4, dpi=150)
 | 层 | 入口 | 内容 | 理由 |
 | --- | --- | --- | --- |
 | **顶层** | `gg4py` | `ggplot` / `aes` / `labs` / `guides`、全部 `geom_*` / `stat_*` / `position_*` / `scale_*` / `coord_*` / `facet_*` / `guide_*` / `theme_*`、输入适配 `from_*` / `to_column_table`、`ggsave`、`__version__` | ggplot2 里 `library(ggplot2)` 就能用的那批名字；画一张图不需要第二个 import |
-| **子命名空间** | `gg4py.io` / `gg4py.ir` / `gg4py.diff` / `gg4py.heatmap` | IR 编解码（`encode` / `decode` / `Scene` / `Node` …）、IR 落盘与后端注册（`save_ir` / `export_ir_json` / `register_backend` …）、差分（`compare_images` / `rasterize_svg` …）、复杂热图 helper（`ggheatmap` / `heatmap_annotation` / `ggheatmap_list`，SIL-1428 骨架） | 开发者 API 与高层 helper：首次访问才导入；`gg4py.heatmap` 的口径见 `docs/notes/heatmap.md`，不进 `__all__` |
+| **子命名空间** | `gg4py.io` / `gg4py.ir` / `gg4py.diff` / `gg4py.heatmap` | IR 编解码（`encode` / `decode` / `Scene` / `Node` …）、IR 落盘与后端注册（`save_ir` / `export_ir_json` / `register_backend` …）、差分（`compare_images` / `rasterize_svg` …）、复杂热图 helper（`ggheatmap` / `heatmap_annotation` / `ggheatmap_list` / `color_ramp2` / `dist` / `hclust` / `kmeans` / `cutree`，SIL-1428–1431 首期功能与验收） | 开发者 API 与高层 helper：首次访问才导入；`gg4py.heatmap` 的口径见 `docs/notes/heatmap.md`，不进 `__all__` |
 | **内部包** | `ggcore.*` / `ggio` / `ggshape` / `ggskia` / `ggdiff` | 原样保留 | 高级入口、扩展写法、既有文档与 `pixi run` 任务都按这些路径写 |
 
 `gg4py` 本身不实现任何东西：它只是 `ggcore.plot` 注册表的一层投影，加上两个
