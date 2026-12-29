@@ -14,7 +14,10 @@ ggplot2 4.0.3 对等公开面。所有公共入口最终返回**标准 `ggplot` 
 `heatmap_annotation()` 与 :class:`AnnotationTrack`（13 种轨道类型，可挂到
 `ggheatmap(annotation=...)` 或直接 `insert_left/right/top/bottom`）；stage 4
 （SIL-1425）实现了多热图拼接与行对齐 `ggheatmap_list()`（横向 / 纵向、统一
-`row_order` / 共享本体尺寸、只拼注释、组件尺寸权重）。
+`row_order` / 共享本体尺寸、只拼注释、组件尺寸权重）；stage 5（SIL-1426）把
+`ggheatmap(legend=...)` / `heatmap_annotation(legend=...)` / `ggheatmap_list(guides=...)`
+接到现有 `guide_colourbar` / `guide_legend` / `guide_custom` 与组合层
+`guide_area()` / `set_guide_area()` / `set_guide_layout()` 上。
 """
 
 from __future__ import annotations
@@ -131,8 +134,12 @@ def ggheatmap(
         挂到主热图的对应侧，并**按主热图的最终行列顺序与 limits 重新编译**
         （轨道不自己聚类）；多条同类轨道按声明序由内向外排列。
     legend:
-        图例开关；本阶段只接受 ``None`` / ``True`` / ``False``（排布在 stage 5
-        / SIL-1426 实现）。
+        图例（stage 5 / SIL-1426）：``None`` / ``True`` 取默认图例、``False`` 关闭；
+        ``"right"`` / ``"left"`` / ``"top"`` / ``"bottom"`` / ``"none"`` 给方位；
+        也可给 ``guide_colourbar()`` / ``guide_legend()`` / ``guide_custom()``，
+        或选项 dict（``position`` / ``direction`` / ``title`` / ``guide`` /
+        ``custom`` / ``ticks`` / ``nbin`` / ``breaks`` / ``labels``）。稳定口径见
+        ``docs/notes/heatmap.md`` §5.7。
     width, height, cell_size:
         热图**本体**尺寸（pt，与 `ggcore.layout.heatmap` 同单位）；图幅尺寸
         在 `ggsave()` / `to_scene()` 时给。都省略时按 20 pt 见方格子。
@@ -278,7 +285,9 @@ def heatmap_annotation(
     limits:
         数值轨道的值域（``simple`` / ``numeric`` / 数值轨道的 ``(low, high)``）。
     legend:
-        是否保留轨道图例。
+        轨道图例：``True`` / ``False``，或与 :func:`ggheatmap` 相同的图例选项
+        （方位 / ``Guide`` / dict；``name`` 仍是默认标题）。见
+        ``docs/notes/heatmap.md`` §5.7。
     **kwargs:
         类型选项（如 ``point_size`` / ``bins`` / ``bw`` / ``group`` / ``stat``）；
         拼错会抛 :class:`HeatmapError`。
@@ -343,8 +352,10 @@ def ggheatmap_list(
         或轨道的 ``size_pt``。
     guides:
         ``None``（默认，等同 ``"collect"``）/ ``"auto"`` / ``"collect"`` /
-        ``"keep"``。本阶段只保证图例可被 ``guides="collect"`` 收集；多图例二维
-        排布与 ``guide_custom`` 兜底留给 stage 5（SIL-1426）。
+        ``"keep"``；或选项 dict（``mode`` / ``area`` / ``layout`` 与
+        `set_guide_layout()` 的 ``guides_*`` / ``legend_*`` 键）。``area`` 走
+        `ggcore.composition.set_guide_area()`，``layout`` 走
+        `set_guide_layout()`，多图例二维排布复用组合层，不新造 guide 体系。
     row_order, column_order:
         共享轴顺序（标签或索引的完整排列）：横向拼接用 ``row_order``，纵向拼接用
         ``column_order``。省略时取第一张热图的显示序。需要重排的热图会用显式顺序
@@ -358,7 +369,8 @@ def ggheatmap_list(
 
     状态
     ----
-    stage 4（SIL-1425）实现；稳定参数表与边界见 ``docs/notes/heatmap.md`` §5.6。
+    stage 4（SIL-1425）实现；stage 5（SIL-1426）扩展 ``guides=`` 选项 dict；
+    稳定参数表与边界见 ``docs/notes/heatmap.md`` §5.6–§5.7。
     """
     prepared = _build_heatmap_list(
         *items,

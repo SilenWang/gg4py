@@ -25,13 +25,21 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from ggcore.axis import text_width_cm
-from ggcore.composition import Patchwork, plot_spacer, wrap_plots
+from ggcore.composition import (
+    ComposeError,
+    Patchwork,
+    plot_spacer,
+    set_guide_area,
+    set_guide_layout,
+    wrap_plots,
+)
 from ggcore.metrics.fallback import default_metrics
 from ggcore.plot import ggplot
+from ggcore.theme import theme as theme_spec
 
 from ._annotations import AnnotationTrack
 from ._errors import HeatmapError
@@ -42,6 +50,32 @@ __all__ = ["MergedSlot", "PreparedHeatmapList", "build_heatmap_list"]
 
 _DIRECTIONS = ("horizontal", "vertical")
 _GUIDE_MODES = ("auto", "collect", "keep")
+_GUIDE_AREAS = (
+    "top-right",
+    "top-left",
+    "bottom-right",
+    "bottom-left",
+    "right",
+    "left",
+    "bottom",
+    "top",
+)
+_GUIDE_LAYOUT_KEYS = frozenset(
+    {
+        "legend_ncol",
+        "legend_byrow",
+        "legend_title_position",
+        "legend_direction",
+        "legend_keywidth",
+        "legend_keyheight",
+        "legend_spacing_x",
+        "legend_spacing_y",
+        "guides_ncol",
+        "guides_byrow",
+        "guides_direction",
+    }
+)
+_GUIDE_KEYS = frozenset({"mode", "area", "layout", *_GUIDE_LAYOUT_KEYS})
 #: cm → pt（与 `ggcore.units` 的 72 pt/in 同口径）。
 _PT_PER_CM = 72.0 / 2.54
 #: 标签留白（pt），与 `_single.DEFAULT_LABEL_PAD_PT` 一致。
@@ -110,12 +144,12 @@ def build_heatmap_list(
     align_rows: bool = True,
     widths: Any = None,
     heights: Any = None,
-    guides: str | None = None,
+    guides: str | Mapping[str, Any] | None = None,
     row_order: Any = None,
     column_order: Any = None,
     **kwargs: Any,
 ) -> PreparedHeatmapList:
-    """实现 `ggheatmap_list()`（stage 4 · SIL-1425）。"""
+    """实现 `ggheatmap_list()`（stage 4 · SIL-1425；stage 5 扩展 guides 选项）。"""
     if kwargs:
         names = ", ".join(sorted(kwargs))
         raise HeatmapError(f"ggheatmap_list() 不认识的参数：{names}")
@@ -123,14 +157,12 @@ def build_heatmap_list(
         raise HeatmapError(f"direction 只能是 'horizontal' / 'vertical'，收到 {direction!r}")
     if not isinstance(align_rows, bool):
         raise HeatmapError(f"align_rows 必须是 bool，收到 {align_rows!r}")
-    if guides is not None and guides not in _GUIDE_MODES:
-        raise HeatmapError("guides 只能是 None / 'auto' / 'collect' / 'keep'，收到 " + repr(guides))
+    resolved_guides, area, guide_layout = _parse_guides(guides)
     if not items:
         raise HeatmapError("ggheatmap_list() 至少需要一张热图或一条注释轨道")
-    resolved_guides = "collect" if guides is None else guides
 
     if all(isinstance(item, AnnotationTrack) for item in items):
-        return _build_annotation_list(
+        result = _build_annotation_list(
             items,
             direction=direction,
             widths=widths,
@@ -139,41 +171,130 @@ def build_heatmap_list(
             row_order=row_order,
             column_order=column_order,
         )
-    if any(isinstance(item, AnnotationTrack) for item in items):
+    elif any(isinstance(item, AnnotationTrack) for item in items):
         raise HeatmapError(
             "ggheatmap_list() 不能把注释轨道与热图混在同一列表里："
             "只拼注释时全部位置参数都必须是 AnnotationTrack；挂到主热图上用 "
             "ggheatmap(annotation=...)"
         )
+    else:
+        prepared = tuple(_resolve_prepared(item) for item in items)
+        if align_rows:
+            aligned, shared = _align_prepared(
+                prepared,
+                direction=direction,
+                row_order=row_order,
+                column_order=column_order,
+            )
+            result = _merge_aligned(
+                aligned,
+                direction=direction,
+                widths=widths,
+                heights=heights,
+                guides=resolved_guides,
+                shared_order=shared,
+            )
+        else:
+            if row_order is not None or column_order is not None:
+                raise HeatmapError(
+                    "align_rows=False 时不做顺序统一，不接受 row_order / column_order；"
+                    "需要统一顺序请用 align_rows=True"
+                )
+            result = _merge_opaque(
+                prepared,
+                direction=direction,
+                widths=widths,
+                heights=heights,
+                guides=resolved_guides,
+            )
+        plot = _apply_merged_legend_theme(result.plot, prepared)
+        result = replace(result, plot=plot)
+    if area is not None or guide_layout:
+        plot = _apply_guide_controls(result.plot, area=area, layout=guide_layout)
+        result = replace(result, plot=plot)
+    return result
 
-    prepared = tuple(_resolve_prepared(item) for item in items)
-    if align_rows:
-        aligned, shared = _align_prepared(
-            prepared,
-            direction=direction,
-            row_order=row_order,
-            column_order=column_order,
-        )
-        return _merge_aligned(
-            aligned,
-            direction=direction,
-            widths=widths,
-            heights=heights,
-            guides=resolved_guides,
-            shared_order=shared,
-        )
-    if row_order is not None or column_order is not None:
+
+def _parse_guides(
+    value: Any,
+) -> tuple[str, str | None, dict[str, Any]]:
+    """`guides=` → (模式, guide_area 方位, set_guide_layout 参数)。
+
+    `guides` 既可以是 stage 4 的 ``None`` / ``"auto"`` / ``"collect"`` /
+    ``"keep"``，也可以是选项 dict（``mode`` / ``area`` / ``layout`` 与
+    `set_guide_layout()` 的 ``guides_*`` / ``legend_*`` 键）。紫外层只做
+    **组合层**设置：`area` 走 `set_guide_area()`，`layout` 走
+    `set_guide_layout()`，不新造图例布局模型。
+    """
+    if value is None:
+        return "collect", None, {}
+    if isinstance(value, str):
+        if value not in _GUIDE_MODES:
+            raise HeatmapError(
+                "guides 只能是 None / 'auto' / 'collect' / 'keep' 或选项 dict，收到 " + repr(value)
+            )
+        return value, None, {}
+    if not isinstance(value, Mapping):
         raise HeatmapError(
-            "align_rows=False 时不做顺序统一，不接受 row_order / column_order；"
-            "需要统一顺序请用 align_rows=True"
+            "guides 只能是 None / 'auto' / 'collect' / 'keep' 或选项 dict，收到 "
+            + type(value).__name__
         )
-    return _merge_opaque(
-        prepared,
-        direction=direction,
-        widths=widths,
-        heights=heights,
-        guides=resolved_guides,
-    )
+    unknown = set(value) - _GUIDE_KEYS
+    if unknown:
+        raise HeatmapError("guides 选项不认识：" + ", ".join(sorted(str(item) for item in unknown)))
+    mode = value.get("mode", "collect")
+    if mode not in _GUIDE_MODES:
+        raise HeatmapError("guides['mode'] 只能是 'auto' / 'collect' / 'keep'，收到 " + repr(mode))
+    area = value.get("area")
+    if area is not None:
+        if not isinstance(area, str) or area not in _GUIDE_AREAS:
+            raise HeatmapError(
+                "guides['area'] 只能是 " + " / ".join(_GUIDE_AREAS) + f"，收到 {area!r}"
+            )
+        if mode != "collect":
+            raise HeatmapError("guides['area'] 需要 guides='collect'（或 mode='collect'）")
+    layout: dict[str, Any] = {}
+    nested = value.get("layout")
+    if nested is not None:
+        if not isinstance(nested, Mapping):
+            raise HeatmapError("guides['layout'] 必须是 dict")
+        extra = set(nested) - _GUIDE_LAYOUT_KEYS
+        if extra:
+            raise HeatmapError(
+                "guides['layout'] 不认识：" + ", ".join(sorted(str(item) for item in extra))
+            )
+        layout.update(nested)
+    for key in _GUIDE_LAYOUT_KEYS:
+        if key in value:
+            layout[key] = value[key]
+    return mode, area, layout
+
+
+def _apply_guide_controls(
+    plot: Any,
+    *,
+    area: str | None,
+    layout: Mapping[str, Any],
+) -> Any:
+    try:
+        if layout:
+            plot = set_guide_layout(plot, **dict(layout))
+        if area is not None:
+            plot = set_guide_area(plot, area)
+    except ComposeError as exc:
+        raise HeatmapError(f"ggheatmap_list(guides=...) 的组合层图例设置无效：{exc}") from exc
+    return plot
+
+
+def _apply_merged_legend_theme(plot: Any, prepared: Sequence[PreparedHeatmap]) -> Any:
+    """把各热图共同的图例方位带到合并后的顶层组合（收集后的 guide-box 读它）。"""
+    positions = {prepared_item.legend_position for prepared_item in prepared}
+    if len(positions) != 1:
+        return plot
+    position = next(iter(positions))
+    if position == "right":
+        return plot
+    return plot + theme_spec(**{"legend.position": position})
 
 
 # ---------------------------------------------------------------------------
@@ -305,6 +426,15 @@ def _build_annotation_list(
         n = next(iter(counts), 0)
         rows = (MergedSlot(("axis_row", 0), float(max(n, 1)), source=None),)
         body_rows, body_columns = 0, 0
+    positions = {
+        track.legend_plan.position
+        for track in tracks
+        if track.legend_plan is not None and track.legend_plan.enabled
+    }
+    if len(positions) == 1:
+        position = next(iter(positions))
+        if position != "right":
+            plot = plot + theme_spec(**{"legend.position": position})
     return PreparedHeatmapList(
         plot=plot,
         direction="vertical" if axis == "column" else "horizontal",

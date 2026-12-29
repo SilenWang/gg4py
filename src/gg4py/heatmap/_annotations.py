@@ -43,6 +43,14 @@ from ggcore.theme import margin, theme
 from ggio.frame import to_column_table
 
 from ._errors import HeatmapError
+from ._legend import (
+    LegendPlan,
+    LegendSpec,
+    apply_panel_legend,
+    apply_scale_legend,
+    plan_legend,
+    resolve_legend,
+)
 from ._matrix import _encode_discrete, _is_missing, coerce_input
 from ._scales import continuous_limits, make_continuous_scale, make_discrete_scale
 
@@ -233,7 +241,9 @@ class AnnotationTrack:
     options:
         轨道类型选项（已校验、已填默认值）。
     legend:
-        是否保留轨道图例（`guides="collect"` / `guide_area()` 收集它）。
+        轨道图例：``True`` / ``False``（stage 3 口径）或 stage 5 的图例选项
+        （方位字符串 / ``Guide`` / dict，见 ``docs/notes/heatmap.md`` §5.7）；
+        ``guides="collect"`` / ``guide_area()`` 能收集它。
     plot:
         标准 `ggplot`；独立使用时坐标是**轴位索引**（列轨道 x = 0..n-1，行轨道
         自顶向下 y = n-1..0），厚度方向是 `0..size_pt`（数值轨道是数据值域）。
@@ -259,6 +269,10 @@ class AnnotationTrack:
     options: Mapping[str, Any]
     legend: bool
     plot: Any
+    #: 归一后的图例参数（stage 5；`None` = 旧 bool 口径，按默认图例处理）。
+    legend_spec: LegendSpec | None = None
+    #: 已落到具体 guide 的图例方案（stage 5；面板照它加 `guides()` / 主题）。
+    legend_plan: LegendPlan | None = None
 
     # -- 小工具 -----------------------------------------------------------
 
@@ -332,10 +346,9 @@ def make_track(
         )
     if side not in SIDE_AXIS:
         raise HeatmapError(f"side 只能是 {' / '.join(SIDE_AXIS)}，收到 {side!r}")
-    if not isinstance(legend, bool):
-        raise HeatmapError(f"legend 必须是 bool，收到 {legend!r}")
     if name is not None and not isinstance(name, str):
         raise HeatmapError(f"name 必须是字符串，收到 {type(name).__name__}")
+    legend_spec = resolve_legend(legend, owner="heatmap_annotation")
 
     options = _resolve_options(
         type,
@@ -354,6 +367,16 @@ def make_track(
         na_color=na_color,
         limits=limits,
     )
+    if scale is not None:
+        scale = apply_scale_legend(scale, legend_spec, owner="heatmap_annotation")
+    legend_enabled = legend_spec.enabled and type in _LEGEND_TYPES
+    legend_plan = plan_legend(
+        legend_spec,
+        discrete=bool(scale is not None and scale.name == "fill_manual"),
+        owner="heatmap_annotation",
+    )
+    if not legend_enabled:
+        legend_plan = LegendPlan(enabled=False, position="none")
     axis_labels = _resolve_labels(labels, n, type)
     track = AnnotationTrack(
         type=type,
@@ -368,8 +391,10 @@ def make_track(
         scale=scale,
         labels=axis_labels,
         options=dict(options),
-        legend=legend,
+        legend=legend_enabled,
         plot=None,
+        legend_spec=legend_spec,
+        legend_plan=legend_plan,
     )
     return replace(track, plot=_build_standalone(track))
 
@@ -868,26 +893,19 @@ def build_panel(
         cell_span=float(cell_span),
         value_limits=value_limits,
     )
-    plot = _finish_panel(
-        plot, xlim=xlim, ylim=ylim, legend=track.legend and track.type in _LEGEND_TYPES
-    )
+    plan = track.legend_plan
+    if plan is None:
+        plan = LegendPlan(enabled=track.legend and track.type in _LEGEND_TYPES, position="right")
+    plot = _finish_panel(plot, xlim=xlim, ylim=ylim, legend=plan)
     return TrackPanel(plot=plot, geom=geom, table=table, xlim=xlim, ylim=ylim)
 
 
 def _finish_panel(
-    plot: Any, *, xlim: tuple[float, float], ylim: tuple[float, float], legend: bool
+    plot: Any, *, xlim: tuple[float, float], ylim: tuple[float, float], legend: LegendPlan
 ) -> Any:
     plot = plot + coord_cartesian(xlim=xlim, ylim=ylim, expand=(0.0, 0.0))
-    return (
-        plot
-        + theme_void()
-        + theme(
-            **{
-                "plot.margin": margin(0, 0, 0, 0),
-                "legend.position": "right" if legend else "none",
-            }
-        )
-    )
+    plot = plot + theme_void() + theme(**{"plot.margin": margin(0, 0, 0, 0)})
+    return apply_panel_legend(plot, legend)
 
 
 def _attach_scale(plot: Any, track: AnnotationTrack) -> Any:

@@ -60,6 +60,7 @@ from ._annotations import (
     build_panel as _build_track_panel,
 )
 from ._errors import HeatmapError
+from ._legend import LegendPlan, apply_panel_legend, apply_scale_legend, plan_legend, resolve_legend
 from ._matrix import (
     MatrixInput,
     apply_subset,
@@ -166,6 +167,8 @@ class PreparedHeatmap:
     grid_cells: tuple[tuple[Any, ...], ...] = ()
     #: 是否在网格外加了总体 `row_title` / `column_title` 条带。
     has_title_strips: bool = False
+    #: 图例方位（`right` / `left` / `top` / `bottom` / `none`；stage 5）。
+    legend_position: str = "right"
     #: 标签字号（pt），供 stage 4 用文本度量估标签宽。
     label_size: float = 10.0
     #: 标签旋转与显式尺寸（stage 4 估组件权重时与 `_single` 的版面口径一致）。
@@ -272,11 +275,8 @@ def build_heatmap(
     _build_data = _build_call.pop("data")
     _reject_unknown(kwargs)
     tracks = normalize_annotation(annotation)
-    _stage_gates(
-        legend=legend,
-        row_km=row_km,
-        column_km=column_km,
-    )
+    _stage_gates(row_km=row_km, column_km=column_km)
+    legend_spec = resolve_legend(legend, owner="ggheatmap")
     _validate_options(
         row_names=row_names,
         column_names=column_names,
@@ -388,6 +388,8 @@ def build_heatmap(
     else:
         assert source.levels is not None
         scale = make_discrete_scale(color, na_color=na_color, levels=source.levels)
+    scale = apply_scale_legend(scale, legend_spec, owner="ggheatmap")
+    legend_plan = plan_legend(legend_spec, discrete=not source.numeric, owner="ggheatmap")
 
     row_titles = _resolve_split_titles(row_split_titles, row_slices, "row_split_titles")
     column_titles = _resolve_split_titles(
@@ -431,7 +433,7 @@ def build_heatmap(
         title_size=float(title_size),
         row_names_width=row_names_width,
         column_names_height=column_names_height,
-        legend=legend,
+        legend=legend_plan,
         annotation=tracks,
         row_order=row_order,
         column_order=column_order,
@@ -501,6 +503,12 @@ def build_heatmap(
             )
         plot_width += row_strip_width
 
+    if legend_plan.enabled and legend_plan.position != "right":
+        # `guides="collect"` 的顶导 guide-box 摆位读 Patchwork 的注释主题；
+        # 子面板的 `legend.position` 只决定每条图例的横 / 纵方向。
+        # 主图例关闭时不写顶层 none，否则轨道自己的图例会被一起关掉。
+        plot = plot + theme(**{"legend.position": legend_plan.position})
+
     prepared = PreparedHeatmap(
         plot=plot,
         layout=layout,
@@ -526,6 +534,7 @@ def build_heatmap(
         grid_rows=grid.rows,
         grid_cells=grid.cell_plots,
         has_title_strips=has_title_strips,
+        legend_position=legend_plan.position if legend_plan.enabled else "right",
         label_size=float(label_size),
         row_names_rot=float(row_names_rot),
         column_names_rot=float(column_names_rot),
@@ -572,7 +581,6 @@ def _reject_unknown(kwargs: Mapping[str, Any]) -> None:
 
 def _stage_gates(
     *,
-    legend: Any,
     row_km: int | None,
     column_km: int | None,
 ) -> None:
@@ -580,11 +588,6 @@ def _stage_gates(
         raise NotImplementedError(
             "ggheatmap(row_km=/column_km=) 的默认聚类在 stage 7（SIL-1427）接入；"
             "本阶段请传入预计算 linkage / order / 分组（docs/notes/heatmap.md）"
-        )
-    if legend is not None and not isinstance(legend, bool):
-        raise NotImplementedError(
-            "ggheatmap(legend=...) 的图例排布在 stage 5（SIL-1426）实现；"
-            "本阶段 legend 只接受 None / True / False（docs/notes/heatmap.md）"
         )
 
 
@@ -1913,20 +1916,11 @@ def _finish_panel(
     *,
     xlim: tuple[float, float],
     ylim: tuple[float, float],
-    legend: Any,
+    legend: LegendPlan,
 ) -> Any:
     plot = plot + coord_cartesian(xlim=xlim, ylim=ylim, expand=(0.0, 0.0))
-    plot = (
-        plot
-        + theme_void()
-        + theme(
-            **{
-                "plot.margin": margin(0, 0, 0, 0),
-                "legend.position": "none" if legend is False else "right",
-            }
-        )
-    )
-    return plot
+    plot = plot + theme_void() + theme(**{"plot.margin": margin(0, 0, 0, 0)})
+    return apply_panel_legend(plot, legend)
 
 
 def _segment_plot(
