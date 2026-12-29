@@ -1,7 +1,7 @@
 # 复杂热图（`gg4py.heatmap`）：路线、边界与首期功能清单
 
-状态：stage 1 骨架已落地（SIL-1428）。实现按 stage 2–8 串行推进，所有改动只在
-`gg4py-heatmap` 分支，详见 §6。
+状态：stage 1 骨架（SIL-1428）与 stage 2 单热图核心（SIL-1432）已落地。实现按
+stage 3–8 串行推进，所有改动只在 `gg4py-heatmap` 分支，详见 §6。
 
 来源：SIL-1423 调研与 SIL-1424 路线（用户于 2026-12-29 确认）。本文件是该路线的
 落盘版本；范围、计算边界、实现路线、分支约束、本期不做清单与首期功能清单以
@@ -106,9 +106,14 @@ SIL-1424 描述为准，若后续需要调整，先改 issue 再同步本文件�
 
 ```
 src/gg4py/heatmap/
-    __init__.py     # 公共入口与 __all__；stage 2+ 在此包内追加实现模块
+    __init__.py     # 公共入口与 __all__（五个公开名字，保持惰性子命名空间）
+    _errors.py      # HeatmapError
+    _matrix.py      # 输入归一（numpy / dict / pandas / Arrow）、subset 与显式 order
+    _scales.py      # color_ramp2() 与连续 / 离散色标的共享构造
+    _single.py      # 单热图核心：layout/heatmap 坐标 + composition 子图拼版
 docs/notes/heatmap.md
 tests/test_heatmap_skeleton.py
+tests/test_heatmap_single.py
 ```
 
 后续阶段只在本包内增加模块（如矩阵准备、色标、树、切片、注释轨道、拼接、图例），
@@ -120,10 +125,10 @@ tests/test_heatmap_skeleton.py
 
 | 入口 | 签名约定 | 返回 | 所属阶段 |
 | --- | --- | --- | --- |
-| `ggheatmap(data, *, ...)` | 单张热图的总入口；矩阵 / DataFrame-like 输入，关键字参数覆盖行列顺序、聚类、切分、标签、色标、尺寸、注释挂载、图例与主题 | 标准 `ggplot` 或 `Patchwork` | stage 2（stage 3+ 扩展可选组件） |
+| `ggheatmap(data, *, ...)` | 单张热图的总入口；矩阵 / DataFrame-like 输入，关键字参数覆盖行列顺序、聚类、切分、标签、色标、尺寸、注释挂载、图例与主题 | 标准 `ggplot` 或 `Patchwork` | stage 2 已实现单热图核心（stage 3+ 扩展可选组件） |
 | `heatmap_annotation(data, *, type="simple", ...)` | 单条注释轨道（`HeatmapAnnotation` 等价 helper）；`type` 取 simple / points / lines / barplot / boxplot / histogram / density / text / numeric / image / block / empty / summary | 标准 `ggplot` 或 `Patchwork` | stage 3 |
 | `ggheatmap_list(*heatmaps, *, direction="horizontal", ...)` | 多热图横向 / 纵向拼接、行对齐、尺寸权重 | 标准 `Patchwork` | stage 4 |
-| `color_ramp2(colors, values=None, *, space="Lab", ...)` | `colorRamp2` 等价 helper，供 `ggheatmap(color=...)` 与注释轨道色标使用 | 可被标准 scale 使用的色标对象 | stage 2 |
+| `color_ramp2(colors, values=None, *, space="Lab", ...)` | `colorRamp2` 等价 helper，供 `ggheatmap(color=...)` 与注释轨道色标使用 | 标准 `ggcore.components.Scale`（`fill_gradientn`） | stage 2 已实现 |
 | `HeatmapError` | 非法输入 / 冲突参数的显式异常 | `ValueError` 子类 | stage 2 起 |
 
 边界规则：
@@ -137,6 +142,31 @@ tests/test_heatmap_skeleton.py
   stage），不返回假对象；导入与契约由 `tests/test_heatmap_skeleton.py` 守住。
 - 新增关键字参数保持 keyword-only，避免锁死位置参数；稳定参数的完整清单在
   stage 2–5 实现时补进本节与 docstring。
+
+### 5.4 stage 2 单热图核心的稳定参数与边界
+
+`ggheatmap` 的完整 keyword-only 参数清单（stage 2 落定，后续阶段只追加）：
+
+| 类别 | 参数 |
+| --- | --- |
+| 色标 | `color`、`na_color`（连续：颜色序列 / `color_ramp2()` / `scale_fill_*`；离散：dict 或颜色序列） |
+| 顺序 / 聚类 | `cluster_rows`、`cluster_columns`（`bool` / `Tree` / linkage / `{"merge", "height"}`）、`row_order`、`column_order` |
+| 切分 | `row_split`、`column_split`（`k` / `h` / 分组序列 / 顺序分组列表 / dict）、`row_split_titles`、`column_split_titles`、`gap_pt`、`border`、`border_colour`、`border_linewidth` |
+| 标签 / 标题 | `row_names`、`column_names`、`row_labels`、`column_labels`、`subset`、`row_names_side`、`column_names_side`、`row_names_rot`、`column_names_rot`、`row_names_colour`、`column_names_colour`、`row_title`、`column_title`、`row_title_side`、`column_title_side`、`row_title_rot`、`column_title_rot`、`label_size`、`title_size`、`row_names_width`、`column_names_height` |
+| 尺寸 / raster | `width`、`height`（**热图本体** pt，与 `ggcore.layout.heatmap` 同单位）、`cell_size`、`use_raster` |
+| 树 | `row_tree_style`、`column_tree_style`（`rectangular` / `diagonal` / `circular`）、`row_tree_width`、`column_tree_height`、`tree_colour`、`tree_linewidth` |
+| 预留（本阶段报错） | `row_km`、`column_km`（stage 7 / SIL-1427）、`annotation`（stage 3 / SIL-1430）、`legend` 非 bool（stage 5 / SIL-1426） |
+
+行为口径（stage 2）：
+
+- **输入**：numpy 二维数组 / dict of arrays（列 → 一维数组）/ pandas.DataFrame（index → 行标签、columns → 列标签）/ pyarrow.Table / `ColumnTable`。数值 dtype 走连续色标；字符串 / 布尔等走离散色标，离散水平默认按 R `factor()`（字符串字典序、数值数值序），带 `None` / NaN 的格子映射到 `na_color`。导入与构图不拉 pandas / pyarrow / skia（`tests/test_heatmap_single.py` 用 import blocker 守）。
+- **树**：本阶段只接受调用方传入的 linkage / `Tree`（`cluster_*=True` 且没有显式顺序会报 `HeatmapError` 并指向 SIL-1427）。坐标走 `ggcore.layout.heatmap.heatmap_layout` 与 `ggcore.layout.tree` 的三种投影；矩形 / 斜向树的叶位与 tile 中心逐位相等（`tests/test_heatmap_single.py` 断言 0 偏差），圆形树在树格内按圆周投影、只保证叶的**角序**与 `hclust$order` 一致（不做线性 y 对齐）。
+- **顺序**：显式 `row_order` / `column_order` 接受索引或标签的完整排列；没有树时按该顺序排列矩阵（`layout` 自然序），有树时显示序来自 `tree.leaf_order()`。树与显式顺序同时给出报错；显式顺序优先于 `cluster_*=True` 的自动聚类占位（不画树）。
+- **切分**：`k` / `h` 用 `ggcore.layout.heatmap.cutree` + `find_gaps`（与 `tests/fixtures/heatmap_cutree.json` 的 R 4.5.3 夹具逐位一致）；调用方分组在无树时可用，有树时本阶段报错（请改 `k` / `h`，或 `cluster_*=False`）。切片按 composition 子图网格拼装，**不用 facet**；切片顺序 = 树序上的簇顺序或分组的给定顺序；切片标题默认分组名 / `Cluster k`；缝隙是真实坐标留白（`gap_pt`，默认 4 pt，与 `layout/heatmap.py` 的 `DEFAULT_GAP_PT` 一致）。
+- **对齐与拼版**：每个子图的 `coord_cartesian` 范围与它在 composition 网格里的宽度 / 高度权重取同一段 pt 数（含 gap）；`theme_void()` + 零 panel margin + `guides="collect"` 让 panel 恰好占满格子，同一行 / 列的 body / 树 / 标签子图严格对齐。`border=True` 在每个切片本体四周画 4 条 `geom_segment` 边框。
+- **raster**：`use_raster=True` 走 `geom_raster`，`False` 走 `geom_tile`，`None` 按格子数 ≥ 2000 自动选 raster；切片内单行 / 单列的子图自动回落 tile（等距像素在单格上无法定尺寸）。
+- **标签 / 标题**：行列标签可放右 / 左、下 / 上并设旋转；总体 `row_title` / `column_title` 作为外侧条带 nesting 拼到网格外（不改变内部网格比例），旋转默认行 0°、列 90°；默认字号 10 pt / 12 pt。
+- **图例**：stage 2 只支持 `legend=None/True`（收集后的默认色标图例）与 `legend=False`（隐藏）；排布属 stage 5。
 
 ## 6. 分支与合并约束（强制）
 
@@ -181,7 +211,7 @@ tests/test_heatmap_skeleton.py
 | stage | issue | 交付 |
 | --- | --- | --- |
 | 1 | SIL-1428 | `gg4py-heatmap` 分支、本路线文档、`gg4py.heatmap` 模块骨架与导入 / 契约烟雾测试 |
-| 2 | SIL-1432 | 单热图核心（色标、标题、标签、顺序、尺寸、subset、树、切分与 gap） |
+| 2 | SIL-1432 | 单热图核心（色标、标题、标签、顺序、尺寸、subset、树、切分与 gap）；已实现 `ggheatmap()` / `color_ramp2()` |
 | 3 | SIL-1430 | 注释轨道族 |
 | 4 | SIL-1425 | 多热图拼接与行对齐 |
 | 5 | SIL-1426 | 图例与 guide 布局 |
