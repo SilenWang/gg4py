@@ -241,6 +241,43 @@ def test_column_table_input_from_from_dict() -> None:
     assert mask.tolist() == [False, False, False, False, True, False]
 
 
+def test_column_table_bool_matches_dict_discrete() -> None:
+    from ggio.frame import from_dict
+
+    # bool-only 必须走离散：levels / scale.name 与 dict 输入一致。
+    bool_table = from_dict({"b": [True, False, True]})
+    from_table = build_heatmap(bool_table, cluster_rows=False, cluster_columns=False)
+    from_dict_input = build_heatmap(
+        {"b": [True, False, True]}, cluster_rows=False, cluster_columns=False
+    )
+    assert from_table.numeric is False
+    assert from_table.levels == ("False", "True")
+    assert from_table.scale.name == "fill_manual"
+    assert (from_table.levels, from_table.scale.name) == (
+        from_dict_input.levels,
+        from_dict_input.scale.name,
+    )
+    values, mask = body_fill(from_table)
+    assert values.tolist() == ["True", "False", "True"]
+    assert not mask.any()
+
+    # bool + 数值列混合时同样保持离散，且与 dict 输入同一套水平与色标。
+    mixed_table = from_dict({"b": [True, False, True], "x": [1.0, 4.0, 2.5]})
+    mixed_from_table = build_heatmap(mixed_table, cluster_rows=False, cluster_columns=False)
+    mixed_from_dict = build_heatmap(
+        {"b": [True, False, True], "x": [1.0, 4.0, 2.5]},
+        cluster_rows=False,
+        cluster_columns=False,
+    )
+    assert mixed_from_table.numeric is False
+    assert mixed_from_table.scale.name == "fill_manual"
+    assert (mixed_from_table.levels, mixed_from_table.scale.name) == (
+        mixed_from_dict.levels,
+        mixed_from_dict.scale.name,
+    )
+    assert mixed_from_table.levels == ("1", "2.5", "4", "False", "True")
+
+
 def test_subset_and_explicit_order() -> None:
     matrix = np.asarray([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]])
     prepared = build_heatmap(

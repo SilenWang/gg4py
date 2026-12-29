@@ -85,14 +85,14 @@ class MatrixInput:
 
 def coerce_input(data: Any) -> MatrixInput:
     """把受支持的输入形态归一成 :class:`MatrixInput`。"""
-    values, row_labels, column_labels = _extract(data)
+    values, row_labels, column_labels, force_discrete = _extract(data)
     matrix = np.asarray(values)
     if matrix.ndim != 2:
         raise HeatmapError(f"热图输入必须是二维矩阵，实际 ndim = {matrix.ndim}")
     nrow, ncol = int(matrix.shape[0]), int(matrix.shape[1])
     if nrow < 1 or ncol < 1:
         raise HeatmapError(f"热图矩阵至少要有一行一列，实际 {matrix.shape}")
-    numeric, encoded, levels = _encode(matrix)
+    numeric, encoded, levels = _encode(matrix, force_discrete=force_discrete)
     return MatrixInput(
         values=encoded,
         row_labels=tuple(row_labels),
@@ -107,7 +107,13 @@ def coerce_input(data: Any) -> MatrixInput:
 # ---------------------------------------------------------------------------
 
 
-def _extract(data: Any) -> tuple[Any, list[str], list[str]]:
+def _extract(data: Any) -> tuple[Any, list[str], list[str], bool]:
+    """返回 ``(矩阵, 行标签, 列标签, force_discrete)``。
+
+    ``force_discrete`` 用于已经在列语义上确定离散的输入（例如 `ColumnTable`
+    含 bool / str / categorical 列、dict 含 bool 列），防止后面的数值探测把
+    bool 或数字样字符串误升成连续值。
+    """
     if isinstance(data, ColumnTable):
         return _extract_column_table(data)
 
@@ -115,7 +121,7 @@ def _extract(data: Any) -> tuple[Any, list[str], list[str]]:
         matrix = data
         row_labels = _default_labels(int(matrix.shape[0])) if matrix.ndim == 2 else []
         column_labels = _default_labels(int(matrix.shape[1])) if matrix.ndim == 2 else []
-        return matrix, row_labels, column_labels
+        return matrix, row_labels, column_labels, False
 
     if isinstance(data, Mapping):
         return _extract_mapping(data)
@@ -141,10 +147,15 @@ def _extract(data: Any) -> tuple[Any, list[str], list[str]]:
             "支持 numpy 二维数组 / dict of arrays / pandas.DataFrame / "
             "pyarrow.Table / ColumnTable"
         )
-    return matrix, _default_labels(matrix.shape[0]), _default_labels(matrix.shape[1])
+    return (
+        matrix,
+        _default_labels(matrix.shape[0]),
+        _default_labels(matrix.shape[1]),
+        False,
+    )
 
 
-def _extract_column_table(table: ColumnTable) -> tuple[Any, list[str], list[str]]:
+def _extract_column_table(table: ColumnTable) -> tuple[Any, list[str], list[str], bool]:
     """`ggio.frame.from_dict()` / `to_column_table()` 的产物 → 矩阵。
 
     全部列都是数值族（float / int / datetime / date / timedelta）时保持连续；
@@ -158,7 +169,8 @@ def _extract_column_table(table: ColumnTable) -> tuple[Any, list[str], list[str]
         raise HeatmapError("ColumnTable 至少需要一列")
     if table.nrows < 1:
         raise HeatmapError(f"ColumnTable 至少需要一行，实际 nrows = {table.nrows}")
-    if all(column.kind in _NUMERIC_COLUMN_KINDS for column in columns):
+    numeric_columns = all(column.kind in _NUMERIC_COLUMN_KINDS for column in columns)
+    if numeric_columns:
         arrays: list[np.ndarray] = []
         for column in columns:
             values = np.asarray(column.values, dtype=np.float64).copy()
@@ -169,7 +181,7 @@ def _extract_column_table(table: ColumnTable) -> tuple[Any, list[str], list[str]
     else:
         arrays = [_column_table_values(column) for column in columns]
         matrix = np.column_stack(arrays).astype(object)
-    return matrix, _default_labels(table.nrows), names
+    return matrix, _default_labels(table.nrows), names, not numeric_columns
 
 
 def _column_table_values(column: Any) -> np.ndarray:
@@ -203,7 +215,7 @@ def _column_table_values(column: Any) -> np.ndarray:
     return out
 
 
-def _extract_mapping(data: Mapping[Any, Any]) -> tuple[Any, list[str], list[str]]:
+def _extract_mapping(data: Mapping[Any, Any]) -> tuple[Any, list[str], list[str], bool]:
     columns: list[np.ndarray] = []
     names: list[str] = []
     nrow: int | None = None
@@ -222,11 +234,18 @@ def _extract_mapping(data: Mapping[Any, Any]) -> tuple[Any, list[str], list[str]
     if not columns:
         raise HeatmapError("dict of arrays 至少需要一列")
     assert nrow is not None
-    matrix = np.column_stack(columns) if len(columns) > 1 else columns[0].reshape(-1, 1)
-    return matrix, _default_labels(nrow), names
+    has_bool = any(array.dtype.kind == "b" for array in columns)
+    if has_bool and len(columns) > 1 and any(array.dtype.kind != "b" for array in columns):
+        # 避免 `column_stack` 把 bool 与数值提升成 float64 后丢掉离散语义。
+        matrix = np.empty((nrow, len(columns)), dtype=object)
+        for position, array in enumerate(columns):
+            matrix[:, position] = array.tolist()
+    else:
+        matrix = np.column_stack(columns) if len(columns) > 1 else columns[0].reshape(-1, 1)
+    return matrix, _default_labels(nrow), names, has_bool
 
 
-def _extract_pandas(frame: Any) -> tuple[Any, list[str], list[str]]:
+def _extract_pandas(frame: Any) -> tuple[Any, list[str], list[str], bool]:
     if not hasattr(frame, "to_numpy"):
         raise HeatmapError(f"pandas 输入必须是 DataFrame，收到 {type(frame).__name__}")
     matrix = frame.to_numpy()
@@ -234,10 +253,10 @@ def _extract_pandas(frame: Any) -> tuple[Any, list[str], list[str]]:
     column_labels = [str(value) for value in getattr(frame, "columns", range(matrix.shape[1]))]
     if len(row_labels) != matrix.shape[0] or len(column_labels) != matrix.shape[1]:
         raise HeatmapError("pandas.DataFrame 的 index / columns 长度与矩阵形状不一致")
-    return matrix, row_labels, column_labels
+    return matrix, row_labels, column_labels, False
 
 
-def _extract_arrow(table: Any) -> tuple[Any, list[str], list[str]]:
+def _extract_arrow(table: Any) -> tuple[Any, list[str], list[str], bool]:
     try:
         names = list(table.column_names)
         columns: list[np.ndarray] = []
@@ -250,10 +269,17 @@ def _extract_arrow(table: Any) -> tuple[Any, list[str], list[str]]:
     except Exception as exc:
         raise HeatmapError("pyarrow 输入必须是 Table / RecordBatch（列可取 to_numpy）") from exc
     if columns:
-        matrix = np.column_stack(columns)
+        has_bool = any(array.dtype.kind == "b" for array in columns)
+        if has_bool and len(columns) > 1 and any(array.dtype.kind != "b" for array in columns):
+            matrix = np.empty((nrow, len(columns)), dtype=object)
+            for position, array in enumerate(columns):
+                matrix[:, position] = array.tolist()
+        else:
+            matrix = np.column_stack(columns)
     else:
+        has_bool = False
         matrix = np.empty((nrow, 0), dtype=np.float64)
-    return matrix, _default_labels(nrow), names
+    return matrix, _default_labels(nrow), names, has_bool
 
 
 def _default_labels(n: int) -> list[str]:
@@ -266,7 +292,11 @@ def _default_labels(n: int) -> list[str]:
 # ---------------------------------------------------------------------------
 
 
-def _encode(matrix: np.ndarray) -> tuple[bool, np.ndarray, tuple[str, ...] | None]:
+def _encode(
+    matrix: np.ndarray, *, force_discrete: bool = False
+) -> tuple[bool, np.ndarray, tuple[str, ...] | None]:
+    if force_discrete:
+        return _encode_discrete(matrix)
     if matrix.dtype.kind in "iuf":
         values = np.asarray(matrix, dtype=np.float64)
         return True, values, None
@@ -285,6 +315,10 @@ def _try_float_matrix(matrix: np.ndarray) -> np.ndarray | None:
         if _is_missing(value):
             out[index] = math.nan
             continue
+        if isinstance(value, (bool, np.bool_)):
+            # bool 在 Python 里是 int 子类；这里必须挡住，否则 bool 列会被
+            # `float(True)` 误当成 1.0 / 0.0 走连续色标。
+            return None
         try:
             out[index] = float(value)
         except (TypeError, ValueError):
