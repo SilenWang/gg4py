@@ -575,9 +575,10 @@ dict（`ggheatmap_list()` 的返回仍是标准 `Patchwork`）：
 - **`guide_custom` 兜底**：1 cm 方块 + 标题 `Custom` 实测图例
   `1.33697265625 cm × 1.5588 cm`；`legend={"custom": ...}` / `{"guide": ...}` /
   裸 `guide_custom()` 三种写法都是 `GuideCustom`。
-- **轨道图例**：`heatmap_annotation(..., name="cat", legend={"position": "bottom",
-  "direction": "horizontal"})` 实测 `4.567669977466229 cm × 0.6096 cm`（标题
-  `Group` 覆盖 `name`）；`legend={"guide": guide_colourbar(nbin=32, title="Score"),
+- **轨道图例**：`heatmap_annotation(["a", "b", "c", "a"], type="simple",
+  name="cat", side="top", legend={"position": "bottom", "direction": "horizontal",
+  "title": "Group"})` 实测 `4.567669977466229 cm × 0.6096 cm`（标题 `Group`
+  覆盖 `name`）；`legend={"guide": guide_colourbar(nbin=32, title="Score"),
   "position": "top"}` 落到 `GuideColourbar` + `horizontal`。
 - **多图例二维排布**：3 条列轨道 + `guides={"mode": "collect", "area": "right",
   "layout": {"guides_ncol": 2, "guides_byrow": True, "guides_direction": "horizontal"}}`
