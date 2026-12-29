@@ -59,6 +59,8 @@ from ._annotations import (
 from ._annotations import (
     build_panel as _build_track_panel,
 )
+from ._decorations import DecorationSpec, apply_body_decorations, apply_track_decorations
+from ._decorations import normalize_decorations as _normalize_decorations
 from ._errors import HeatmapError
 from ._legend import LegendPlan, apply_panel_legend, apply_scale_legend, plan_legend, resolve_legend
 from ._matrix import (
@@ -176,6 +178,8 @@ class PreparedHeatmap:
     column_names_rot: float = 270.0
     row_names_width: float | None = None
     column_names_height: float | None = None
+    #: 归一后的图层期装饰（`ggheatmap(decorations=...)`，stage 6 / SIL-1429）。
+    decorations: tuple[DecorationSpec, ...] = ()
     #: 重建一次同参数热图所需的数据与参数（`rebuild_heatmap()` 用）。
     build_data: Any = None
     build_options: Mapping[str, Any] | None = None
@@ -228,6 +232,7 @@ def build_heatmap(
     row_title: str | None = None,
     column_title: str | None = None,
     annotation: Any = None,
+    decorations: Any = None,
     legend: Any = None,
     width: Any = None,
     height: Any = None,
@@ -275,6 +280,8 @@ def build_heatmap(
     _build_data = _build_call.pop("data")
     _reject_unknown(kwargs)
     tracks = normalize_annotation(annotation)
+    decoration_specs = _normalize_decorations(decorations, owner="ggheatmap", target="heatmap")
+    _build_call["decorations"] = decoration_specs or None
     _stage_gates(row_km=row_km, column_km=column_km)
     legend_spec = resolve_legend(legend, owner="ggheatmap")
     _validate_options(
@@ -435,6 +442,7 @@ def build_heatmap(
         column_names_height=column_names_height,
         legend=legend_plan,
         annotation=tracks,
+        decorations=decoration_specs,
         row_order=row_order,
         column_order=column_order,
     )
@@ -529,6 +537,7 @@ def build_heatmap(
         plot_height=plot_height,
         na_color=na_color,
         tracks=tracks,
+        decorations=decoration_specs,
         grid_plot=grid.plot,
         grid_columns=grid.columns,
         grid_rows=grid.rows,
@@ -1041,6 +1050,7 @@ class _GridBuilder:
             row_order=self.row_order,
             column_order=self.column_order,
         )
+        self.decorations = tuple(getattr(self, "decorations", ()))
 
     # -- 入口 -------------------------------------------------------------
 
@@ -1300,6 +1310,22 @@ class _GridBuilder:
             axis_limits=axis_limits,
             cell_span=cell_span,
         )
+        panel_plot = apply_track_decorations(
+            panel.plot,
+            track.decorations,
+            axis=track.axis,
+            n=track.n or 1,
+            order=self.column_order if track.axis == "column" else self.row_order,
+            centres=centres,
+            lows=lows,
+            highs=highs,
+            axis_limits=axis_limits,
+            thickness_limits=(
+                spec.value_limits if spec.value_limits is not None else (0.0, float(track.size_pt))
+            ),
+            row_slice=row_slice,
+            column_slice=column_slice,
+        )
         if track.axis == "column":
             width = axis_limits[1] - axis_limits[0]
             height = track.size_pt
@@ -1309,7 +1335,7 @@ class _GridBuilder:
         self.cells.append(
             CellSpec(
                 kind=f"annotation_{track.side}",
-                plot=panel.plot,
+                plot=panel_plot,
                 row_slice=row_slice,
                 column_slice=column_slice,
                 xlim=panel.xlim,
@@ -1323,7 +1349,7 @@ class _GridBuilder:
                 track_side=track.side,
             )
         )
-        return panel.plot
+        return panel_plot
 
     # -- 本体 -------------------------------------------------------------
 
@@ -1381,6 +1407,22 @@ class _GridBuilder:
                 linewidth=self.border_linewidth,
             )
             plot = plot + box
+        plot = apply_body_decorations(
+            plot,
+            self.decorations,
+            row_slice=row_index,
+            column_slice=column_index,
+            row_order=self.row_order,
+            column_order=self.column_order,
+            row_centres=self._row_centres,
+            row_lows=self._row_bottoms,
+            row_highs=self._row_tops,
+            column_centres=self._column_centres,
+            column_lows=self._column_lefts,
+            column_highs=self._column_rights,
+            row_limits=self._row_limits,
+            column_limits=self._column_limits,
+        )
         cell = CellSpec(
             kind="body",
             plot=plot,

@@ -17,7 +17,10 @@ ggplot2 4.0.3 对等公开面。所有公共入口最终返回**标准 `ggplot` 
 `row_order` / 共享本体尺寸、只拼注释、组件尺寸权重）；stage 5（SIL-1426）把
 `ggheatmap(legend=...)` / `heatmap_annotation(legend=...)` / `ggheatmap_list(guides=...)`
 接到现有 `guide_colourbar` / `guide_legend` / `guide_custom` 与组合层
-`guide_area()` / `set_guide_area()` / `set_guide_layout()` 上。
+`guide_area()` / `set_guide_area()` / `set_guide_layout()` 上；stage 6（SIL-1429）
+接入图层期装饰 `decorations=...`：标准 `Layer` 在组装阶段按 data / cell /
+panel 坐标改写后追加到主热图本体与注释轨道面板，不新增 layer 类型、不做
+draw 后回调。
 """
 
 from __future__ import annotations
@@ -60,6 +63,7 @@ def ggheatmap(
     row_title: str | None = None,
     column_title: str | None = None,
     annotation: Any = None,
+    decorations: Any = None,
     legend: Any = None,
     width: Any = None,
     height: Any = None,
@@ -133,6 +137,15 @@ def ggheatmap(
         序列（:func:`heatmap_annotation` 的返回值）。每条轨道按自身的 ``side``
         挂到主热图的对应侧，并**按主热图的最终行列顺序与 limits 重新编译**
         （轨道不自己聚类）；多条同类轨道按声明序由内向外排列。
+    decorations:
+        图层期装饰（stage 6 / SIL-1429）：一个标准图层（``annotate()`` /
+        ``geom_*()`` / ``annotation_raster()`` / 自定义 ``Geom`` 的 ``Layer``）、
+        选项 dict，或它们的序列。选项 dict 的键是 ``layer`` / ``coords`` /
+        ``slices``；``coords`` 取 ``"data"``（默认，主热图本体面板的原生
+        pt 坐标）/ ``"cell"``（输入序单元格编号，重排 / 切分后仍跟随行列）/
+        ``"panel"``（面板归一化 0..1，y 向上）。稳定口径见
+        ``docs/notes/heatmap.md`` §5.8。装饰在图层期用 ``ggplot + layer``
+        追加，不是 draw 后回调；不支持 ``cell_fun`` / ``layer_fun``。
     legend:
         图例（stage 5 / SIL-1426）：``None`` / ``True`` 取默认图例、``False`` 关闭；
         ``"right"`` / ``"left"`` / ``"top"`` / ``"bottom"`` / ``"none"`` 给方位；
@@ -177,7 +190,8 @@ def ggheatmap(
     状态
     ----
     stage 2（SIL-1432）实现单热图核心；stage 3（SIL-1430）接入注释轨道
-    `annotation=...`（13 种轨道类型）；stage 4–6 扩展拼接、图例与装饰。
+    `annotation=...`（13 种轨道类型）；stage 4–5 扩展拼接与图例；stage 6
+    （SIL-1429）接入图层期装饰 `decorations=...`。
     """
     prepared = _build_heatmap(
         data,
@@ -197,6 +211,7 @@ def ggheatmap(
         row_title=row_title,
         column_title=column_title,
         annotation=annotation,
+        decorations=decorations,
         legend=legend,
         width=width,
         height=height,
@@ -247,6 +262,7 @@ def heatmap_annotation(
     na_color: str = "#DDDDDD",
     limits: Any = None,
     legend: bool = True,
+    decorations: Any = None,
     **kwargs: Any,
 ) -> AnnotationTrack:
     """单条注释轨道（`HeatmapAnnotation` 等价 helper）。
@@ -288,6 +304,12 @@ def heatmap_annotation(
         轨道图例：``True`` / ``False``，或与 :func:`ggheatmap` 相同的图例选项
         （方位 / ``Guide`` / dict；``name`` 仍是默认标题）。见
         ``docs/notes/heatmap.md`` §5.7。
+    decorations:
+        图层期装饰（stage 6 / SIL-1429）：与 :func:`ggheatmap` 同一套取值
+        （标准图层 / 选项 dict / 序列）。轨道面板的原生数据坐标见 §5.5.4；
+        ``coords="cell"`` 用输入序轴位编号（列号 / 行号），``coords="panel"``
+        用轨道面板的归一化 0..1 坐标。装饰随轨道一起按主热图的顺序 / 切片
+        重编译；稳定口径见 §5.8。
     **kwargs:
         类型选项（如 ``point_size`` / ``bins`` / ``bw`` / ``group`` / ``stat``）；
         拼错会抛 :class:`HeatmapError`。
@@ -298,7 +320,8 @@ def heatmap_annotation(
 
     状态
     ----
-    stage 3（SIL-1430）实现全部 13 种轨道；``horizon`` / ``zoom`` / ``link`` /
+    stage 3（SIL-1430）实现全部 13 种轨道；stage 6（SIL-1429）接入图层期
+    装饰 ``decorations=...``；``horizon`` / ``zoom`` / ``link`` /
     ``textbox`` 已在 ``docs/notes/heatmap.md`` §2 登记后置原因。
     """
     return _make_track(
@@ -312,6 +335,7 @@ def heatmap_annotation(
         na_color=na_color,
         limits=limits,
         legend=legend,
+        decorations=decorations,
         **kwargs,
     )
 
