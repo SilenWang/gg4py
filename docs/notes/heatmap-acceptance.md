@@ -286,8 +286,8 @@ scipy / sklearn / pandas 作为内核依赖。
 - `pixi run lint`、`pixi run docs:fences:check`、`pixi run docs:upstream-map:check`、
   `pixi run gate:imports` 通过；
 - `pixi run gate:pyodide:heatmap` 通过（4/4 逐字节一致）；
-- `pixi run gate:pyodide`（既有全量 case 门禁）不受影响：未改 `ggcore` / `ggio`
-  的编码路径与既有 `docs/cases`。
+- `pixi run gate:pyodide`（既有全量 case 门禁）通过：549/549 case、0 failed、
+  4,858,753 B IR、diff none；未改 `ggcore` / `ggio` 的编码路径与既有 `docs/cases`。
 
 ## 9. 最终实测记录（本 PR head）
 
@@ -304,5 +304,6 @@ scipy / sklearn / pandas 作为内核依赖。
 | `pixi run snapshots:check` | **total=311 imported=311 gaps=0**（仓库现行清单口径；issue 描述写 314，以工具实测清单 311 为准） |
 | `pixi run gate:pyodide:heatmap` | 4/4 逐字节一致（合计 147,849 B / 1,221 节点） |
 | `pixi run gate:pyodide:heatmap:selftest` | selftest: pass（注入一位差异被检出） |
+| `pixi run gate:pyodide`（既有全量门禁） | 冒烟 1,848 B / 477 B edge 逐字节一致；**549/549 case，0 failed，4,858,753 B IR**，diff none（两端 sha256 `2e1b65b6af6a6837…`） |
 | `pixi run examples:heatmap:complex:check` | 四图 IR 91,948 / 52,638 / 74,056 / 3,027 B，均 ≤512 KiB；PNG/SVG 两次逐字节相同 |
 | `pixi run examples:heatmap:parity:check` | check: pass（11 case，T2 6 / T3 5，几何 Δ 全 0.0000 pt） |
