@@ -15,13 +15,13 @@ R 参考环境是 `pixi run -e refs-ext-heatmap …`。
 
 | 项 | 值 |
 | --- | --- |
-| 分支 | `gg4py-heatmap`（远端 `origin/gg4py-heatmap`；stage 8 提交在 PR 分支，base = `gg4py-heatmap`） |
+| 分支 | `gg4py-heatmap`（远端 `origin/gg4py-heatmap`；stage 8 在 PR #208 分支，base = `gg4py-heatmap`） |
 | 分支 merge-base | `681db5df65135d45dbf59b9a7c4f231ff889bf03`（`main` 切出点） |
 | `gg4py-heatmap` head（stage 1–7 收口） | `4e10fd4953ee6ba72c392728722611ab93e6e0fc` |
 | `origin/main` | `d2ee53ab8624866e02ef0883ab31d80501d845c2` |
 | stage 1–7 分支相对 merge-base | 26 个文件，+14474 / −11；19 个提交（含 7 个 merge commit） |
 | `main` 上与本分支无关的提交 | `37eaae7`（PR #201，SIL-1420）只改 `docs/README.md`、`docs/notes/packaging.md`：**无复杂热图改动**，`main` 零改动 |
-| stage 8 | 本 PR（SIL-1431，OPEN，base = `gg4py-heatmap`）；不合并 `main` |
+| stage 8 | PR #208（SIL-1431，OPEN，base = `gg4py-heatmap`）；不合并 `main` |
 
 stage 1–7 的 PR / merge commit（全部以 `gg4py-heatmap` 为 base）：
 
