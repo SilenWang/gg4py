@@ -21,6 +21,7 @@ import itertools
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
+from types import MappingProxyType
 from typing import Any, Literal
 
 import numpy as np
@@ -68,7 +69,7 @@ from ._matrix import (
 )
 from ._scales import continuous_limits, make_continuous_scale, make_discrete_scale
 
-__all__ = ["PreparedHeatmap", "build_heatmap"]
+__all__ = ["GridSlot", "PreparedHeatmap", "build_heatmap", "rebuild_heatmap"]
 
 #: 没给 width / height / cell_size 时的默认格子边长（pt）。
 DEFAULT_CELL_PT = 20.0
@@ -119,6 +120,21 @@ class CellSpec:
 
 
 @dataclass(frozen=True, slots=True)
+class GridSlot:
+    """热图拼版网格里的一列 / 一行（stage 4 的拼接配方）。
+
+    ``key`` 是跨热图合并时的稳定标识（``("body", 切片号)`` /
+    ``("annotation_top", 声明序)`` / ``("row_names_left", 0)`` 等）；``weight``
+    是列宽 / 行高（pt）。
+    """
+
+    key: tuple[str, int]
+    kind: str
+    weight: float
+    slice_index: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class PreparedHeatmap:
     """`ggheatmap()` 一次调用的全部产物（图 + 坐标 + 切片元数据）。"""
 
@@ -142,6 +158,24 @@ class PreparedHeatmap:
     na_color: str
     #: 挂载到这张热图的注释轨道（`ggheatmap(annotation=...)` 的输入，按声明序）。
     tracks: tuple[AnnotationTrack, ...] = ()
+    #: 拼版网格本身（不含 `row_title` / `column_title` 外侧条带）；stage 4 的
+    #: `ggheatmap_list()` 用它对合并共享行 / 列框架。
+    grid_plot: Any = None
+    grid_columns: tuple[GridSlot, ...] = ()
+    grid_rows: tuple[GridSlot, ...] = ()
+    grid_cells: tuple[tuple[Any, ...], ...] = ()
+    #: 是否在网格外加了总体 `row_title` / `column_title` 条带。
+    has_title_strips: bool = False
+    #: 标签字号（pt），供 stage 4 用文本度量估标签宽。
+    label_size: float = 10.0
+    #: 标签旋转与显式尺寸（stage 4 估组件权重时与 `_single` 的版面口径一致）。
+    row_names_rot: float = 0.0
+    column_names_rot: float = 270.0
+    row_names_width: float | None = None
+    column_names_height: float | None = None
+    #: 重建一次同参数热图所需的数据与参数（`rebuild_heatmap()` 用）。
+    build_data: Any = None
+    build_options: Mapping[str, Any] | None = None
 
     @property
     def numeric(self) -> bool:
@@ -231,6 +265,11 @@ def build_heatmap(
     公共入口 :func:`gg4py.heatmap.ggheatmap` 只返回 ``prepared.plot``；本函数
     供仓库内测试与审计核对几何数字。
     """
+    # 同参数重建所需的原始数据与全部关键字（stage 4 的 `ggheatmap_list()` 要
+    # 按统一 row_order / 共享面板尺寸重建子热图）。必须在函数体最前面捕获：
+    # `locals()` 此刻只有参数本身。
+    _build_call = dict(locals())
+    _build_data = _build_call.pop("data")
     _reject_unknown(kwargs)
     tracks = normalize_annotation(annotation)
     _stage_gates(
@@ -402,8 +441,10 @@ def build_heatmap(
     plot = grid.plot
     plot_width = grid.width
     plot_height = grid.height
+    has_title_strips = False
     column_strip_height = 0.0
     if column_title is not None:
+        has_title_strips = True
         text = _text_title(column_title, "column_title")
         column_strip_height = _column_title_thickness(
             (text,),
@@ -433,6 +474,7 @@ def build_heatmap(
         plot_height += column_strip_height
 
     if row_title is not None:
+        has_title_strips = True
         text = _text_title(row_title, "row_title")
         row_strip_width = _row_title_thickness(
             (text,),
@@ -459,7 +501,7 @@ def build_heatmap(
             )
         plot_width += row_strip_width
 
-    return PreparedHeatmap(
+    prepared = PreparedHeatmap(
         plot=plot,
         layout=layout,
         source=source,
@@ -479,7 +521,42 @@ def build_heatmap(
         plot_height=plot_height,
         na_color=na_color,
         tracks=tracks,
+        grid_plot=grid.plot,
+        grid_columns=grid.columns,
+        grid_rows=grid.rows,
+        grid_cells=grid.cell_plots,
+        has_title_strips=has_title_strips,
+        label_size=float(label_size),
+        row_names_rot=float(row_names_rot),
+        column_names_rot=float(column_names_rot),
+        row_names_width=None if row_names_width is None else float(row_names_width),
+        column_names_height=None if column_names_height is None else float(column_names_height),
+        build_data=_build_data,
+        build_options=MappingProxyType(_build_call),
     )
+    # `ggheatmap()` 只返回标准 ggplot / Patchwork；stage 4 的 `ggheatmap_list()`
+    # 靠这个私有属性取回拼版配方（对象没有 `__slots__`，直接挂在对象上；不改
+    # 公开类形态，也不进 IR）。
+    try:
+        object.__setattr__(plot, "_ggheatmap_prepared", prepared)
+    except Exception:  # pragma: no cover - 仅当未来组合对象改 slots 时触发
+        pass
+    return prepared
+
+
+def rebuild_heatmap(prepared: PreparedHeatmap, **overrides: Any) -> PreparedHeatmap:
+    """按 :class:`PreparedHeatmap` 记录的原始参数重建一张热图（stage 4 内部用）。
+
+    `ggheatmap_list()` 用它在保持其余参数不变的前提下统一 ``row_order`` /
+    ``column_order`` 或共享本体尺寸。
+    """
+    options = dict(prepared.build_options or {})
+    options.update(overrides)
+    if prepared.tracks:
+        options["annotation"] = list(prepared.tracks)
+    extra = options.pop("kwargs", None) or {}
+    options.pop("data", None)
+    return build_heatmap(prepared.build_data, **options, **extra)
 
 
 # ---------------------------------------------------------------------------
@@ -905,6 +982,9 @@ class _Grid:
     ncols: int
     width: float
     height: float
+    columns: tuple[GridSlot, ...] = ()
+    rows: tuple[GridSlot, ...] = ()
+    cell_plots: tuple[tuple[Any, ...], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -913,6 +993,7 @@ class _ColumnSpec:
     weight: float
     slice_index: int | None = None
     track_spec: Any = None
+    key: tuple[str, int] = ("", 0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -921,6 +1002,7 @@ class _RowSpec:
     weight: float
     slice_index: int | None = None
     track_spec: Any = None
+    key: tuple[str, int] = ("", 0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -963,9 +1045,14 @@ class _GridBuilder:
         columns = self._columns()
         rows = self._rows()
         plots: list[Any] = []
+        cell_plots: list[tuple[Any, ...]] = []
         for row in rows:
+            row_plots: list[Any] = []
             for column in columns:
-                plots.append(self._cell(row, column))
+                cell = self._cell(row, column)
+                plots.append(cell)
+                row_plots.append(cell)
+            cell_plots.append(tuple(row_plots))
         widths = [column.weight for column in columns]
         heights = [row.weight for row in rows]
         plot = _wrap(
@@ -983,6 +1070,25 @@ class _GridBuilder:
             ncols=len(columns),
             width=float(sum(widths)),
             height=float(sum(heights)),
+            columns=tuple(
+                GridSlot(
+                    key=column.key,
+                    kind=column.kind,
+                    weight=column.weight,
+                    slice_index=column.slice_index,
+                )
+                for column in columns
+            ),
+            rows=tuple(
+                GridSlot(
+                    key=row.key,
+                    kind=row.kind,
+                    weight=row.weight,
+                    slice_index=row.slice_index,
+                )
+                for row in rows
+            ),
+            cell_plots=tuple(cell_plots),
         )
 
     # -- 行列定义 ---------------------------------------------------------
@@ -994,21 +1100,56 @@ class _GridBuilder:
                 _ColumnSpec(
                     "row_slice_title",
                     _row_title_thickness(self.row_titles, self.row_title_rot, self.title_size),
+                    key=("row_slice_title", 0),
                 )
             )
         if self.row_tree is not None:
-            columns.append(_ColumnSpec("row_tree", self.row_tree_width))
+            columns.append(_ColumnSpec("row_tree", self.row_tree_width, key=("row_tree", 0)))
         if self.row_names and self.row_names_side == "left":
-            columns.append(_ColumnSpec("row_names", self._row_names_extent()))
-        for spec in reversed(self._tracks.get("left", ())):
-            columns.append(_ColumnSpec("annotation_left", spec.track.size_pt, track_spec=spec))
+            columns.append(
+                _ColumnSpec(
+                    "row_names",
+                    self._row_names_extent(),
+                    key=("row_names_left", 0),
+                )
+            )
+        left_tracks = list(enumerate(self._tracks.get("left", ())))
+        for ordinal, spec in reversed(left_tracks):
+            columns.append(
+                _ColumnSpec(
+                    "annotation_left",
+                    spec.track.size_pt,
+                    track_spec=spec,
+                    key=("annotation_left", ordinal),
+                )
+            )
         for index, _slice in enumerate(self.column_slices):
             left, right = self._column_limits[index]
-            columns.append(_ColumnSpec("body", right - left, slice_index=index))
-        for spec in self._tracks.get("right", ()):
-            columns.append(_ColumnSpec("annotation_right", spec.track.size_pt, track_spec=spec))
+            columns.append(
+                _ColumnSpec(
+                    "body",
+                    right - left,
+                    slice_index=index,
+                    key=("body", index),
+                )
+            )
+        for ordinal, spec in enumerate(self._tracks.get("right", ())):
+            columns.append(
+                _ColumnSpec(
+                    "annotation_right",
+                    spec.track.size_pt,
+                    track_spec=spec,
+                    key=("annotation_right", ordinal),
+                )
+            )
         if self.row_names and self.row_names_side == "right":
-            columns.append(_ColumnSpec("row_names", self._row_names_extent()))
+            columns.append(
+                _ColumnSpec(
+                    "row_names",
+                    self._row_names_extent(),
+                    key=("row_names_right", 0),
+                )
+            )
         return columns
 
     def _rows(self) -> list[_RowSpec]:
@@ -1020,21 +1161,56 @@ class _GridBuilder:
                     _column_title_thickness(
                         self.column_titles, self.column_title_rot, self.title_size
                     ),
+                    key=("column_slice_title", 0),
                 )
             )
         if self.column_tree is not None:
-            rows.append(_RowSpec("column_tree", self.column_tree_height))
+            rows.append(_RowSpec("column_tree", self.column_tree_height, key=("column_tree", 0)))
         if self.column_names and self.column_names_side == "top":
-            rows.append(_RowSpec("column_names", self._column_names_extent()))
-        for spec in reversed(self._tracks.get("top", ())):
-            rows.append(_RowSpec("annotation_top", spec.track.size_pt, track_spec=spec))
+            rows.append(
+                _RowSpec(
+                    "column_names",
+                    self._column_names_extent(),
+                    key=("column_names_top", 0),
+                )
+            )
+        top_tracks = list(enumerate(self._tracks.get("top", ())))
+        for ordinal, spec in reversed(top_tracks):
+            rows.append(
+                _RowSpec(
+                    "annotation_top",
+                    spec.track.size_pt,
+                    track_spec=spec,
+                    key=("annotation_top", ordinal),
+                )
+            )
         for index, _slice in enumerate(self.row_slices):
             bottom, top = self._row_limits[index]
-            rows.append(_RowSpec("body", top - bottom, slice_index=index))
-        for spec in self._tracks.get("bottom", ()):
-            rows.append(_RowSpec("annotation_bottom", spec.track.size_pt, track_spec=spec))
+            rows.append(
+                _RowSpec(
+                    "body",
+                    top - bottom,
+                    slice_index=index,
+                    key=("body", index),
+                )
+            )
+        for ordinal, spec in enumerate(self._tracks.get("bottom", ())):
+            rows.append(
+                _RowSpec(
+                    "annotation_bottom",
+                    spec.track.size_pt,
+                    track_spec=spec,
+                    key=("annotation_bottom", ordinal),
+                )
+            )
         if self.column_names and self.column_names_side == "bottom":
-            rows.append(_RowSpec("column_names", self._column_names_extent()))
+            rows.append(
+                _RowSpec(
+                    "column_names",
+                    self._column_names_extent(),
+                    key=("column_names_bottom", 0),
+                )
+            )
         return rows
 
     def _row_names_extent(self) -> float:

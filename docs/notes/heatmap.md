@@ -1,8 +1,8 @@
 # 复杂热图（`gg4py.heatmap`）：路线、边界与首期功能清单
 
-状态：stage 1 骨架（SIL-1428）、stage 2 单热图核心（SIL-1432）与 stage 3 注释
-轨道（SIL-1430）已落地。实现按 stage 4–8 串行推进，所有改动只在
-`gg4py-heatmap` 分支，详见 §6。
+状态：stage 1 骨架（SIL-1428）、stage 2 单热图核心（SIL-1432）、stage 3 注释
+轨道（SIL-1430）与 stage 4 多热图拼接（SIL-1425）已落地。实现按 stage 5–8
+串行推进，所有改动只在 `gg4py-heatmap` 分支，详见 §6。
 
 来源：SIL-1423 调研与 SIL-1424 路线（用户于 2026-12-29 确认）。本文件是该路线的
 落盘版本；范围、计算边界、实现路线、分支约束、本期不做清单与首期功能清单以
@@ -123,10 +123,12 @@ src/gg4py/heatmap/
     _scales.py      # color_ramp2() 与连续 / 离散色标的共享构造
     _single.py      # 单热图核心：layout/heatmap 坐标 + composition 子图拼版
     _annotations.py # 注释轨道：AnnotationTrack、13 种轨道类型与面板编译
+    _list.py        # 多热图拼接：共享行 / 列框架、顺序统一、只拼注释、尺寸权重
 docs/notes/heatmap.md
 tests/test_heatmap_skeleton.py
 tests/test_heatmap_single.py
 tests/test_heatmap_annotation.py
+tests/test_heatmap_list.py
 ```
 
 后续阶段只在本包内增加模块（如矩阵准备、色标、树、切片、注释轨道、拼接、图例），
@@ -141,7 +143,7 @@ tests/test_heatmap_annotation.py
 | `ggheatmap(data, *, ...)` | 单张热图的总入口；矩阵 / DataFrame-like 输入，关键字参数覆盖行列顺序、聚类、切分、标签、色标、尺寸、注释挂载、图例与主题 | 标准 `ggplot` 或 `Patchwork` | stage 2 已实现单热图核心（stage 3+ 扩展可选组件） |
 | `heatmap_annotation(data, *, type="simple", name=None, side="top", ...)` | 单条注释轨道（`HeatmapAnnotation` 等价 helper）；`type` 取 simple / points / lines / barplot / boxplot / histogram / density / text / numeric / image / block / empty / summary | `AnnotationTrack`（`.plot` 是标准 `ggplot`） | stage 3 已实现 |
 | `AnnotationTrack` | 轨道对象（`type` / `name` / `side` / `axis` / `size_pt` / `n` / `plot` 与 `with_size()` / `with_side()` / `+`）；见 §5.5 | 可挂到 `ggheatmap(annotation=...)` 或 `insert_*` | stage 3 已实现 |
-| `ggheatmap_list(*heatmaps, *, direction="horizontal", ...)` | 多热图横向 / 纵向拼接、行对齐、尺寸权重 | 标准 `Patchwork` | stage 4 |
+| `ggheatmap_list(*items, *, direction="horizontal", align_rows=True, widths=None, heights=None, guides=None, row_order=None, column_order=None)` | 多热图横向 / 纵向拼接、行对齐、只拼注释、尺寸权重；稳定参数表见 §5.6 | 标准 `Patchwork` | stage 4 已实现 |
 | `color_ramp2(colors, values=None, *, space="Lab", ...)` | `colorRamp2` 等价 helper，供 `ggheatmap(color=...)` 与注释轨道色标使用 | 标准 `ggcore.components.Scale`（`fill_gradientn`） | stage 2 已实现 |
 | `HeatmapError` | 非法输入 / 冲突参数的显式异常 | `ValueError` 子类 | stage 2 起 |
 
@@ -154,10 +156,11 @@ tests/test_heatmap_annotation.py
 - `gg4py.heatmap` 不进入 `gg4py.__all__`，也不注册新的 `geom_*` / `stat_*` /
   `scale_*` 名字到注册表；需要自定义绘制时走 stage 6 的图层期 / 自定义 `Geom`
   约定。
-- 骨架阶段的占位函数统一抛出 `NotImplementedError`（消息指向本文件与对应
-  stage），不返回假对象；导入与契约由 `tests/test_heatmap_skeleton.py` 守住。
+- stage 1–4 的公共入口均已落地；stage 5–8 若还有未实现入口，占位只抛
+  `NotImplementedError` 并指向本文件与对应 stage，不返回假对象；导入与契约由
+  `tests/test_heatmap_skeleton.py` 守住。
 - 新增关键字参数保持 keyword-only，避免锁死位置参数；稳定参数的完整清单在
-  stage 2–5 实现时补进本节与 docstring。
+  stage 2–5 实现时补进本节与 docstring（stage 4 见 §5.6）。
 
 ### 5.4 stage 2 单热图核心的稳定参数与边界
 
@@ -310,6 +313,155 @@ size=None, labels=None, na_color="#DDDDDD", limits=None, legend=True, **kwargs)`
   stage 3 的 13 种轨道范围；stage 8 在本分支补参考环境后统一出 T2/T3 数字。
 - `horizon` / `zoom` / `link` / `textbox` 的后置原因登记在 §2。
 
+### 5.6 stage 4 多热图拼接与行对齐的稳定参数表
+
+这一节是 **stage 4（SIL-1425）** 写死的 `ggheatmap_list()` 公开面；stage 5
+（SIL-1426，图例）按它继续，不改形态。
+
+#### 5.6.1 参数表
+
+```text
+ggheatmap_list(
+    *items,
+    direction="horizontal",   # "horizontal"（并排）| "vertical"（上下）
+    align_rows=True,          # True：共享框架 + 统一顺序 / 尺寸；False：整图拼接
+    widths=None,              # 横向拼接 / 行轨道的组件权重
+    heights=None,             # 纵向拼接 / 列轨道的组件权重
+    guides=None,              # None -> "collect"；或 "auto" / "collect" / "keep"
+    row_order=None,           # 横向拼接的共享行顺序（标签或索引的完整排列）
+    column_order=None,        # 纵向拼接的共享列顺序（标签或索引的完整排列）
+    **kwargs                  # 未知参数一律 HeatmapError
+)
+```
+
+| 参数 | 稳定口径 |
+| --- | --- |
+| `*items` | `ggheatmap()` **直接返回**的 `ggplot` / `Patchwork`；或全部是 `AnnotationTrack`（只拼注释）。经 `+` / `|` / `/` 修改后的对象丢失拼版配方，报 `HeatmapError`。注释轨道与热图不能混在同一列表里（挂到主热图用 `ggheatmap(annotation=...)`）。 |
+| `direction` | `horizontal` 并排、`vertical` 上下。只拼注释时方向由轨道 `axis` 决定（列轨道 `ncol=1` 纵向堆叠、行轨道 `nrow=1` 横向并排），`direction` 不参与判断。 |
+| `align_rows` | `True`（默认）合并共享框架并统一共享轴顺序 / 本体尺寸；横向的共享轴是**行**（y），纵向的是**列**（x）。`False` 时不做框架合并，直接 `wrap_plots()` 各热图的最终 `plot`（保留各图总体 `row_title` / `column_title`）。 |
+| `widths` | 横向拼接（或行轨道）的组件权重，长度 = 热图数 / 轨道数、均为正数；省略时：横向热图用各图 `grid_width`（标签槽位换成 §5.6.3 的文本度量），行轨道用 `size_pt`。 |
+| `heights` | 纵向拼接（或列轨道）的组件权重，语义与 `widths` 对称。传错方向（横向给 `heights`）报 `HeatmapError`。 |
+| `guides` | `None` 等同 `"collect"`（本阶段的目标形态）；`"auto"` / `"collect"` / `"keep"` 原样交给组合层。 |
+| `row_order` / `column_order` | 共享轴顺序；横向用 `row_order`、纵向用 `column_order`（给错方向报错）。省略时取第一张热图的**显示序**（可能是树序 / 调用方顺序）；`align_rows=False` 时不允许。 |
+| `**kwargs` | 拼错参数报 `HeatmapError`，不静默忽略。 |
+
+`ggheatmap_list()` 只返回标准 `Patchwork`，不新增 layer、不改 IR / 渲染器 /
+注册表语义；返回对象可继续 `+ theme()`、`|`、`/` 或交给 `ggsave()`。
+
+#### 5.6.2 共享框架与行对齐（`align_rows=True`）
+
+- **横向拼接**：各热图保留自己的列侧条带（行树 / 行标签 / 左右注释）与本体列块，
+  拼版列按列表顺序首尾相接；拼版行合并成一张**共享行框架**：
+  `column_slice_title → column_tree → column_names(top) → annotation_top(由外向内)
+  → body 切片 → annotation_bottom(由内向外) → column_names(bottom)`。同一槽位在
+  多张热图里出现时行高取**最大值**，缺的槽位补 `plot_spacer()`。因此每张热图的
+  本体都落在同一组拼版行上。
+- **纵向拼接**：对列框架做对称处理（`row_slice_title → row_tree → row_names(left)
+  → annotation_left → body 切片 → annotation_right → row_names(right)`），行按
+  列表顺序首尾相接。
+- **顺序统一**：横向对齐时，若各热图的行标签集合一致，共享顺序默认取第一张热图
+  的显示序，也可由 `row_order` 指定；需要重排的热图用该顺序**重建**（显式
+  `row_order` 与树冲突，因此重排时去掉它自己的树；顺序本就一致的第一张热图保留
+  自己的树）。纵向同理（`column_order` / `column_labels`）。
+- **共享 limits**：行标签一致且行数相同时，把各热图本体高度统一到最大值，于是
+  各本体面板的 y limits 逐位相等、逐行对齐；列数相同时纵向把本体宽度统一到最大
+  值，x limits 逐位相等、逐列对齐。
+- **不同行数 / 列数**：共享顺序无法定义时 `shared_order=None`，不按行身份对齐，
+  只让本体面板的上下沿（横向）/ 左右沿（纵向）对齐——合并框架里本体行 / 列取
+  最大权重，各本体铺满同一面板，格子按各自行列数拉伸。
+- **切片结构**：对齐要求共享轴上的切片数一致；行标签一致时还要求切片的
+  `start / stop` 一致（同一 `row_split` / `column_split`）。否则报 `HeatmapError`
+  并提示统一切分或改用 `align_rows=False`。
+- **总体标题**：`align_rows=True` 按网格合并，stage 4 不支持带总体 `row_title` /
+  `column_title` 条带的热图（条带在各图网格之外，无法无损并入共享框架），会
+  报 `HeatmapError`；这类图用 `align_rows=False` 整图拼接。
+
+#### 5.6.3 组件尺寸权重（ggshape 文本度量）
+
+省略 `widths` / `heights` 时，标签槽位不沿用 stage 2 的「字符数 × 0.56 em」估算，
+而是走仓库现有文本度量：
+
+```python
+from ggcore.axis import text_width_cm
+from ggcore.metrics.fallback import default_metrics
+
+width_pt = text_width_cm(label, label_size, default_metrics()) * 72.0 / 2.54
+```
+
+- 行标签（水平文字）列宽 = `max(width_pt) + 2 × 3 pt`，且不小于 `1.4 × label_size`；
+- 列标签（默认旋转 270°）行高 = `max(width_pt) + 2 × 3 pt`，且不小于
+  `1.4 × label_size`；
+- 调用方显式给 `row_names_width` / `column_names_height` 时以显式值为准；
+- 其余槽位（本体、树、轨道）沿用 `ggcore.layout.heatmap` 给出的 pt 权重，最后按
+  `widths` / `heights`（若给）对整个热图块做等比缩放。
+
+`default_metrics()` 是 CPython / Pyodide 两端一致的 ggshape 兜底度量表，因此同一
+标签在两端量出同一个宽度，拼版权重与 IR 才有同源保证。
+
+#### 5.6.4 只拼注释（annotation-only 入口形态）
+
+全部位置参数都是 `AnnotationTrack` 时进入只拼注释模式，直接复用 §5.5.4 的载体：
+
+- 列轨道（`top` / `bottom`）：
+  `wrap_plots([t1.plot, t2.plot, ...], ncol=1, heights=[t.size_pt, ...],
+  guides="collect")`；
+- 行轨道（`left` / `right`）：
+  `wrap_plots([t1.plot, t2.plot, ...], nrow=1, widths=[t.size_pt, ...],
+  guides="collect")`；
+- 所有轨道必须同 `axis`、同 `n`（`empty` 的 `n=None` 不限）；顺序就是列表声明序；
+  厚度权重默认 `size_pt`，可由 `heights`（列轨道）/ `widths`（行轨道）覆盖；
+- 只拼注释不再接受 `row_order` / `column_order`：轨道已按轴位索引坐标对齐，要按
+  主热图显示序重排请挂到 `ggheatmap(annotation=...)`。
+
+#### 5.6.5 图例与参考图对拍边界
+
+- 图例本阶段只做到 **`guides="collect"` 可收集**（`ggheatmap_list()` 默认
+  `guides=None → "collect"`）；多图例二维排布、`guide_area` 的具体位置与
+  `guide_custom` 兜底留给 stage 5（SIL-1426），本节不展开。
+- **本 PR 不新增 Bioconductor / ComplexHeatmap 参考环境**（留给 stage 8 /
+  SIL-1431）：仓库现有 `pixi.lock` 里没有 `r-complexheatmap` 及其 Bioconductor
+  依赖，新增环境会引入新依赖与整份锁文件变更，超出 stage 4 的拼接 / 对齐范围；
+  stage 8 在 `gg4py-heatmap` 分支补参考环境后统一出 T2 / T3 对拍数字。
+- 本阶段沿用 stage 3 口径，用**既有 R 夹具**锚定顺序与对齐：
+  `tests/fixtures/heatmap_cutree.json`（R 4.5.3 `hclust` + `cutree`）与
+  `examples/sil1209/refs/heatmap-pheatmap.csv`（R pheatmap 1.0.13 的 36 行 /
+  10 列叶序）；几何 / 像素实测数字见 5.6.6。
+
+#### 5.6.6 本阶段实测数字（`tests/test_heatmap_list.py`）
+
+几何：
+
+- **pheatmap 叶序**：36 行 / 10 列夹具；两张热图的初始行序一张取夹具叶序、另一张
+  取逆序，`ggheatmap_list()` 后 `shared_order` 与两张热图的 `row_order` 都等于
+  夹具叶序（36 个索引逐位相等），共享本体行权重 `720.0 pt`（36 行 × 20 pt）。
+- **cutree 切分**：`block-8x5` + `k=2`（R 4.5.3 夹具）→ 显示序
+  `(7, 5, 4, 6, 1, 3, 0, 2)`、缝隙 `(4,)`、两个切片；两张热图切片 y limits
+  逐位相等：`slice 0 = (80.0, 164.0)`、`slice 1 = (0.0, 80.0)`（本体重叠 4 pt
+  缝隙）。
+- **横向不同标签宽度**：行标签槽位权重 `14.8916015625 pt`（`r1` / `r2` / `r3`）
+  与 `123.28515625 pt`（三个长标签）不同，但两张热图本体 y limits 都是
+  `(0.0, 60.0)`；拼版本体行权重 `60.0 pt`。
+- **横向不同行数**：3 行 vs 5 行的本体 y limits 分别是 `(0.0, 60.0)` /
+  `(0.0, 100.0)`；共享本体行权重 `100.0 pt`，两块面板上下沿对齐（`body_rows=1`）。
+- **纵向不同标签宽度**：行标签槽位合并成一个，权重取较大者
+  `128.28515625 pt`（另一张 `32.1279296875 pt`）；两张热图本体 x limits 都是
+  `(0.0, 60.0)`。
+- **尺寸度量**：10 pt 的 `WWWWWWWWWW` 实测宽 `94.384765625 pt`，行 / 列标签槽位
+  = `100.384765625 pt`（+2 × 3 pt pad）；同一标签按旧「字符数 × 0.56 em」估算只有
+  `62.0 pt`，测试断言实测值 > 旧估算 + 5 pt。
+
+像素（`ggsave` PNG，按拼版权重把网格比例换算成像素坐标采样；坐标取本体格子中心，
+避开格子交界的抗锯齿像素）：
+
+- **横向行对齐**：2 张 3 行离散热图（行编码 RGB 红 / 绿 / 蓝），6 个采样点
+  （2 张 × 3 行）全部命中精确 RGB：`(255, 0, 0)` / `(0, 255, 0)` / `(0, 0, 255)`。
+- **横向不同行数**：3 行 vs 5 行，各取首行、末行颜色，4 个采样点命中各自精确 RGB；
+  两块面板上下沿一致。
+- **纵向列对齐**：2 张 2 行 × 3 列离散热图（列编码），6 个采样点（2 张 × 3 列）
+  全部命中精确 RGB：`(255, 0, 0)` / `(0, 255, 0)` / `(0, 0, 255)`。
+- **只拼注释**：3 轴位列轨道按 `heights=(14.0, 20.0)` 堆叠、行轨道按
+  `widths=(20.0, 18.0)` 并排；`guides="collect"` 可被 `set_guide_area()` 使用。
+
 ## 6. 分支与合并约束（强制）
 
 - 全部实现、示例、文档与汇总只在独立分支 **`gg4py-heatmap`** 上进行；该分支
@@ -355,7 +507,7 @@ size=None, labels=None, na_color="#DDDDDD", limits=None, legend=True, **kwargs)`
 | 1 | SIL-1428 | `gg4py-heatmap` 分支、本路线文档、`gg4py.heatmap` 模块骨架与导入 / 契约烟雾测试 |
 | 2 | SIL-1432 | 单热图核心（色标、标题、标签、顺序、尺寸、subset、树、切分与 gap）；已实现 `ggheatmap()` / `color_ramp2()` |
 | 3 | SIL-1430 | 注释轨道族（13 种类型、`AnnotationTrack` 契约、对齐与图例收集）；已实现 `heatmap_annotation()` |
-| 4 | SIL-1425 | 多热图拼接与行对齐 |
+| 4 | SIL-1425 | 多热图拼接与行对齐（横 / 纵拼接、只拼注释、尺寸权重）；已实现 `ggheatmap_list()` |
 | 5 | SIL-1426 | 图例与 guide 布局 |
 | 6 | SIL-1429 | 图层期装饰 |
 | 7 | SIL-1427 | 计算 helper 与默认聚类接入 |

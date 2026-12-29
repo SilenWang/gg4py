@@ -12,8 +12,9 @@ ggplot2 4.0.3 对等公开面。所有公共入口最终返回**标准 `ggplot` 
 口径、边界与阶段划分见 `docs/notes/heatmap.md`。stage 2（SIL-1432）实现了单
 热图核心：`ggheatmap()` 与 `color_ramp2()`；stage 3（SIL-1430）实现了注释轨道
 `heatmap_annotation()` 与 :class:`AnnotationTrack`（13 种轨道类型，可挂到
-`ggheatmap(annotation=...)` 或直接 `insert_left/right/top/bottom`）；
-`ggheatmap_list()`（stage 4）仍是抛出 `NotImplementedError` 的占位。
+`ggheatmap(annotation=...)` 或直接 `insert_left/right/top/bottom`）；stage 4
+（SIL-1425）实现了多热图拼接与行对齐 `ggheatmap_list()`（横向 / 纵向、统一
+`row_order` / 共享本体尺寸、只拼注释、组件尺寸权重）。
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from typing import Any
 from ._annotations import AnnotationTrack
 from ._annotations import make_track as _make_track
 from ._errors import HeatmapError
+from ._list import build_heatmap_list as _build_heatmap_list
 from ._scales import color_ramp2
 from ._single import build_heatmap as _build_heatmap
 
@@ -306,27 +308,49 @@ def heatmap_annotation(
 
 
 def ggheatmap_list(
-    *heatmaps: Any,
+    *items: Any,
     direction: str = "horizontal",
     align_rows: bool = True,
     widths: Any = None,
     heights: Any = None,
+    guides: str | None = None,
+    row_order: Any = None,
+    column_order: Any = None,
     **kwargs: Any,
 ) -> Any:
-    """多热图拼接与行对齐（`HeatmapList` 等价 helper）。
+    """多热图拼接与行对齐（`HeatmapList` 等价 helper，stage 4 · SIL-1425）。
 
     参数
     ----
-    *heatmaps:
-        若干 :func:`ggheatmap` 返回值（``ggplot`` / ``Patchwork``）。
+    *items:
+        若干 :func:`ggheatmap` 直接返回的 ``ggplot`` / ``Patchwork``；或全部为
+        :class:`AnnotationTrack`（**只拼注释**模式，复用 §5.5.4 的 ``track.plot``
+        索引坐标 + ``size_pt``）。不能把轨道与热图混在同一列表里（挂到主热图用
+        ``ggheatmap(annotation=...)``）。
     direction:
-        ``horizontal``（并排）或 ``vertical``（上下）。
+        ``horizontal``（并排）或 ``vertical``（上下）。只拼注释时方向由轨道
+        ``axis`` 决定（列轨道纵向堆叠、行轨道横向并排）。
     align_rows:
-        是否对齐各热图的行顺序与面板尺寸。
+        ``True``（默认）把各热图合并进一张共享框架，并统一共享轴顺序与本体尺寸：
+        横向拼接共享行框架（统一 ``row_order`` / 共享 y limits，逐行对齐），纵向
+        拼接共享列框架（统一 ``column_order`` / 共享 x limits，逐列对齐）；行数 /
+        列数不同时只对齐面板上下沿 / 左右沿。``False`` 时不做框架合并，按整张子图
+        直接 ``wrap_plots``（保留每张热图的 ``row_title`` / ``column_title``）。
     widths, heights:
-        组件尺寸权重；省略时按行列数 / 标签宽度估算。
+        组件尺寸权重。横向拼接 / 行轨道只接受 ``widths``，纵向拼接 / 列轨道只接受
+        ``heights``；长度 = 热图数（或轨道数）、均为正数。省略时按各热图的
+        ``grid_width`` / ``grid_height``（其中标签槽位用 ggshape 文本度量估算）
+        或轨道的 ``size_pt``。
+    guides:
+        ``None``（默认，等同 ``"collect"``）/ ``"auto"`` / ``"collect"`` /
+        ``"keep"``。本阶段只保证图例可被 ``guides="collect"`` 收集；多图例二维
+        排布与 ``guide_custom`` 兜底留给 stage 5（SIL-1426）。
+    row_order, column_order:
+        共享轴顺序（标签或索引的完整排列）：横向拼接用 ``row_order``，纵向拼接用
+        ``column_order``。省略时取第一张热图的显示序。需要重排的热图会用显式顺序
+        重建并去掉自己的树；带基于树的切分（``k`` / ``h``）且顺序不一致时无法重排。
     **kwargs:
-        图例收集与拼版选项（如 ``guides="collect"``）。
+        不接受未知参数（拼错会抛 :class:`HeatmapError`）。
 
     返回
     ----
@@ -334,8 +358,17 @@ def ggheatmap_list(
 
     状态
     ----
-    stage 4（SIL-1425）实现；当前为占位。
+    stage 4（SIL-1425）实现；稳定参数表与边界见 ``docs/notes/heatmap.md`` §5.6。
     """
-    raise NotImplementedError(
-        "gg4py.heatmap.ggheatmap_list 在 stage 4（SIL-1425）实现；路线见 docs/notes/heatmap.md"
+    prepared = _build_heatmap_list(
+        *items,
+        direction=direction,
+        align_rows=align_rows,
+        widths=widths,
+        heights=heights,
+        guides=guides,
+        row_order=row_order,
+        column_order=column_order,
+        **kwargs,
     )
+    return prepared.plot
