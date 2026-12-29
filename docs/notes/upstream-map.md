@@ -271,3 +271,18 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 7. **表头固定**：状态列必须叫「状态」，第一列必须叫「Python 模块」。旧的
    「Python 模块（计划）」写法是漂移的源头（它暗示整表都可以先占位），门禁拒绝
    带「计划」的表头。
+
+## 复杂热图高层 helper（SIL-1428–1431）
+
+`gg4py.heatmap` 是**惰性子命名空间**（不进 `gg4py.__all__`），不在 `src/ggcore`
+的反向门禁范围内；它把 ComplexHeatmap 的视觉 / 功能面投影到标准
+`ggplot` / `Patchwork`，不复刻 grid 实现。入口与验收见
+`docs/notes/heatmap.md` / `docs/notes/heatmap-acceptance.md`。
+
+| 入口 | 上游参考（ComplexHeatmap 2.26.1 / R stats 4.5.3） | 状态 | 依据 / 缺口 |
+| --- | --- | --- | --- |
+| `gg4py.heatmap.ggheatmap` | `Heatmap()`：矩阵 / 色标 / 标签 / 顺序 / 尺寸 / 树 / `row_split` / `column_split` / 图例 / 装饰 | 已实现 | SIL-1432–1431：单热图、注释、拼接、图例、装饰、默认聚类；R 对拍 6 条 T2（本体 / 顺序 / 切分）见 `heatmap-acceptance.md` §3 |
+| `gg4py.heatmap.heatmap_annotation` | `HeatmapAnnotation()` / `anno_*()`：simple / points / lines / barplot / boxplot / histogram / density / text / numeric / image / block / empty / summary | 已实现 | SIL-1430：13 种轨道 + `AnnotationTrack` 契约；simple 几何 / RGB 逐格一致，整套注释版面 / summary 语义记 T3，见 §7 |
+| `gg4py.heatmap.ggheatmap_list` | `HeatmapList` / `+`：横 / 纵拼接、行对齐、只拼注释、尺寸权重 | 已实现 | SIL-1425：共享行框架 / `Patchwork`；R `list-two` 行对齐 Δ0.0000 pt、整套外圈边距记 T3 |
+| `gg4py.heatmap.color_ramp2` | `circlize::colorRamp2()`（ComplexHeatmap 依赖） | 已实现 | 连续色标锚点 / Lab 插值；R 本体 PNG 0.0000% 对拍 |
+| `gg4py.heatmap.dist` / `hclust` / `kmeans` / `cutree` | `stats::dist` / `stats::hclust` / `stats::kmeans` / `stats::cutree` | 部分实现 | SIL-1427：`dist` 6 metric / `hclust` 8 method / `cutree(k/h)` 与 R 4.5.3 逐位一致；`kmeans` 是确定性 Lloyd + k-means++（seed=0），只对拍分离良好数据的分区 / 中心，不复刻 R Hartigan-Wong / RNG；口径见 `docs/notes/heatmap.md` §5.9 |

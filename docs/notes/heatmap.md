@@ -2,8 +2,10 @@
 
 状态：stage 1 骨架（SIL-1428）、stage 2 单热图核心（SIL-1432）、stage 3 注释
 轨道（SIL-1430）、stage 4 多热图拼接（SIL-1425）、stage 5 图例（SIL-1426）、
-stage 6 图层期装饰（SIL-1429）与 stage 7 计算 helper / 默认聚类（SIL-1427）
-已落地。实现按 stage 8 串行推进，所有改动只在 `gg4py-heatmap` 分支，详见 §6。
+stage 6 图层期装饰（SIL-1429）、stage 7 计算 helper / 默认聚类（SIL-1427）与
+stage 8 验收 / 分支汇总（SIL-1431）已落地。实现与验收资产只在 `gg4py-heatmap`
+分支；逐项实测数字、R ComplexHeatmap 2.26.1 对拍、CPython / Pyodide 同源、
+IR 预算与已知边界见 [`docs/notes/heatmap-acceptance.md`](heatmap-acceptance.md)。
 
 来源：SIL-1423 调研与 SIL-1424 路线（用户于 2026-12-29 确认）。本文件是该路线的
 落盘版本；范围、计算边界、实现路线、分支约束、本期不做清单与首期功能清单以
@@ -168,9 +170,9 @@ stage 7（SIL-1427）的纯 numpy 计算 helper 落在内核 `src/ggcore/cluster
 - `gg4py.heatmap` 不进入 `gg4py.__all__`，也不注册新的 `geom_*` / `stat_*` /
   `scale_*` 名字到注册表；需要自定义绘制时走 stage 6 的图层期 / 自定义 `Geom`
   约定。
-- stage 1–7 的公共入口均已落地；stage 8 若还有未实现入口，占位只抛
-  `NotImplementedError` 并指向本文件与对应 stage，不返回假对象；导入与契约由
-  `tests/test_heatmap_skeleton.py` 守住。
+- stage 1–8 的公共入口均已落地，没有 `NotImplementedError` 占位；导入与契约由
+  `tests/test_heatmap_skeleton.py` 守住，跨阶段验收见
+  [`heatmap-acceptance.md`](heatmap-acceptance.md)。
 - 新增关键字参数保持 keyword-only，避免锁死位置参数；稳定参数的完整清单在
   stage 2–6 实现时补进本节与 docstring（stage 4 见 §5.6，stage 5 见 §5.7，
   stage 6 见 §5.8，stage 7 见 §5.9）。stage 5 / stage 6 都不新增公共名字；
@@ -335,10 +337,11 @@ size=None, labels=None, na_color="#DDDDDD", limits=None, legend=True, **kwargs)`
   10 列叶序）用于锚定切分与顺序。
 - 像素：离散矩阵 + 顶部 simple 轨道渲染 PNG，按绝对网格坐标采样轨道格与本体格
   中心，命中精确 RGB（`tests/test_heatmap_annotation.py`）；13 种类型逐个渲染成图。
-- **ComplexHeatmap 参考图对拍后置到 stage 8（SIL-1431）**：仓库当前
-  `pixi.lock` 里没有 `r-complexheatmap` / Bioconductor 参考环境（refs 线只到
-  aplot / pheatmap），新增 Bioconductor 环境会引入新依赖与整份锁文件变更，超出
-  stage 3 的 13 种轨道范围；stage 8 在本分支补参考环境后统一出 T2/T3 数字。
+- **ComplexHeatmap 参考图对拍（stage 8 / SIL-1431 已补齐）**：独立
+  `refs-ext-heatmap` 环境（R 4.5.3 + `bioconductor-complexheatmap` 2.26.1）
+  生成 `tests/fixtures/complexheatmap_parity.json` 与
+  `examples/heatmap/refs/*.png`；`simple` 轨道的几何 / RGB 逐格一致，整套注释
+  版面因 R 多 2 pt 间距记 T3，详见 [`heatmap-acceptance.md`](heatmap-acceptance.md) §3。
 - `horizon` / `zoom` / `link` / `textbox` 的后置原因登记在 §2。
 
 ### 5.6 stage 4 多热图拼接与行对齐的稳定参数表
@@ -447,10 +450,10 @@ width_pt = text_width_cm(label, label_size, default_metrics()) * 72.0 / 2.54
   `guides=None → "collect"`）；多图例二维排布、`guide_area` 的具体位置与
   `guide_custom` 兜底在 stage 5（SIL-1426）以**追加**方式接入，见 §5.7，
   本节形态不变。
-- **本 PR 不新增 Bioconductor / ComplexHeatmap 参考环境**（留给 stage 8 /
-  SIL-1431）：仓库现有 `pixi.lock` 里没有 `r-complexheatmap` 及其 Bioconductor
-  依赖，新增环境会引入新依赖与整份锁文件变更，超出 stage 4 的拼接 / 对齐范围；
-  stage 8 在 `gg4py-heatmap` 分支补参考环境后统一出 T2 / T3 对拍数字。
+- **stage 8 已补参考环境（SIL-1431）**：`refs-ext-heatmap` 的
+  `HeatmapList` 参考图（`list-two`）实测共享行 y 中心逐位一致；R 外圈多 6 pt
+  边距，整套记 T3、行对齐与本体像素按实测数字记录（见
+  [`heatmap-acceptance.md`](heatmap-acceptance.md) §3）。
 - 本阶段沿用 stage 3 口径，用**既有 R 夹具**锚定顺序与对齐：
   `tests/fixtures/heatmap_cutree.json`（R 4.5.3 `hclust` + `cutree`）与
   `examples/sil1209/refs/heatmap-pheatmap.csv`（R pheatmap 1.0.13 的 36 行 /
@@ -566,10 +569,11 @@ dict（`ggheatmap_list()` 的返回仍是标准 `Patchwork`）：
 
 #### 5.7.3 参考图对拍口径与原因
 
-- **本 PR 不新增 Bioconductor / ComplexHeatmap 环境**（留给 stage 8 / SIL-1431）：
-  仓库 `pixi.lock` 没有 `r-complexheatmap` 及其 Bioconductor 依赖，新增会引入新
-  依赖与整份锁文件变更，超出 stage 5 的图例范围；stage 8 在本分支补参考环境后
-  统一出 T2 / T3 对拍数字。
+- **stage 8 已补参考环境（SIL-1431）**：`refs-ext-heatmap` 的连续图例参考图
+  （`legend-continuous`，91×80）与 gg4py 的 ggplot guide-box 页宽模型不同，
+  整套记 T3（本体 PNG 0.0000% / 0.0000% 已过 T2）；图例几何 / 像素继续由既有
+  guide 夹具与 `tests/test_heatmap_legend.py` 锚定，见
+  [`heatmap-acceptance.md`](heatmap-acceptance.md) §3。
 - 图例几何 / 像素证据改用**仓库现有 guide 夹具与上游快照用例**锚定：
   `tests/fixtures/guide_r_reference.json`（R 4.5.3 / ggplot2 4.0.3 的
   `theme_void` 离散图例尺寸）、`tests/test_guide.py`（`legend.key.size` = 1.2
@@ -735,10 +739,10 @@ helper 会先换回输入序行号再映射；行轨道的 `ymin` / `ymax` 按�
 
 #### 5.8.4 参考图对拍口径与原因
 
-- **本 PR 不新增 Bioconductor / ComplexHeatmap 环境**（留给 stage 8 /
-  SIL-1431）：仓库 `pixi.lock` 没有 `r-complexheatmap` 及其 Bioconductor
-  依赖，新增会引入新依赖与整份锁文件变更，超出 stage 6 的装饰范围；stage 8
-  在本分支补参考环境后统一出 T2 / T3 对拍数字。
+- **stage 8 已补 Bioconductor / ComplexHeatmap 参考环境（SIL-1431）**：
+  `decoration-cell` 参考图（`cell_fun` 逐格写 "x"）与本体的格中心几何逐位一致，整套 80×80 PNG 图级差异
+  2.6094% / 均值 0.5237%（文字字体 / 抗锯齿差异），按 T3 记、未放宽 2% 阈值；
+  见 [`heatmap-acceptance.md`](heatmap-acceptance.md) §3。
 - 装饰的几何 / 像素证据沿用 stage 3 / 4 / 5 口径，用仓库现有夹具与快照锚定：
   `tests/fixtures/heatmap_cutree.json`（R 4.5.3 `hclust` + `cutree`）与
   `examples/sil1209/refs/heatmap-pheatmap.csv`（R pheatmap 1.0.13 的 36 行 /
@@ -934,6 +938,45 @@ R 夹具：`tests/fixtures/cluster_parity.json`，由
   `(0, 2, 1, 3)`；40×80 pt 本体按 72 dpi 采样 tile 中心 4/4 命中
   `(255, 0, 0)` / `(0, 255, 0)`（不是输入序）。
 
+### 5.10 stage 8 验收与分支汇总（SIL-1431）
+
+完整记录、逐条命令与已知边界见
+[`docs/notes/heatmap-acceptance.md`](heatmap-acceptance.md)；这里只列与路线
+验收口径逐条对应的结论：
+
+- **R 参考**：`pixi run -e refs-ext-heatmap refs:ext-heatmap`（R 4.5.3 +
+  ComplexHeatmap 2.26.1 + grid 4.5.3；`refs-ext-heatmap` 是独立 feature /
+  solve-group，bioconda channel 只加在该 feature 内）。夹具
+  `tests/fixtures/complexheatmap_parity.json`、参考图 `examples/heatmap/refs/`
+  入库；CI 不装 R。
+- **对拍实测**（`pixi run examples:heatmap:parity:check`）：
+  `body_continuous` / `body_discrete_na` / `body_grid_4x4` /
+  `body_discrete_grid` / `cluster_default` / `split_gap` 6 条为 **T2**，几何
+  Δ0.0000 pt、本体 PNG 图级 0.0000%、均值 0.0000%；`cluster_default` 的 8×5
+  叶序逐位一致，`split_gap` 的 2 切片 + 4 pt gap 逐像素一致。
+  `annotation_simple`（本体 + 轨道几何 Δ0.0000 pt、轨道 RGB 8/8，整套因 R 2 pt
+  间距记 T3）、`annotation_13`（11/12 轨厚度一致、整套 T3）、`list_two`（行对齐
+  Δ0.0000 pt、整套 T3）、`legend_continuous`（本体 T2、整套 T3）、
+  `decoration_cell`（本体 T2、整套 2.6094% / 0.5237% 记 T3）5 条为 **T3**，
+  原因逐条写清，未放宽阈值。
+- **CPython / Pyodide 同源**：`pixi run gate:pyodide:heatmap` 四组热图
+  （单图 81,945 B / 733 节点；13 轨道 53,710 B / 401；横拼 9,173 B / 67；只拼
+  注释 3,021 B / 20）IR sha256 / 字节 / 节点逐条一致，合计 147,849 B；
+  `:selftest` 注入一位差异按预期判红。
+- **IR 预算**：四组示例单图 IR 最大 91,948 B（512 KiB 上限的 17.54%），依次
+  91,948 / 52,638 / 74,056 / 3,027 B；PNG / SVG 两次渲染逐字节相同
+  （`pixi run examples:heatmap:complex:check`）。
+- **示例与文档**：`examples/heatmap/complex.py` 四组示例（`complex` /
+  `annotations` / `list` / `annotation-list`）覆盖路线首期功能 1–6；
+  R→gg4py 对照、已知边界与后置项见 acceptance 文档 §6–§7。
+- **分支汇总**：`main` = `d2ee53a`（仅 PR #201 打包文档，无热图改动）；
+  `gg4py-heatmap` stage 1–7 head = `4e10fd4`；7 个 PR（#200 / #202–#207）
+  merge commit 与 26 文件 +14474 / −11 的统计见 acceptance 文档 §1；stage 8
+  PR base = `gg4py-heatmap`、保持 OPEN、不合并 `main`。
+- **既有资产**：`pixi run snapshots:check` → 311/311；`docs:upstream-map:check`、
+  `docs:fences:check`、`gate:imports`、`lint` 通过；`pixi run test` 计数见
+  acceptance 文档 §9（无 viewer 构建环境时的 `test_viewer*` 失败与基线一致）。
+
 ## 6. 分支与合并约束（强制）
 
 - 全部实现、示例、文档与汇总只在独立分支 **`gg4py-heatmap`** 上进行；该分支
@@ -983,4 +1026,4 @@ R 夹具：`tests/fixtures/cluster_parity.json`，由
 | 5 | SIL-1426 | 图例与 guide 布局；已实现 `ggheatmap(legend=...)` 非 bool、`AnnotationTrack(legend=/name=)` 与 `ggheatmap_list(guides=...)` 选项 |
 | 6 | SIL-1429 | 图层期装饰（`decorations=`：标准 `Layer` / `annotate()` / `geom_*()` / `annotation_raster()` / 自定义 `Geom`，data / cell / panel 坐标与切分 / 拼接对齐）；已实现 |
 | 7 | SIL-1427 | 纯 numpy 计算 helper（`dist` / `hclust` / `kmeans` / `cutree`）+ 预计算入口 + 单热图默认聚类 / k-means 切片；已实现 |
-| 8 | SIL-1431 | 验收与汇总（对拍、双端、IR 预算、示例文档） |
+| 8 | SIL-1431 | 验收与汇总（对拍、双端、IR 预算、示例文档）；已实现：`refs-ext-heatmap` + 11 case 对拍（T2 6 / T3 5）、Pyodide 同源门禁、四组示例与 [`heatmap-acceptance.md`](heatmap-acceptance.md) |

@@ -1,0 +1,1501 @@
+{
+  "source": "R 4.5.3 + ComplexHeatmap 2.26.1 + grid 4.5.3",
+  "versions": {
+    "R": "4.5.3",
+    "ComplexHeatmap": "2.26.1",
+    "grid": "4.5.3",
+    "svglite": "2.3.0"
+  },
+  "note": "同源矩阵 / 参数写进 cases；参考 PNG 裁到非白内容包围盒。几何坐标为各 viewport 本地 pt（原点左下），与该 viewport 是否被居中无关。ComplexHeatmap 的 anno_summary 是切片级汇总、不是逐格轨道，与 gg4py 的 summary轨道语义不同，故不放进 12 轨参考图；summary 由示例与单测单独覆盖（T3）。",
+  "cases": {
+    "body_continuous": {
+      "name": "body-continuous",
+      "image": "examples/heatmap/refs/body-continuous.png",
+      "image_width": 60,
+      "image_height": 80,
+      "kind": "body",
+      "matrix": [
+        [1, 2, 3],
+        [4, 5, 6],
+        [7, 8, 9],
+        [10, 11, 12]
+      ],
+      "anchors": [1, 6, 12],
+      "colours": ["#2166AC", "#F7F7F7", "#B2182B"],
+      "space": "LAB",
+      "width_pt": 60,
+      "height_pt": 80,
+      "row_order": [1, 2, 3, 4],
+      "column_order": [1, 2, 3],
+      "geometry": {
+        "bodies": [
+          {
+            "name": "value_heatmap_body_wrap",
+            "width": 60,
+            "height": 80,
+            "grobs": [
+              {
+                "name": "GRID.rect.6",
+                "class": "rect",
+                "n": 12,
+                "x": [10, 10, 10, 10, 30, 30, 30, 30, 50, 50, 50, 50],
+                "y": [70, 50, 30, 10, 70, 50, 30, 10, 70, 50, 30, 10],
+                "width": 20,
+                "height": 20,
+                "fill": ["#2166ACFF", "#ACBAD9FF", "#F2D5D2FF", "#D36E69FF", "#5B81BBFF", "#D1D8E8FF", "#EAB2ADFF", "#C34949FF", "#859DCAFF", "#F7F7F7FF", "#E0908AFF", "#B2182BFF"],
+                "col": null
+              }
+            ]
+          },
+          {
+            "name": "value_heatmap_body_1_1",
+            "width": 60,
+            "height": 80,
+            "grobs": [
+              {
+                "name": "GRID.rect.6",
+                "class": "rect",
+                "n": 12,
+                "x": [10, 10, 10, 10, 30, 30, 30, 30, 50, 50, 50, 50],
+                "y": [70, 50, 30, 10, 70, 50, 30, 10, 70, 50, 30, 10],
+                "width": 20,
+                "height": 20,
+                "fill": ["#2166ACFF", "#ACBAD9FF", "#F2D5D2FF", "#D36E69FF", "#5B81BBFF", "#D1D8E8FF", "#EAB2ADFF", "#C34949FF", "#859DCAFF", "#F7F7F7FF", "#E0908AFF", "#B2182BFF"],
+                "col": null
+              }
+            ]
+          }
+        ],
+        "annotations": []
+      }
+    },
+    "body_discrete_na": {
+      "name": "body-discrete-na",
+      "image": "examples/heatmap/refs/body-discrete-na.png",
+      "image_width": 80,
+      "image_height": 80,
+      "kind": "body",
+      "matrix": [
+        ["a", "b", "c", "d"],
+        ["b", "a", null, "d"],
+        ["c", "d", "a", "b"],
+        ["d", "c", "b", "a"]
+      ],
+      "colours": {
+        "a": "#1B9E77",
+        "b": "#D95F02",
+        "c": "#7570B3",
+        "d": "#E7298A"
+      },
+      "na_colour": "#DDDDDD",
+      "width_pt": 80,
+      "height_pt": 80,
+      "row_order": [1, 2, 3, 4],
+      "column_order": [1, 2, 3, 4],
+      "geometry": {
+        "bodies": [
+          {
+            "name": "class_heatmap_body_wrap",
+            "width": 80,
+            "height": 80,
+            "grobs": [
+              {
+                "name": "GRID.rect.18",
+                "class": "rect",
+                "n": 16,
+                "x": [10, 10, 10, 10, 30, 30, 30, 30, 50, 50, 50, 50, 70, 70, 70, 70],
+                "y": [70, 50, 30, 10, 70, 50, 30, 10, 70, 50, 30, 10, 70, 50, 30, 10],
+                "width": 20,
+                "height": 20,
+                "fill": ["#1B9E77FF", "#D95F02FF", "#7570B3FF", "#E7298AFF", "#D95F02FF", "#1B9E77FF", "#E7298AFF", "#7570B3FF", "#7570B3FF", "#DDDDDDFF", "#1B9E77FF", "#D95F02FF", "#E7298AFF", "#E7298AFF", "#D95F02FF", "#1B9E77FF"],
+                "col": null
+              }
+            ]
+          },
+          {
+            "name": "class_heatmap_body_1_1",
+            "width": 80,
+            "height": 80,
+            "grobs": [
+              {
+                "name": "GRID.rect.18",
+                "class": "rect",
+                "n": 16,
+                "x": [10, 10, 10, 10, 30, 30, 30, 30, 50, 50, 50, 50, 70, 70, 70, 70],
+                "y": [70, 50, 30, 10, 70, 50, 30, 10, 70, 50, 30, 10, 70, 50, 30, 10],
+                "width": 20,
+                "height": 20,
+                "fill": ["#1B9E77FF", "#D95F02FF", "#7570B3FF", "#E7298AFF", "#D95F02FF", "#1B9E77FF", "#E7298AFF", "#7570B3FF", "#7570B3FF", "#DDDDDDFF", "#1B9E77FF", "#D95F02FF", "#E7298AFF", "#E7298AFF", "#D95F02FF", "#1B9E77FF"],
+                "col": null
+              }
+            ]
+          }
+        ],
+        "annotations": []
+      }
+    },
+    "cluster_default": {
+      "name": "cluster-default",
+      "image": "examples/heatmap/refs/cluster-default.png",
+      "image_width": 80,
+      "image_height": 80,
+      "kind": "cluster",
+      "matrix": [
+        [2.3286, 0.0078999999999998, 3.6733, 1.8059, -0.3303],
+        [2.6973, 2.0044, 3.9849, -0.7522, -1.0853],
+        [1.5872, 2.7603, 1.4804, -0.9734, -0.0952],
+        [1.6471, 3.497, 2.2936, 0.2992, 1.2113],
+        [1.3379, 0.5422, -1.1747, -1.9904, -0.7833],
+        [0.7113, -0.4575, -0.4008, -0.2049, -0.9514],
+        [-1.2984, -0.1446, -0.5646, -2.0617, -0.8873],
+        [-0.5454, -0.9501, -0.2243, -2.2987, -1.0639]
+      ],
+      "anchors": [1, 6, 12],
+      "colours": ["#2166AC", "#F7F7F7", "#B2182B"],
+      "space": "LAB",
+      "width_pt": 80,
+      "height_pt": 80,
+      "row_order": [7, 8, 5, 6, 3, 4, 1, 2],
+      "column_order": [4, 5, 2, 1, 3],
+      "geometry": {
+        "bodies": [
+          {
+            "name": "value_heatmap_body_wrap",
+            "width": 80,
+            "height": 80,
+            "grobs": [
+              {
+                "name": "GRID.rect.30",
+                "class": "rect",
+                "n": 40,
+                "x": [8, 8, 8, 8, 8, 8, 8, 8, 24, 24, 24, 24, 24, 24, 24, 24, 40, 40, 40, 40, 40, 40, 40, 40, 56, 56, 56, 56, 56, 56, 56, 56, 72, 72, 72, 72, 72, 72, 72, 72],
+                "y": [75, 65, 55, 45, 35, 25, 15, 5, 75, 65, 55, 45, 35, 25, 15, 5, 75, 65, 55, 45, 35, 25, 15, 5, 75, 65, 55, 45, 35, 25, 15, 5, 75, 65, 55, 45, 35, 25, 15, 5],
+                "width": 16,
+                "height": 10,
+                "fill": ["#2166ACFF", "#2166ACFF", "#2166ACFF", "#2166ACFF", "#2166ACFF", "#2166ACFF", "#527BB8FF", "#2166ACFF", "#2166ACFF", "#2166ACFF", "#2166ACFF", "#2166ACFF", "#2166ACFF", "#316CAFFF", "#2166ACFF", "#2166ACFF", "#2166ACFF", "#2166ACFF", "#2166ACFF", "#2166ACFF", "#7B96C7FF", "#98ABD2FF", "#2166ACFF", "#5B81BBFF", "#2166ACFF", "#2166ACFF", "#396FB1FF", "#2166ACFF", "#4775B5FF", "#4A77B6FF", "#698AC0FF", "#7994C6FF", "#2166ACFF", "#2166ACFF", "#2166ACFF", "#2166ACFF", "#4173B3FF", "#6889C0FF", "#9FB0D4FF", "#ABB9D9FF"],
+                "col": null
+              }
+            ]
+          },
+          {
+            "name": "value_heatmap_body_1_1",
+            "width": 80,
+            "height": 80,
+            "grobs": [
+              {
+                "name": "GRID.rect.30",
+                "class": "rect",
+                "n": 40,
+                "x": [8, 8, 8, 8, 8, 8, 8, 8, 24, 24, 24, 24, 24, 24, 24, 24, 40, 40, 40, 40, 40, 40, 40, 40, 56, 56, 56, 56, 56, 56, 56, 56, 72, 72, 72, 72, 72, 72, 72, 72],
+                "y": [75, 65, 55, 45, 35, 25, 15, 5, 75, 65, 55, 45, 35, 25, 15, 5, 75, 65, 55, 45, 35, 25, 15, 5, 75, 65, 55, 45, 35, 25, 15, 5, 75, 65, 55, 45, 35, 25, 15, 5],
+                "width": 16,
+                "height": 10,
+                "fill": ["#2166ACFF", "#2166ACFF", "#2166ACFF", "#2166ACFF", "#2166ACFF", "#2166ACFF", "#527BB8FF", "#2166ACFF", "#2166ACFF", "#2166ACFF", "#2166ACFF", "#2166ACFF", "#2166ACFF", "#316CAFFF", "#2166ACFF", "#2166ACFF", "#2166ACFF", "#2166ACFF", "#2166ACFF", "#2166ACFF", "#7B96C7FF", "#98ABD2FF", "#2166ACFF", "#5B81BBFF", "#2166ACFF", "#2166ACFF", "#396FB1FF", "#2166ACFF", "#4775B5FF", "#4A77B6FF", "#698AC0FF", "#7994C6FF", "#2166ACFF", "#2166ACFF", "#2166ACFF", "#2166ACFF", "#4173B3FF", "#6889C0FF", "#9FB0D4FF", "#ABB9D9FF"],
+                "col": null
+              }
+            ]
+          }
+        ],
+        "annotations": []
+      }
+    },
+    "split_gap": {
+      "name": "split-gap",
+      "image": "examples/heatmap/refs/split-gap.png",
+      "image_width": 80,
+      "image_height": 80,
+      "kind": "split",
+      "matrix": [
+        [2.1327, 3.3563, 3.1896, 1.805],
+        [-0.0523, -1.4147, -1.5474, -0.2938],
+        [1.8504, 3.971, 5.1645, 4.9638],
+        [3.5573, 1.7006, 0.3609, 0.2625]
+      ],
+      "anchors": [1, 6, 12],
+      "colours": ["#2166AC", "#F7F7F7", "#B2182B"],
+      "space": "LAB",
+      "width_pt": 80,
+      "height_pt": 80,
+      "row_split": ["A", "A", "B", "B"],
+      "gap_pt": 4,
+      "row_order": {
+        "A": [1, 2],
+        "B": [3, 4]
+      },
+      "column_order": [1, 2, 3, 4],
+      "geometry": {
+        "bodies": [
+          {
+            "name": "value_heatmap_body_wrap",
+            "width": 80,
+            "height": 80,
+            "grobs": [
+              {
+                "name": "GRID.rect.44",
+                "class": "rect",
+                "n": 8,
+                "x": [10, 10, 30, 30, 50, 50, 70, 70],
+                "y": [60, 20, 60, 20, 60, 20, 60, 20],
+                "width": 20,
+                "height": 40,
+                "fill": ["#6184BDFF", "#2166ACFF", "#93A7D0FF", "#2166ACFF", "#8CA2CDFF", "#2166ACFF", "#527BB8FF", "#2166ACFF"],
+                "col": null
+              },
+              {
+                "name": "GRID.rect.45",
+                "class": "rect",
+                "n": 8,
+                "x": [10, 10, 30, 30, 50, 50, 70, 70],
+                "y": [60, 20, 60, 20, 60, 20, 60, 20],
+                "width": 20,
+                "height": 40,
+                "fill": ["#547DB9FF", "#9BADD3FF", "#ABB9D9FF", "#4D79B7FF", "#D8DDEBFF", "#2166ACFF", "#D0D7E8FF", "#2166ACFF"],
+                "col": null
+              }
+            ]
+          },
+          {
+            "name": "value_heatmap_body_1_1",
+            "width": 80,
+            "height": 38,
+            "grobs": [
+              {
+                "name": "GRID.rect.44",
+                "class": "rect",
+                "n": 8,
+                "x": [10, 10, 30, 30, 50, 50, 70, 70],
+                "y": [28.5, 9.5, 28.5, 9.5, 28.5, 9.5, 28.5, 9.5],
+                "width": 20,
+                "height": 19,
+                "fill": ["#6184BDFF", "#2166ACFF", "#93A7D0FF", "#2166ACFF", "#8CA2CDFF", "#2166ACFF", "#527BB8FF", "#2166ACFF"],
+                "col": null
+              }
+            ]
+          },
+          {
+            "name": "value_heatmap_body_2_1",
+            "width": 80,
+            "height": 38,
+            "grobs": [
+              {
+                "name": "GRID.rect.45",
+                "class": "rect",
+                "n": 8,
+                "x": [10, 10, 30, 30, 50, 50, 70, 70],
+                "y": [28.5, 9.5, 28.5, 9.5, 28.5, 9.5, 28.5, 9.5],
+                "width": 20,
+                "height": 19,
+                "fill": ["#547DB9FF", "#9BADD3FF", "#ABB9D9FF", "#4D79B7FF", "#D8DDEBFF", "#2166ACFF", "#D0D7E8FF", "#2166ACFF"],
+                "col": null
+              }
+            ]
+          }
+        ],
+        "annotations": []
+      }
+    },
+    "body_grid_4x4": {
+      "name": "body-grid-4x4",
+      "image": "examples/heatmap/refs/body-grid-4x4.png",
+      "image_width": 80,
+      "image_height": 80,
+      "kind": "body",
+      "matrix": [
+        [1, 2, 3, 4],
+        [5, 6, 7, 8],
+        [9, 10, 11, 12],
+        [13, 14, 15, 16]
+      ],
+      "anchors": [1, 6, 12],
+      "colours": ["#2166AC", "#F7F7F7", "#B2182B"],
+      "space": "LAB",
+      "width_pt": 80,
+      "height_pt": 80,
+      "row_order": [1, 2, 3, 4],
+      "column_order": [1, 2, 3, 4],
+      "geometry": {
+        "bodies": [
+          {
+            "name": "value_heatmap_body_wrap",
+            "width": 80,
+            "height": 80,
+            "grobs": [
+              {
+                "name": "GRID.rect.68",
+                "class": "rect",
+                "n": 16,
+                "x": [10, 10, 10, 10, 30, 30, 30, 30, 50, 50, 50, 50, 70, 70, 70, 70],
+                "y": [70, 50, 30, 10, 70, 50, 30, 10, 70, 50, 30, 10, 70, 50, 30, 10],
+                "width": 20,
+                "height": 20,
+                "fill": ["#2166ACFF", "#D1D8E8FF", "#E0908AFF", "#B2182BFF", "#5B81BBFF", "#F7F7F7FF", "#D36E69FF", "#B2182BFF", "#859DCAFF", "#F2D5D2FF", "#C34949FF", "#B2182BFF", "#ACBAD9FF", "#EAB2ADFF", "#B2182BFF", "#B2182BFF"],
+                "col": null
+              }
+            ]
+          },
+          {
+            "name": "value_heatmap_body_1_1",
+            "width": 80,
+            "height": 80,
+            "grobs": [
+              {
+                "name": "GRID.rect.68",
+                "class": "rect",
+                "n": 16,
+                "x": [10, 10, 10, 10, 30, 30, 30, 30, 50, 50, 50, 50, 70, 70, 70, 70],
+                "y": [70, 50, 30, 10, 70, 50, 30, 10, 70, 50, 30, 10, 70, 50, 30, 10],
+                "width": 20,
+                "height": 20,
+                "fill": ["#2166ACFF", "#D1D8E8FF", "#E0908AFF", "#B2182BFF", "#5B81BBFF", "#F7F7F7FF", "#D36E69FF", "#B2182BFF", "#859DCAFF", "#F2D5D2FF", "#C34949FF", "#B2182BFF", "#ACBAD9FF", "#EAB2ADFF", "#B2182BFF", "#B2182BFF"],
+                "col": null
+              }
+            ]
+          }
+        ],
+        "annotations": []
+      }
+    },
+    "body_discrete_grid": {
+      "name": "body-discrete-grid",
+      "image": "examples/heatmap/refs/body-discrete-grid.png",
+      "image_width": 80,
+      "image_height": 80,
+      "kind": "body",
+      "matrix": [
+        ["a", "b", "c", "d"],
+        ["b", "a", null, "d"],
+        ["c", "d", "a", "b"],
+        ["d", "c", "b", "a"]
+      ],
+      "colours": {
+        "a": "#1B9E77",
+        "b": "#D95F02",
+        "c": "#7570B3",
+        "d": "#E7298A"
+      },
+      "na_colour": "#DDDDDD",
+      "width_pt": 80,
+      "height_pt": 80,
+      "row_order": [1, 2, 3, 4],
+      "column_order": [1, 2, 3, 4],
+      "geometry": {
+        "bodies": [
+          {
+            "name": "class_heatmap_body_wrap",
+            "width": 80,
+            "height": 80,
+            "grobs": [
+              {
+                "name": "GRID.rect.80",
+                "class": "rect",
+                "n": 16,
+                "x": [10, 10, 10, 10, 30, 30, 30, 30, 50, 50, 50, 50, 70, 70, 70, 70],
+                "y": [70, 50, 30, 10, 70, 50, 30, 10, 70, 50, 30, 10, 70, 50, 30, 10],
+                "width": 20,
+                "height": 20,
+                "fill": ["#1B9E77FF", "#D95F02FF", "#7570B3FF", "#E7298AFF", "#D95F02FF", "#1B9E77FF", "#E7298AFF", "#7570B3FF", "#7570B3FF", "#DDDDDDFF", "#1B9E77FF", "#D95F02FF", "#E7298AFF", "#E7298AFF", "#D95F02FF", "#1B9E77FF"],
+                "col": null
+              }
+            ]
+          },
+          {
+            "name": "class_heatmap_body_1_1",
+            "width": 80,
+            "height": 80,
+            "grobs": [
+              {
+                "name": "GRID.rect.80",
+                "class": "rect",
+                "n": 16,
+                "x": [10, 10, 10, 10, 30, 30, 30, 30, 50, 50, 50, 50, 70, 70, 70, 70],
+                "y": [70, 50, 30, 10, 70, 50, 30, 10, 70, 50, 30, 10, 70, 50, 30, 10],
+                "width": 20,
+                "height": 20,
+                "fill": ["#1B9E77FF", "#D95F02FF", "#7570B3FF", "#E7298AFF", "#D95F02FF", "#1B9E77FF", "#E7298AFF", "#7570B3FF", "#7570B3FF", "#DDDDDDFF", "#1B9E77FF", "#D95F02FF", "#E7298AFF", "#E7298AFF", "#D95F02FF", "#1B9E77FF"],
+                "col": null
+              }
+            ]
+          }
+        ],
+        "annotations": []
+      }
+    },
+    "annotation_simple": {
+      "name": "annotation-simple",
+      "image": "examples/heatmap/refs/annotation-simple.png",
+      "image_width": 96,
+      "image_height": 96,
+      "kind": "annotation_simple",
+      "matrix": [
+        [1, 2, 3, 4],
+        [5, 6, 7, 8],
+        [9, 10, 11, 12],
+        [13, 14, 15, 16]
+      ],
+      "anchors": [1, 6, 12],
+      "colours": ["#2166AC", "#F7F7F7", "#B2182B"],
+      "space": "LAB",
+      "width_pt": 80,
+      "height_pt": 80,
+      "track_pt": 14,
+      "top": {
+        "values": ["x", "y", "x", "y"],
+        "colours": {
+          "x": "#FF0000",
+          "y": "#00FF00"
+        }
+      },
+      "left": {
+        "values": ["p", "q", "p", "q"],
+        "colours": {
+          "p": "#0000FF",
+          "q": "#FFAA00"
+        }
+      },
+      "row_order": [1, 2, 3, 4],
+      "column_order": [1, 2, 3, 4],
+      "geometry": {
+        "bodies": [
+          {
+            "name": "value_heatmap_body_wrap",
+            "width": 80,
+            "height": 80,
+            "grobs": [
+              {
+                "name": "GRID.rect.92",
+                "class": "rect",
+                "n": 16,
+                "x": [10, 10, 10, 10, 30, 30, 30, 30, 50, 50, 50, 50, 70, 70, 70, 70],
+                "y": [70, 50, 30, 10, 70, 50, 30, 10, 70, 50, 30, 10, 70, 50, 30, 10],
+                "width": 20,
+                "height": 20,
+                "fill": ["#2166ACFF", "#D1D8E8FF", "#E0908AFF", "#B2182BFF", "#5B81BBFF", "#F7F7F7FF", "#D36E69FF", "#B2182BFF", "#859DCAFF", "#F2D5D2FF", "#C34949FF", "#B2182BFF", "#ACBAD9FF", "#EAB2ADFF", "#B2182BFF", "#B2182BFF"],
+                "col": null
+              }
+            ]
+          },
+          {
+            "name": "value_heatmap_body_1_1",
+            "width": 80,
+            "height": 80,
+            "grobs": [
+              {
+                "name": "GRID.rect.92",
+                "class": "rect",
+                "n": 16,
+                "x": [10, 10, 10, 10, 30, 30, 30, 30, 50, 50, 50, 50, 70, 70, 70, 70],
+                "y": [70, 50, 30, 10, 70, 50, 30, 10, 70, 50, 30, 10, 70, 50, 30, 10],
+                "width": 20,
+                "height": 20,
+                "fill": ["#2166ACFF", "#D1D8E8FF", "#E0908AFF", "#B2182BFF", "#5B81BBFF", "#F7F7F7FF", "#D36E69FF", "#B2182BFF", "#859DCAFF", "#F2D5D2FF", "#C34949FF", "#B2182BFF", "#ACBAD9FF", "#EAB2ADFF", "#B2182BFF", "#B2182BFF"],
+                "col": null
+              }
+            ]
+          }
+        ],
+        "annotations": [
+          {
+            "name": "annotation_group_1",
+            "width": 80,
+            "height": 14,
+            "grobs": [
+              {
+                "name": "GRID.rect.93",
+                "class": "rect",
+                "n": 4,
+                "x": [10, 30, 50, 70],
+                "y": 7,
+                "width": 20,
+                "height": 14,
+                "fill": ["#FF0000FF", "#00FF00FF", "#FF0000FF", "#00FF00FF"],
+                "col": null
+              }
+            ]
+          },
+          {
+            "name": "annotation_class_1",
+            "width": 14,
+            "height": 80,
+            "grobs": [
+              {
+                "name": "GRID.rect.94",
+                "class": "rect",
+                "n": 4,
+                "x": 7,
+                "y": [70, 50, 30, 10],
+                "width": 14,
+                "height": 20,
+                "fill": ["#0000FFFF", "#FFAA00FF", "#0000FFFF", "#FFAA00FF"],
+                "col": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "annotation_13": {
+      "name": "annotation-13",
+      "image": "examples/heatmap/refs/annotation-13.png",
+      "image_width": 168,
+      "image_height": 270,
+      "kind": "annotation_13",
+      "matrix": [
+        ["a", "b", "c", "d"],
+        ["b", "a", "d", "c"],
+        ["c", "d", "a", "b"],
+        ["d", "c", "b", "a"]
+      ],
+      "colours": {
+        "a": "#1B9E77",
+        "b": "#D95F02",
+        "c": "#7570B3",
+        "d": "#E7298A"
+      },
+      "width_pt": 80,
+      "height_pt": 80,
+      "track_types": ["simple", "points", "lines", "barplot", "boxplot", "histogram", "density", "text", "numeric", "image", "block", "empty"],
+      "values": [2.025, 1.8, 2, 2.2],
+      "groups": [
+        [1, 2.5, 1.2, 3.4],
+        [2, 0.8, 2.8, 1.6],
+        [0.5, 1.5, 2.5, 3.5],
+        [3.2, 2.4, 1.2, 2]
+      ],
+      "text": ["alpha", "beta", "gamma", "delta"],
+      "discrete": ["g1", "g2", "g1", "g2"],
+      "image_colours": ["#E41A1C", "#377EB8", "#4DAF4A", "#984EA3"],
+      "row_order": [1, 2, 3, 4],
+      "column_order": [1, 2, 3, 4],
+      "geometry": {
+        "bodies": [
+          {
+            "name": "class_heatmap_body_wrap",
+            "width": 80,
+            "height": 80,
+            "grobs": [
+              {
+                "name": "GRID.rect.122",
+                "class": "rect",
+                "n": 16,
+                "x": [10, 10, 10, 10, 30, 30, 30, 30, 50, 50, 50, 50, 70, 70, 70, 70],
+                "y": [70, 50, 30, 10, 70, 50, 30, 10, 70, 50, 30, 10, 70, 50, 30, 10],
+                "width": 20,
+                "height": 20,
+                "fill": ["#1B9E77FF", "#D95F02FF", "#7570B3FF", "#E7298AFF", "#D95F02FF", "#1B9E77FF", "#E7298AFF", "#7570B3FF", "#7570B3FF", "#E7298AFF", "#1B9E77FF", "#D95F02FF", "#E7298AFF", "#7570B3FF", "#D95F02FF", "#1B9E77FF"],
+                "col": null
+              }
+            ]
+          },
+          {
+            "name": "class_heatmap_body_1_1",
+            "width": 80,
+            "height": 80,
+            "grobs": [
+              {
+                "name": "GRID.rect.122",
+                "class": "rect",
+                "n": 16,
+                "x": [10, 10, 10, 10, 30, 30, 30, 30, 50, 50, 50, 50, 70, 70, 70, 70],
+                "y": [70, 50, 30, 10, 70, 50, 30, 10, 70, 50, 30, 10, 70, 50, 30, 10],
+                "width": 20,
+                "height": 20,
+                "fill": ["#1B9E77FF", "#D95F02FF", "#7570B3FF", "#E7298AFF", "#D95F02FF", "#1B9E77FF", "#E7298AFF", "#7570B3FF", "#7570B3FF", "#E7298AFF", "#1B9E77FF", "#D95F02FF", "#E7298AFF", "#7570B3FF", "#D95F02FF", "#1B9E77FF"],
+                "col": null
+              }
+            ]
+          }
+        ],
+        "annotations": [
+          {
+            "name": "annotation_simple_1",
+            "width": 80,
+            "height": 14,
+            "grobs": [
+              {
+                "name": "GRID.rect.123",
+                "class": "rect",
+                "n": 4,
+                "x": [20, 40, 60, 80],
+                "y": 7,
+                "width": [20, 20, 20, 20],
+                "height": 14,
+                "fill": ["#FF0000FF", "#0000FFFF", "#FF0000FF", "#0000FFFF"],
+                "col": ["#FF0000FF", "#0000FFFF", "#FF0000FF", "#0000FFFF"]
+              }
+            ]
+          },
+          {
+            "name": "annotation_points_1",
+            "width": 80,
+            "height": 14,
+            "grobs": [
+              {
+                "name": "GRID.points.125",
+                "class": "points",
+                "n": 4,
+                "x": [10, 30, 50, 70],
+                "y": [7.79545454545454, 0.636363636363637, 7, 13.3636363636364],
+                "pch": [16, 16, 16, 16],
+                "size": [2, 2, 2, 2],
+                "col": ["#1F78B4", "#1F78B4", "#1F78B4", "#1F78B4"]
+              },
+              {
+                "name": "GRID.rect.126",
+                "class": "rect",
+                "n": 1,
+                "x": 40,
+                "y": 7,
+                "width": 80,
+                "height": 14,
+                "fill": "transparent",
+                "col": []
+              }
+            ]
+          },
+          {
+            "name": "annotation_lines_1",
+            "width": 80,
+            "height": 14,
+            "grobs": [
+              {
+                "name": "GRID.points.129",
+                "class": "points",
+                "n": 4,
+                "x": [10, 30, 50, 70],
+                "y": [7.79545454545454, 0.636363636363637, 7, 13.3636363636364],
+                "pch": [16, 16, 16, 16],
+                "size": [2, 2, 2, 2],
+                "col": []
+              },
+              {
+                "name": "GRID.rect.130",
+                "class": "rect",
+                "n": 1,
+                "x": 40,
+                "y": 7,
+                "width": 80,
+                "height": 14,
+                "fill": "transparent",
+                "col": []
+              }
+            ]
+          },
+          {
+            "name": "annotation_barplot_1",
+            "width": 80,
+            "height": 14,
+            "grobs": [
+              {
+                "name": "GRID.rect.132",
+                "class": "rect",
+                "n": 4,
+                "x": [10, 30, 50, 70],
+                "y": [6.13636363636364, 5.45454545454546, 6.06060606060606, 6.66666666666667],
+                "width": 12,
+                "height": [12.2727272727273, 10.9090909090909, 12.1212121212121, 13.3333333333333],
+                "fill": ["#FF7F00", "#FF7F00", "#FF7F00", "#FF7F00"],
+                "col": []
+              },
+              {
+                "name": "GRID.rect.133",
+                "class": "rect",
+                "n": 1,
+                "x": 40,
+                "y": 7,
+                "width": 80,
+                "height": 14,
+                "fill": "transparent",
+                "col": []
+              }
+            ]
+          },
+          {
+            "name": "annotation_boxplot_1",
+            "width": 80,
+            "height": 14,
+            "grobs": [
+              {
+                "name": "GRID.rect.135",
+                "class": "rect",
+                "n": 4,
+                "x": [10, 30, 50, 70],
+                "y": [3.18181818181818, 3.60606060606061, 2.75757575757576, 5.3030303030303],
+                "width": 12,
+                "height": [7.84848484848485, 5.09090909090909, 8.48484848484849, 5.09090909090909],
+                "fill": ["#B2DF8A", "#B2DF8A", "#B2DF8A", "#B2DF8A"],
+                "col": []
+              },
+              {
+                "name": "GRID.segments.136",
+                "class": "segments",
+                "n": 4,
+                "x0": [4, 24, 44, 64],
+                "y0": [12.9393939393939, 10.3939393939394, 13.3636363636364, 12.0909090909091],
+                "x1": [16, 36, 56, 76],
+                "y1": [12.9393939393939, 10.3939393939394, 13.3636363636364, 12.0909090909091],
+                "col": []
+              },
+              {
+                "name": "GRID.segments.137",
+                "class": "segments",
+                "n": 4,
+                "x0": [10, 30, 50, 70],
+                "y0": [12.9393939393939, 10.3939393939394, 13.3636363636364, 12.0909090909091],
+                "x1": [10, 30, 50, 70],
+                "y1": [11.030303030303, 8.6969696969697, 11.2424242424242, 10.3939393939394],
+                "col": []
+              },
+              {
+                "name": "GRID.segments.138",
+                "class": "segments",
+                "n": 4,
+                "x0": [10, 30, 50, 70],
+                "y0": [2.75757575757576, 1.90909090909091, 0.636363636363636, 3.60606060606061],
+                "x1": [10, 30, 50, 70],
+                "y1": [3.18181818181818, 3.60606060606061, 2.75757575757576, 5.3030303030303],
+                "col": []
+              },
+              {
+                "name": "GRID.segments.139",
+                "class": "segments",
+                "n": 4,
+                "x0": [4, 24, 44, 64],
+                "y0": [2.75757575757576, 1.90909090909091, 0.636363636363636, 3.60606060606061],
+                "x1": [16, 36, 56, 76],
+                "y1": [2.75757575757576, 1.90909090909091, 0.636363636363636, 3.60606060606061],
+                "col": []
+              },
+              {
+                "name": "GRID.segments.140",
+                "class": "segments",
+                "n": 4,
+                "x0": [4, 24, 44, 64],
+                "y0": [6.36363636363637, 6.15151515151515, 7, 7.84848484848485],
+                "x1": [16, 36, 56, 76],
+                "y1": [6.36363636363637, 6.15151515151515, 7, 7.84848484848485],
+                "col": []
+              },
+              {
+                "name": "GRID.rect.141",
+                "class": "rect",
+                "n": 1,
+                "x": 40,
+                "y": 7,
+                "width": 80,
+                "height": 14,
+                "fill": "transparent",
+                "col": []
+              }
+            ]
+          },
+          {
+            "name": "annotation_histogram_1",
+            "width": 80,
+            "height": 14,
+            "grobs": [
+              {
+                "name": "GRID.rect.143",
+                "class": "rect",
+                "n": 10,
+                "x": -10,
+                "y": [1.66666666666667, 3, 4.33333333333333, 5.66666666666667, 7, 8.33333333333333, 9.66666666666667, 11, 12.3333333333333, 13.6666666666667],
+                "width": [0, 20, 20, 0, 0, 0, 20, 0, 0, 20],
+                "height": [1.33333333333333, 1.33333333333333, 1.33333333333333, 1.33333333333333, 1.33333333333333, 1.33333333333333, 1.33333333333333, 1.33333333333333, 1.33333333333333, 1.33333333333333],
+                "fill": "#A6CEE3",
+                "col": []
+              },
+              {
+                "name": "GRID.rect.144",
+                "class": "rect",
+                "n": 10,
+                "x": -10,
+                "y": [1.66666666666667, 3, 4.33333333333333, 5.66666666666667, 7, 8.33333333333333, 9.66666666666667, 11, 12.3333333333333, 13.6666666666667],
+                "width": [20, 0, 0, 20, 20, 0, 0, 20, 0, 0],
+                "height": [1.33333333333333, 1.33333333333333, 1.33333333333333, 1.33333333333333, 1.33333333333333, 1.33333333333333, 1.33333333333333, 1.33333333333333, 1.33333333333333, 1.33333333333333],
+                "fill": "#A6CEE3",
+                "col": []
+              },
+              {
+                "name": "GRID.rect.145",
+                "class": "rect",
+                "n": 10,
+                "x": -10,
+                "y": [1.66666666666667, 3, 4.33333333333333, 5.66666666666667, 7, 8.33333333333333, 9.66666666666667, 11, 12.3333333333333, 13.6666666666667],
+                "width": [20, 0, 0, 20, 0, 0, 20, 0, 0, 20],
+                "height": [1.33333333333333, 1.33333333333333, 1.33333333333333, 1.33333333333333, 1.33333333333333, 1.33333333333333, 1.33333333333333, 1.33333333333333, 1.33333333333333, 1.33333333333333],
+                "fill": "#A6CEE3",
+                "col": []
+              },
+              {
+                "name": "GRID.rect.146",
+                "class": "rect",
+                "n": 10,
+                "x": -10,
+                "y": [1.66666666666667, 3, 4.33333333333333, 5.66666666666667, 7, 8.33333333333333, 9.66666666666667, 11, 12.3333333333333, 13.6666666666667],
+                "width": [0, 0, 20, 0, 20, 0, 20, 0, 20, 0],
+                "height": [1.33333333333333, 1.33333333333333, 1.33333333333333, 1.33333333333333, 1.33333333333333, 1.33333333333333, 1.33333333333333, 1.33333333333333, 1.33333333333333, 1.33333333333333],
+                "fill": "#A6CEE3",
+                "col": []
+              }
+            ]
+          },
+          {
+            "name": "annotation_density_1",
+            "width": 80,
+            "height": 14,
+            "grobs": [
+              {
+                "name": "GRID.rect.152",
+                "class": "rect",
+                "n": 1,
+                "x": 40,
+                "y": 7,
+                "width": 80,
+                "height": 14,
+                "fill": "transparent",
+                "col": []
+              }
+            ]
+          },
+          {
+            "name": "annotation_text_1",
+            "width": 80,
+            "height": 14,
+            "grobs": []
+          },
+          {
+            "name": "annotation_image_1",
+            "width": 80,
+            "height": 14,
+            "grobs": [
+              {
+                "name": "GRID.rect.155",
+                "class": "rect",
+                "n": 4,
+                "x": [10, 30, 50, 70],
+                "y": 7,
+                "width": 20,
+                "height": 14,
+                "fill": [null, null, null, null],
+                "col": [null, null, null, null]
+              }
+            ]
+          },
+          {
+            "name": "annotation_block_1",
+            "width": 80,
+            "height": 14,
+            "grobs": [
+              {
+                "name": "GRID.rect.161",
+                "class": "rect",
+                "n": 1,
+                "x": 40,
+                "y": 7,
+                "width": 80,
+                "height": 14,
+                "fill": "#FBB4AE",
+                "col": []
+              }
+            ]
+          },
+          {
+            "name": "annotation_empty_1",
+            "width": 80,
+            "height": 14,
+            "grobs": []
+          },
+          {
+            "name": "annotation_numeric_1",
+            "width": 56.9055118110236,
+            "height": 80,
+            "grobs": []
+          }
+        ]
+      }
+    },
+    "list_two": {
+      "name": "list-two",
+      "image": "examples/heatmap/refs/list-two.png",
+      "image_width": 126,
+      "image_height": 80,
+      "kind": "list",
+      "matrices": [
+        [
+          [1, 2, 3],
+          [4, 5, 6],
+          [7, 8, 9],
+          [10, 11, 12]
+        ],
+        [
+          [12, 11, 10],
+          [9, 8, 7],
+          [6, 5, 4],
+          [3, 2, 1]
+        ]
+      ],
+      "anchors": [1, 6, 12],
+      "colours": ["#2166AC", "#F7F7F7", "#B2182B"],
+      "space": "LAB",
+      "width_pt": 60,
+      "height_pt": 80,
+      "row_order": [1, 2, 3, 4],
+      "column_order": {
+        "m1": [1, 2, 3],
+        "m2": [1, 2, 3]
+      },
+      "geometry": {
+        "bodies": [
+          {
+            "name": "m1_heatmap_body_wrap",
+            "width": 60,
+            "height": 80,
+            "grobs": [
+              {
+                "name": "GRID.rect.246",
+                "class": "rect",
+                "n": 12,
+                "x": [10, 10, 10, 10, 30, 30, 30, 30, 50, 50, 50, 50],
+                "y": [70, 50, 30, 10, 70, 50, 30, 10, 70, 50, 30, 10],
+                "width": 20,
+                "height": 20,
+                "fill": ["#2166ACFF", "#ACBAD9FF", "#F2D5D2FF", "#D36E69FF", "#5B81BBFF", "#D1D8E8FF", "#EAB2ADFF", "#C34949FF", "#859DCAFF", "#F7F7F7FF", "#E0908AFF", "#B2182BFF"],
+                "col": null
+              }
+            ]
+          },
+          {
+            "name": "m1_heatmap_body_1_1",
+            "width": 60,
+            "height": 80,
+            "grobs": [
+              {
+                "name": "GRID.rect.246",
+                "class": "rect",
+                "n": 12,
+                "x": [10, 10, 10, 10, 30, 30, 30, 30, 50, 50, 50, 50],
+                "y": [70, 50, 30, 10, 70, 50, 30, 10, 70, 50, 30, 10],
+                "width": 20,
+                "height": 20,
+                "fill": ["#2166ACFF", "#ACBAD9FF", "#F2D5D2FF", "#D36E69FF", "#5B81BBFF", "#D1D8E8FF", "#EAB2ADFF", "#C34949FF", "#859DCAFF", "#F7F7F7FF", "#E0908AFF", "#B2182BFF"],
+                "col": null
+              }
+            ]
+          },
+          {
+            "name": "m2_heatmap_body_wrap",
+            "width": 60,
+            "height": 80,
+            "grobs": [
+              {
+                "name": "GRID.rect.247",
+                "class": "rect",
+                "n": 12,
+                "x": [10, 10, 10, 10, 30, 30, 30, 30, 50, 50, 50, 50],
+                "y": [70, 50, 30, 10, 70, 50, 30, 10, 70, 50, 30, 10],
+                "width": 20,
+                "height": 20,
+                "fill": ["#B2182BFF", "#E0908AFF", "#F7F7F7FF", "#859DCAFF", "#C34949FF", "#EAB2ADFF", "#D1D8E8FF", "#5B81BBFF", "#D36E69FF", "#F2D5D2FF", "#ACBAD9FF", "#2166ACFF"],
+                "col": null
+              }
+            ]
+          },
+          {
+            "name": "m2_heatmap_body_1_1",
+            "width": 60,
+            "height": 80,
+            "grobs": [
+              {
+                "name": "GRID.rect.247",
+                "class": "rect",
+                "n": 12,
+                "x": [10, 10, 10, 10, 30, 30, 30, 30, 50, 50, 50, 50],
+                "y": [70, 50, 30, 10, 70, 50, 30, 10, 70, 50, 30, 10],
+                "width": 20,
+                "height": 20,
+                "fill": ["#B2182BFF", "#E0908AFF", "#F7F7F7FF", "#859DCAFF", "#C34949FF", "#EAB2ADFF", "#D1D8E8FF", "#5B81BBFF", "#D36E69FF", "#F2D5D2FF", "#ACBAD9FF", "#2166ACFF"],
+                "col": null
+              }
+            ]
+          }
+        ],
+        "annotations": []
+      }
+    },
+    "legend_continuous": {
+      "name": "legend-continuous",
+      "image": "examples/heatmap/refs/legend-continuous.png",
+      "image_width": 91,
+      "image_height": 80,
+      "kind": "legend",
+      "matrix": [
+        [1, 2, 3],
+        [4, 5, 6],
+        [7, 8, 9],
+        [10, 11, 12]
+      ],
+      "anchors": [1, 6, 12],
+      "colours": ["#2166AC", "#F7F7F7", "#B2182B"],
+      "space": "LAB",
+      "width_pt": 60,
+      "height_pt": 80,
+      "row_order": [1, 2, 3, 4],
+      "column_order": [1, 2, 3],
+      "geometry": {
+        "bodies": [
+          {
+            "name": "value_heatmap_body_wrap",
+            "width": 60,
+            "height": 80,
+            "grobs": [
+              {
+                "name": "GRID.rect.296",
+                "class": "rect",
+                "n": 12,
+                "x": [10, 10, 10, 10, 30, 30, 30, 30, 50, 50, 50, 50],
+                "y": [70, 50, 30, 10, 70, 50, 30, 10, 70, 50, 30, 10],
+                "width": 20,
+                "height": 20,
+                "fill": ["#2166ACFF", "#ACBAD9FF", "#F2D5D2FF", "#D36E69FF", "#5B81BBFF", "#D1D8E8FF", "#EAB2ADFF", "#C34949FF", "#859DCAFF", "#F7F7F7FF", "#E0908AFF", "#B2182BFF"],
+                "col": null
+              }
+            ]
+          },
+          {
+            "name": "value_heatmap_body_1_1",
+            "width": 60,
+            "height": 80,
+            "grobs": [
+              {
+                "name": "GRID.rect.296",
+                "class": "rect",
+                "n": 12,
+                "x": [10, 10, 10, 10, 30, 30, 30, 30, 50, 50, 50, 50],
+                "y": [70, 50, 30, 10, 70, 50, 30, 10, 70, 50, 30, 10],
+                "width": 20,
+                "height": 20,
+                "fill": ["#2166ACFF", "#ACBAD9FF", "#F2D5D2FF", "#D36E69FF", "#5B81BBFF", "#D1D8E8FF", "#EAB2ADFF", "#C34949FF", "#859DCAFF", "#F7F7F7FF", "#E0908AFF", "#B2182BFF"],
+                "col": null
+              }
+            ]
+          }
+        ],
+        "annotations": []
+      }
+    },
+    "decoration_cell": {
+      "name": "decoration-cell",
+      "image": "examples/heatmap/refs/decoration-cell.png",
+      "image_width": 80,
+      "image_height": 80,
+      "kind": "decoration",
+      "matrix": [
+        [1, 2, 3, 4],
+        [5, 6, 7, 8],
+        [9, 10, 11, 12],
+        [13, 14, 15, 16]
+      ],
+      "anchors": [1, 6, 12],
+      "colours": ["#2166AC", "#F7F7F7", "#B2182B"],
+      "space": "LAB",
+      "width_pt": 80,
+      "height_pt": 80,
+      "label": "x",
+      "row_order": [1, 2, 3, 4],
+      "column_order": [1, 2, 3, 4],
+      "geometry": {
+        "bodies": [
+          {
+            "name": "value_heatmap_body_wrap",
+            "width": 80,
+            "height": 80,
+            "grobs": [
+              {
+                "name": "GRID.rect.376",
+                "class": "rect",
+                "n": 16,
+                "x": [10, 10, 10, 10, 30, 30, 30, 30, 50, 50, 50, 50, 70, 70, 70, 70],
+                "y": [70, 50, 30, 10, 70, 50, 30, 10, 70, 50, 30, 10, 70, 50, 30, 10],
+                "width": 20,
+                "height": 20,
+                "fill": ["#2166ACFF", "#D1D8E8FF", "#E0908AFF", "#B2182BFF", "#5B81BBFF", "#F7F7F7FF", "#D36E69FF", "#B2182BFF", "#859DCAFF", "#F2D5D2FF", "#C34949FF", "#B2182BFF", "#ACBAD9FF", "#EAB2ADFF", "#B2182BFF", "#B2182BFF"],
+                "col": null
+              },
+              {
+                "name": "GRID.rect.377",
+                "class": "rect",
+                "n": 1,
+                "x": 10,
+                "y": 70,
+                "width": 20,
+                "height": 20,
+                "fill": "#2166ACFF",
+                "col": null
+              },
+              {
+                "name": "GRID.rect.379",
+                "class": "rect",
+                "n": 1,
+                "x": 30,
+                "y": 70,
+                "width": 20,
+                "height": 20,
+                "fill": "#5B81BBFF",
+                "col": null
+              },
+              {
+                "name": "GRID.rect.381",
+                "class": "rect",
+                "n": 1,
+                "x": 50,
+                "y": 70,
+                "width": 20,
+                "height": 20,
+                "fill": "#859DCAFF",
+                "col": null
+              },
+              {
+                "name": "GRID.rect.383",
+                "class": "rect",
+                "n": 1,
+                "x": 70,
+                "y": 70,
+                "width": 20,
+                "height": 20,
+                "fill": "#ACBAD9FF",
+                "col": null
+              },
+              {
+                "name": "GRID.rect.385",
+                "class": "rect",
+                "n": 1,
+                "x": 10,
+                "y": 50,
+                "width": 20,
+                "height": 20,
+                "fill": "#D1D8E8FF",
+                "col": null
+              },
+              {
+                "name": "GRID.rect.387",
+                "class": "rect",
+                "n": 1,
+                "x": 30,
+                "y": 50,
+                "width": 20,
+                "height": 20,
+                "fill": "#F7F7F7FF",
+                "col": null
+              },
+              {
+                "name": "GRID.rect.389",
+                "class": "rect",
+                "n": 1,
+                "x": 50,
+                "y": 50,
+                "width": 20,
+                "height": 20,
+                "fill": "#F2D5D2FF",
+                "col": null
+              },
+              {
+                "name": "GRID.rect.391",
+                "class": "rect",
+                "n": 1,
+                "x": 70,
+                "y": 50,
+                "width": 20,
+                "height": 20,
+                "fill": "#EAB2ADFF",
+                "col": null
+              },
+              {
+                "name": "GRID.rect.393",
+                "class": "rect",
+                "n": 1,
+                "x": 10,
+                "y": 30,
+                "width": 20,
+                "height": 20,
+                "fill": "#E0908AFF",
+                "col": null
+              },
+              {
+                "name": "GRID.rect.395",
+                "class": "rect",
+                "n": 1,
+                "x": 30,
+                "y": 30,
+                "width": 20,
+                "height": 20,
+                "fill": "#D36E69FF",
+                "col": null
+              },
+              {
+                "name": "GRID.rect.397",
+                "class": "rect",
+                "n": 1,
+                "x": 50,
+                "y": 30,
+                "width": 20,
+                "height": 20,
+                "fill": "#C34949FF",
+                "col": null
+              },
+              {
+                "name": "GRID.rect.399",
+                "class": "rect",
+                "n": 1,
+                "x": 70,
+                "y": 30,
+                "width": 20,
+                "height": 20,
+                "fill": "#B2182BFF",
+                "col": null
+              },
+              {
+                "name": "GRID.rect.401",
+                "class": "rect",
+                "n": 1,
+                "x": 10,
+                "y": 10,
+                "width": 20,
+                "height": 20,
+                "fill": "#B2182BFF",
+                "col": null
+              },
+              {
+                "name": "GRID.rect.403",
+                "class": "rect",
+                "n": 1,
+                "x": 30,
+                "y": 10,
+                "width": 20,
+                "height": 20,
+                "fill": "#B2182BFF",
+                "col": null
+              },
+              {
+                "name": "GRID.rect.405",
+                "class": "rect",
+                "n": 1,
+                "x": 50,
+                "y": 10,
+                "width": 20,
+                "height": 20,
+                "fill": "#B2182BFF",
+                "col": null
+              },
+              {
+                "name": "GRID.rect.407",
+                "class": "rect",
+                "n": 1,
+                "x": 70,
+                "y": 10,
+                "width": 20,
+                "height": 20,
+                "fill": "#B2182BFF",
+                "col": null
+              }
+            ]
+          },
+          {
+            "name": "value_heatmap_body_1_1",
+            "width": 80,
+            "height": 80,
+            "grobs": [
+              {
+                "name": "GRID.rect.376",
+                "class": "rect",
+                "n": 16,
+                "x": [10, 10, 10, 10, 30, 30, 30, 30, 50, 50, 50, 50, 70, 70, 70, 70],
+                "y": [70, 50, 30, 10, 70, 50, 30, 10, 70, 50, 30, 10, 70, 50, 30, 10],
+                "width": 20,
+                "height": 20,
+                "fill": ["#2166ACFF", "#D1D8E8FF", "#E0908AFF", "#B2182BFF", "#5B81BBFF", "#F7F7F7FF", "#D36E69FF", "#B2182BFF", "#859DCAFF", "#F2D5D2FF", "#C34949FF", "#B2182BFF", "#ACBAD9FF", "#EAB2ADFF", "#B2182BFF", "#B2182BFF"],
+                "col": null
+              },
+              {
+                "name": "GRID.rect.377",
+                "class": "rect",
+                "n": 1,
+                "x": 10,
+                "y": 70,
+                "width": 20,
+                "height": 20,
+                "fill": "#2166ACFF",
+                "col": null
+              },
+              {
+                "name": "GRID.rect.379",
+                "class": "rect",
+                "n": 1,
+                "x": 30,
+                "y": 70,
+                "width": 20,
+                "height": 20,
+                "fill": "#5B81BBFF",
+                "col": null
+              },
+              {
+                "name": "GRID.rect.381",
+                "class": "rect",
+                "n": 1,
+                "x": 50,
+                "y": 70,
+                "width": 20,
+                "height": 20,
+                "fill": "#859DCAFF",
+                "col": null
+              },
+              {
+                "name": "GRID.rect.383",
+                "class": "rect",
+                "n": 1,
+                "x": 70,
+                "y": 70,
+                "width": 20,
+                "height": 20,
+                "fill": "#ACBAD9FF",
+                "col": null
+              },
+              {
+                "name": "GRID.rect.385",
+                "class": "rect",
+                "n": 1,
+                "x": 10,
+                "y": 50,
+                "width": 20,
+                "height": 20,
+                "fill": "#D1D8E8FF",
+                "col": null
+              },
+              {
+                "name": "GRID.rect.387",
+                "class": "rect",
+                "n": 1,
+                "x": 30,
+                "y": 50,
+                "width": 20,
+                "height": 20,
+                "fill": "#F7F7F7FF",
+                "col": null
+              },
+              {
+                "name": "GRID.rect.389",
+                "class": "rect",
+                "n": 1,
+                "x": 50,
+                "y": 50,
+                "width": 20,
+                "height": 20,
+                "fill": "#F2D5D2FF",
+                "col": null
+              },
+              {
+                "name": "GRID.rect.391",
+                "class": "rect",
+                "n": 1,
+                "x": 70,
+                "y": 50,
+                "width": 20,
+                "height": 20,
+                "fill": "#EAB2ADFF",
+                "col": null
+              },
+              {
+                "name": "GRID.rect.393",
+                "class": "rect",
+                "n": 1,
+                "x": 10,
+                "y": 30,
+                "width": 20,
+                "height": 20,
+                "fill": "#E0908AFF",
+                "col": null
+              },
+              {
+                "name": "GRID.rect.395",
+                "class": "rect",
+                "n": 1,
+                "x": 30,
+                "y": 30,
+                "width": 20,
+                "height": 20,
+                "fill": "#D36E69FF",
+                "col": null
+              },
+              {
+                "name": "GRID.rect.397",
+                "class": "rect",
+                "n": 1,
+                "x": 50,
+                "y": 30,
+                "width": 20,
+                "height": 20,
+                "fill": "#C34949FF",
+                "col": null
+              },
+              {
+                "name": "GRID.rect.399",
+                "class": "rect",
+                "n": 1,
+                "x": 70,
+                "y": 30,
+                "width": 20,
+                "height": 20,
+                "fill": "#B2182BFF",
+                "col": null
+              },
+              {
+                "name": "GRID.rect.401",
+                "class": "rect",
+                "n": 1,
+                "x": 10,
+                "y": 10,
+                "width": 20,
+                "height": 20,
+                "fill": "#B2182BFF",
+                "col": null
+              },
+              {
+                "name": "GRID.rect.403",
+                "class": "rect",
+                "n": 1,
+                "x": 30,
+                "y": 10,
+                "width": 20,
+                "height": 20,
+                "fill": "#B2182BFF",
+                "col": null
+              },
+              {
+                "name": "GRID.rect.405",
+                "class": "rect",
+                "n": 1,
+                "x": 50,
+                "y": 10,
+                "width": 20,
+                "height": 20,
+                "fill": "#B2182BFF",
+                "col": null
+              },
+              {
+                "name": "GRID.rect.407",
+                "class": "rect",
+                "n": 1,
+                "x": 70,
+                "y": 10,
+                "width": 20,
+                "height": 20,
+                "fill": "#B2182BFF",
+                "col": null
+              }
+            ]
+          }
+        ],
+        "annotations": []
+      }
+    }
+  }
+}
