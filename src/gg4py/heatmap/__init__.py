@@ -10,7 +10,9 @@ ggplot2 4.0.3 对等公开面。所有公共入口最终返回**标准 `ggplot` 
 - 不引入 grid 子系统，不做 ComplexHeatmap API 克隆。
 
 口径、边界与阶段划分见 `docs/notes/heatmap.md`。stage 2（SIL-1432）实现了单
-热图核心：`ggheatmap()` 与 `color_ramp2()`；`heatmap_annotation()`（stage 3）与
+热图核心：`ggheatmap()` 与 `color_ramp2()`；stage 3（SIL-1430）实现了注释轨道
+`heatmap_annotation()` 与 :class:`AnnotationTrack`（13 种轨道类型，可挂到
+`ggheatmap(annotation=...)` 或直接 `insert_left/right/top/bottom`）；
 `ggheatmap_list()`（stage 4）仍是抛出 `NotImplementedError` 的占位。
 """
 
@@ -18,11 +20,14 @@ from __future__ import annotations
 
 from typing import Any
 
+from ._annotations import AnnotationTrack
+from ._annotations import make_track as _make_track
 from ._errors import HeatmapError
 from ._scales import color_ramp2
 from ._single import build_heatmap as _build_heatmap
 
 __all__ = [
+    "AnnotationTrack",
     "HeatmapError",
     "color_ramp2",
     "ggheatmap",
@@ -119,8 +124,10 @@ def ggheatmap(
         行列标签与标题；另见 ``row_names_side`` / ``column_names_side`` /
         ``*_rot`` / ``row_split_titles`` 等。
     annotation:
-        注释轨道（stage 3 / SIL-1430）；本阶段非 ``None`` 抛
-        ``NotImplementedError``。
+        注释轨道（stage 3 / SIL-1430）：一个 :class:`AnnotationTrack` 或它的
+        序列（:func:`heatmap_annotation` 的返回值）。每条轨道按自身的 ``side``
+        挂到主热图的对应侧，并**按主热图的最终行列顺序与 limits 重新编译**
+        （轨道不自己聚类）；多条同类轨道按声明序由内向外排列。
     legend:
         图例开关；本阶段只接受 ``None`` / ``True`` / ``False``（排布在 stage 5
         / SIL-1426 实现）。
@@ -160,7 +167,8 @@ def ggheatmap(
 
     状态
     ----
-    stage 2（SIL-1432）实现单热图核心；stage 3–6 扩展注释、拼接、图例与装饰。
+    stage 2（SIL-1432）实现单热图核心；stage 3（SIL-1430）接入注释轨道
+    `annotation=...`（13 种轨道类型）；stage 4–6 扩展拼接、图例与装饰。
     """
     prepared = _build_heatmap(
         data,
@@ -224,36 +232,76 @@ def heatmap_annotation(
     type: str = "simple",
     name: str | None = None,
     side: str = "top",
+    colors: Any = None,
+    size: float | None = None,
+    labels: Any = None,
+    na_color: str = "#DDDDDD",
+    limits: Any = None,
+    legend: bool = True,
     **kwargs: Any,
-) -> Any:
+) -> AnnotationTrack:
     """单条注释轨道（`HeatmapAnnotation` 等价 helper）。
+
+    轨道是**标准 ggplot + 元数据**：返回的 :class:`AnnotationTrack` 里的
+    ``.plot`` 是一张标准 ``ggplot``，可以直接
+    ``insert_left/right/top/bottom(data, track.plot, width=track.size_pt)``；
+    挂到主热图时用 ``ggheatmap(annotation=track)``，由热图按最终行列顺序与
+    limits 重新编译（轨道不自己聚类）。轨道图例可被 ``guides="collect"`` /
+    ``guide_area()`` 收集（二维排布是 stage 5 / SIL-1426）。
 
     参数
     ----
     data:
-        轨道数据；与主热图共享行列顺序与 limits。
+        轨道数据。``simple`` / ``points`` / ``lines`` / ``barplot`` /
+        ``text`` / ``numeric`` / ``block`` 接一维序列（一个轴位一个值）；
+        ``boxplot`` / ``histogram`` / ``density`` / ``summary`` 接
+        ``(轴位, 观测)`` 的二维数据；``image`` 接图片路径 / bytes / `Image`
+        的序列；``empty`` 不接数据。
     type:
         轨道类型：``simple`` / ``points`` / ``lines`` / ``barplot`` /
         ``boxplot`` / ``histogram`` / ``density`` / ``text`` / ``numeric`` /
         ``image`` / ``block`` / ``empty`` / ``summary``。
     name:
-        轨道名（图例与标题用）。
+        轨道名（色标图例的标题用）。
     side:
-        挂接位置：``top`` / ``bottom`` / ``left`` / ``right``。
+        挂载位置：``top`` / ``bottom``（注释列）或 ``left`` / ``right``
+        （注释行）。
+    colors, na_color:
+        ``simple`` / ``numeric`` / ``block`` 的色标；键含义与
+        :func:`color_ramp2` / :func:`ggheatmap` 的 ``color`` 一致。
+    size:
+        轨道厚度（pt，默认按轨道类型给；见 ``docs/notes/heatmap.md`` §5.5）。
+    labels:
+        轴位标签（元数据；长度必须与轴位数一致）。
+    limits:
+        数值轨道的值域（``simple`` / ``numeric`` / 数值轨道的 ``(low, high)``）。
+    legend:
+        是否保留轨道图例。
     **kwargs:
-        轨道选项与主题覆盖。
+        类型选项（如 ``point_size`` / ``bins`` / ``bw`` / ``group`` / ``stat``）；
+        拼错会抛 :class:`HeatmapError`。
 
     返回
     ----
-    标准 ``ggplot`` 或 ``Patchwork`` 对象；通过 ``ggheatmap(annotation=...)``
-    或 ``insert_left/right/top/bottom`` 与主热图拼装。
+    :class:`AnnotationTrack`（``.plot`` 是标准 ``ggplot``）。
 
     状态
     ----
-    stage 3（SIL-1430）实现；当前为占位。
+    stage 3（SIL-1430）实现全部 13 种轨道；``horizon`` / ``zoom`` / ``link`` /
+    ``textbox`` 已在 ``docs/notes/heatmap.md`` §2 登记后置原因。
     """
-    raise NotImplementedError(
-        "gg4py.heatmap.heatmap_annotation 在 stage 3（SIL-1430）实现；路线见 docs/notes/heatmap.md"
+    return _make_track(
+        data,
+        type=type,
+        name=name,
+        side=side,
+        colors=colors,
+        size=size,
+        labels=labels,
+        na_color=na_color,
+        limits=limits,
+        legend=legend,
+        **kwargs,
     )
 
 

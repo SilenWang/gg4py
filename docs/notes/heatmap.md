@@ -1,7 +1,8 @@
 # 复杂热图（`gg4py.heatmap`）：路线、边界与首期功能清单
 
-状态：stage 1 骨架（SIL-1428）与 stage 2 单热图核心（SIL-1432）已落地。实现按
-stage 3–8 串行推进，所有改动只在 `gg4py-heatmap` 分支，详见 §6。
+状态：stage 1 骨架（SIL-1428）、stage 2 单热图核心（SIL-1432）与 stage 3 注释
+轨道（SIL-1430）已落地。实现按 stage 4–8 串行推进，所有改动只在
+`gg4py-heatmap` 分支，详见 §6。
 
 来源：SIL-1423 调研与 SIL-1424 路线（用户于 2026-12-29 确认）。本文件是该路线的
 落盘版本；范围、计算边界、实现路线、分支约束、本期不做清单与首期功能清单以
@@ -28,8 +29,18 @@ SIL-1424 描述为准，若后续需要调整，先改 issue 再同步本文件�
   交互（InteractiveComplexHeatmap）、基因组轨道体系（GRanges / EnrichedHeatmap）。
 - 不复刻 `decorate_*` 的 draw 后追加语义；不支持 `cell_fun` / `layer_fun`
   的绘制期闭包（装饰改为图层期 / 组装期）。
-- 注释轨道中的 `horizon`、`zoom` / `link`、`textbox` 视工作量后置或不做；若不做，
-  在 stage 3 的交付说明与本文件登记原因。
+- 注释轨道中的 `horizon`、`zoom` / `link`、`textbox` **本期直接后置**（stage 3
+  登记，不在首期 13 种类型内；对拍 / 复现留给后续阶段，如要做再单独开 issue）：
+  - `horizon`：需要按数值带做多层裁剪叠加（同一轨道内重复铺色 + 基线偏移）的
+    绘制期语义，现有 `geom_*` / `coord_*` 不能直接表达；只能靠自定义 `Geom`
+    （stage 6 / SIL-1429 的范围）或在数据准备里伪造成多图层，收益低、与
+    「不新增 layer 类型」边界拉扯。
+  - `zoom` / `link`：需要跨 panel 的联动坐标或绘制期连线（draw 后语义），与
+    「切片用 composition 子图、不复刻 `decorate_*` 的 draw 后追加」边界冲突；
+    单图静态导出里没有可执行的缩放交互目标。
+  - `textbox`：需要随区域自动换行的富文本框模型（grid grob 排版），仓库现有
+    `ggshape` 只提供文本度量、没有段落 / 换行盒模型；用 `geom_text` 近似会与
+    ComplexHeatmap 的盒子几何不可对拍。
 - 统计推断：显著性检验、p 值、多重比较一律不在 gg4py 内实现，沿用
   `annotate_signif()` 的现有边界（`p` / 星号 / 文案由调用方给）。
 - 不引入 scipy / sklearn / pandas 作为内核依赖；`ggcore` 依赖白名单不变
@@ -111,9 +122,11 @@ src/gg4py/heatmap/
     _matrix.py      # 输入归一（numpy / dict / pandas / Arrow）、subset 与显式 order
     _scales.py      # color_ramp2() 与连续 / 离散色标的共享构造
     _single.py      # 单热图核心：layout/heatmap 坐标 + composition 子图拼版
+    _annotations.py # 注释轨道：AnnotationTrack、13 种轨道类型与面板编译
 docs/notes/heatmap.md
 tests/test_heatmap_skeleton.py
 tests/test_heatmap_single.py
+tests/test_heatmap_annotation.py
 ```
 
 后续阶段只在本包内增加模块（如矩阵准备、色标、树、切片、注释轨道、拼接、图例），
@@ -126,15 +139,18 @@ tests/test_heatmap_single.py
 | 入口 | 签名约定 | 返回 | 所属阶段 |
 | --- | --- | --- | --- |
 | `ggheatmap(data, *, ...)` | 单张热图的总入口；矩阵 / DataFrame-like 输入，关键字参数覆盖行列顺序、聚类、切分、标签、色标、尺寸、注释挂载、图例与主题 | 标准 `ggplot` 或 `Patchwork` | stage 2 已实现单热图核心（stage 3+ 扩展可选组件） |
-| `heatmap_annotation(data, *, type="simple", ...)` | 单条注释轨道（`HeatmapAnnotation` 等价 helper）；`type` 取 simple / points / lines / barplot / boxplot / histogram / density / text / numeric / image / block / empty / summary | 标准 `ggplot` 或 `Patchwork` | stage 3 |
+| `heatmap_annotation(data, *, type="simple", name=None, side="top", ...)` | 单条注释轨道（`HeatmapAnnotation` 等价 helper）；`type` 取 simple / points / lines / barplot / boxplot / histogram / density / text / numeric / image / block / empty / summary | `AnnotationTrack`（`.plot` 是标准 `ggplot`） | stage 3 已实现 |
+| `AnnotationTrack` | 轨道对象（`type` / `name` / `side` / `axis` / `size_pt` / `n` / `plot` 与 `with_size()` / `with_side()` / `+`）；见 §5.5 | 可挂到 `ggheatmap(annotation=...)` 或 `insert_*` | stage 3 已实现 |
 | `ggheatmap_list(*heatmaps, *, direction="horizontal", ...)` | 多热图横向 / 纵向拼接、行对齐、尺寸权重 | 标准 `Patchwork` | stage 4 |
 | `color_ramp2(colors, values=None, *, space="Lab", ...)` | `colorRamp2` 等价 helper，供 `ggheatmap(color=...)` 与注释轨道色标使用 | 标准 `ggcore.components.Scale`（`fill_gradientn`） | stage 2 已实现 |
 | `HeatmapError` | 非法输入 / 冲突参数的显式异常 | `ValueError` 子类 | stage 2 起 |
 
 边界规则：
 
-- 以上入口只返回**标准 `ggplot` / `Patchwork` / 标准 scale 对象**；不定义新的
-  绘图对象、不新增 layer 类型、不改 IR 节点类型。
+- `ggheatmap()` / `ggheatmap_list()` 返回**标准 `ggplot` / `Patchwork`**，
+  `color_ramp2()` 返回标准 scale；`heatmap_annotation()` 返回轨道载体
+  `AnnotationTrack`，其 `.plot` 是**标准 `ggplot`**（stage 3 把轨道载体的公开面
+  写死，见 §5.5）。不新增 layer 类型、不改 IR 节点类型。
 - `gg4py.heatmap` 不进入 `gg4py.__all__`，也不注册新的 `geom_*` / `stat_*` /
   `scale_*` 名字到注册表；需要自定义绘制时走 stage 6 的图层期 / 自定义 `Geom`
   约定。
@@ -155,7 +171,8 @@ tests/test_heatmap_single.py
 | 标签 / 标题 | `row_names`、`column_names`、`row_labels`、`column_labels`、`subset`、`row_names_side`、`column_names_side`、`row_names_rot`、`column_names_rot`、`row_names_colour`、`column_names_colour`、`row_title`、`column_title`、`row_title_side`、`column_title_side`、`row_title_rot`、`column_title_rot`、`label_size`、`title_size`、`row_names_width`、`column_names_height` |
 | 尺寸 / raster | `width`、`height`（**热图本体** pt，与 `ggcore.layout.heatmap` 同单位）、`cell_size`、`use_raster` |
 | 树 | `row_tree_style`、`column_tree_style`（`rectangular` / `diagonal` / `circular`）、`row_tree_width`、`column_tree_height`、`tree_colour`、`tree_linewidth` |
-| 预留（本阶段报错） | `row_km`、`column_km`（stage 7 / SIL-1427）、`annotation`（stage 3 / SIL-1430）、`legend` 非 bool（stage 5 / SIL-1426） |
+| 注释轨道（stage 3 起） | `annotation`（单个 `AnnotationTrack` 或它的序列；按轨道自身的 `side` 挂载，见 §5.5） |
+| 预留（本阶段报错） | `row_km`、`column_km`（stage 7 / SIL-1427）、`legend` 非 bool（stage 5 / SIL-1426） |
 
 行为口径（stage 2）：
 
@@ -167,6 +184,131 @@ tests/test_heatmap_single.py
 - **raster**：`use_raster=True` 走 `geom_raster`，`False` 走 `geom_tile`，`None` 按格子数 ≥ 2000 自动选 raster；切片内单行 / 单列的子图自动回落 tile（等距像素在单格上无法定尺寸）。
 - **标签 / 标题**：行列标签可放右 / 左、下 / 上并设旋转；总体 `row_title` / `column_title` 作为外侧条带 nesting 拼到网格外（不改变内部网格比例），旋转默认行 0°、列 90°；默认字号 10 pt / 12 pt。
 - **图例**：stage 2 只支持 `legend=None/True`（收集后的默认色标图例）与 `legend=False`（隐藏）；排布属 stage 5。
+
+### 5.5 stage 3 注释轨道的稳定 API 契约
+
+这一节是 **stage 3（SIL-1430）写死的公开面**，stage 4（SIL-1425，只拼注释与行
+对齐）与 stage 5（SIL-1426，图例排布）按它实现，不再改形态。
+
+#### 5.5.1 轨道对象
+
+`heatmap_annotation(data, *, type="simple", name=None, side="top", colors=None,
+size=None, labels=None, na_color="#DDDDDD", limits=None, legend=True, **kwargs)`
+返回不可变的 `AnnotationTrack`：
+
+| 字段 / 方法 | 含义 |
+| --- | --- |
+| `type` | 13 种轨道类型之一（`simple` / `points` / `lines` / `barplot` / `boxplot` / `histogram` / `density` / `text` / `numeric` / `image` / `block` / `empty` / `summary`） |
+| `name` | 轨道名；色标图例的标题 |
+| `side` | `top` / `bottom`（注释列）或 `left` / `right`（注释行） |
+| `axis` | 由 `side` 推出：`top` / `bottom` → `column`，`left` / `right` → `row` |
+| `size_pt` | 轨道厚度（pt，与 `ggheatmap()` 的 width / height 同单位）；默认值见 5.5.2 |
+| `n` | 轴位个数（列轨道的列数 / 行轨道的行数）；`empty` 为 `None`（不限） |
+| `values` | 归一后的数据：一维 float / object 数组，或 `(n, k)` float64（分布类），或图片源元组，或 `None`（empty） |
+| `numeric` / `levels` | 分类 / 数值信息；`simple` / `block` 用 `levels` 保持与主热图一样的 R `factor()` 水平序 |
+| `scale` | 轨道自己的 `fill` 标度（`simple` / `numeric` / `block`） |
+| `labels` | 调用方给的轴位标签（元数据，默认 `None`；长度必须等于 `n`） |
+| `legend` | 是否保留轨道图例 |
+| `plot` | 标准 `ggplot`；独立坐标系口径见 5.5.4 |
+| `with_size(size_pt)` | 改厚度并重编译 `.plot`，返回新轨道（会丢弃之前靠 `+` 追加的图层 / 主题修改） |
+| `with_side(side)` | 改挂载位置（同时换 `axis`）并重编译 `.plot`，返回新轨道（同上） |
+| `track + theme(...)` / `+ geom_*()` | 作用在 `.plot` 上，返回新轨道（原轨道不变） |
+
+`ggheatmap(annotation=...)` 接受：`None`、单个 `AnnotationTrack`、或
+`AnnotationTrack` 的序列（list / tuple / 生成器）。别的类型（包括 dict、裸
+`ggplot`）报 `HeatmapError`。
+
+#### 5.5.2 每条轨道接什么数据（`type` 契约）
+
+轴位 = 所注释轴上的一个位置：列轨道对应主热图的一列，行轨道对应一行。所有
+类型都接受可迭代数据（含 NaN / None 缺失）；`labels` 是可选轴位标签元数据。
+`(n, k)` 分布类允许不等长样本（按 NaN 补齐）。
+
+| `type` | 数据形态 | 可选关键字（拼错报 `HeatmapError`） | 默认厚度 pt | 渲染（标准 geom） |
+| --- | --- | --- | --- | --- |
+| `simple` | 一维序列，一个轴位一个值（数值走连续色标；字符串 / bool 走离散色标） | `colors`、`na_color`、`limits`（连续） | 14 | `geom_tile` |
+| `points` | 一维数值序列 | `point_size=1.5`、`colour="#333333"`、`alpha=1.0`、`limits` | 14 | `geom_point` |
+| `lines` | 一维数值序列（按轴序连成折线） | `colour`、`linewidth=0.5`、`points=False`、`point_size`、`limits` | 14 | `geom_path`（+ `geom_point`） |
+| `barplot` | 一维数值序列（从 `baseline` 起画矩形） | `fill="#BEBEBE"`、`colour=None`、`baseline=0.0`、`limits` | 20 | `geom_rect` |
+| `boxplot` | `(n, k)` 数值（每个轴位 k 个观测；可不等长） | `fill="#FFFFFF"`、`colour="#333333"`、`linewidth=0.5`、`width=0.6`、`coef=1.5`、`outlier_size=1.5`、`limits` | 20 | `geom_rect` + `geom_segment` + `geom_point`（type 7 分位 + 1.5×IQR 须线，与 `stat_boxplot` 同口径） |
+| `histogram` | `(n, k)` 数值 | `bins=10`、`fill`、`colour=None`、`height_fraction=0.9`、`normalize="global"\|"group"`、`limits` | 20 | `geom_rect`（每轴位一根直方条，沿值轴分箱、沿轴位中心对称展开频数） |
+| `density` | `(n, k)` 数值 | `fill`、`colour=None`、`linewidth=0.5`、`bw="nrd0"`、`adjust=1.0`、`n=64`、`height_fraction=0.9`、`limits` | 20 | `geom_polygon`（核密度走 `ggcore.stat_longtail` 的 R `stats::density()` 复刻） |
+| `text` | 一维序列（转字符串，缺失记 `""`） | `font_size=8.0`、`colour="#333333"`、`angle=0.0` | 14 | `geom_text` |
+| `numeric` | 一维数值序列（色块 + 数值文案） | `colors`、`na_color`、`format="{:.2f}"`、`font_size=8.0`、`text_colour`、`show_value=True`、`limits` | 14 | `geom_tile` + `geom_text` |
+| `image` | 图片源序列（路径 / bytes / `ggio.image.Image`；单个源按 `n=1`） | `interpolate=True` | 20 | `geom_image`（每个轴位一个图层，铺满该格） |
+| `block` | 一维分组序列（相邻同值合并成一个矩形块） | `colors`、`na_color`、`show_label=True`、`font_size=8.0`、`text_colour`、`border=None` | 14 | `geom_rect` + `geom_text`（`fill` 映射分组，图例按 `levels`） |
+| `empty` | 不接数据（必须是 `None`） | （无） | 8 | 空面板占位 |
+| `summary` | `(n, k)` 数值或一维数值（按 `group` 汇总） | `group=None\|"index"\|序列`、`stat="mean_sd"\|"mean"\|"median"\|"median_iqr"\|"count"`、`font_size=8.0`、`colour`、`digits=2`、`sep="\n"` | 20 | `geom_text`（描述统计文案；不做统计推断） |
+
+行为口径：
+
+- 轨道**不做聚类**；主热图的最终行列顺序（`row_order` / `column_order`）与
+  轴方向 limits 由 `ggheatmap(annotation=...)` 统一给出（默认聚类留给 stage 7）。
+- 轨道厚度方向的「数值轴」（`points` / `lines` / `barplot` / `boxplot` /
+  `histogram` / `density`）用数据值域当 limits：`points` / `lines` / `boxplot`
+  两端各留 5% 余量（常量数据 ±0.5）；`barplot` 强制包含 `baseline`；
+  `histogram` / `density` 用观测值域（`low..high`）；显式 `limits=(low, high)`
+  优先。其余类型的厚度方向是 `0..size_pt` 的分类带。
+- `histogram` / `density` 的频数 / 密度峰值按 `height_fraction × cell_span` 映射
+  到轴位带宽（列轨道的 `cell_span` 是格子宽、行轨道是格子高）；`normalize="global"`
+  下所有轴位共用一个全局峰值。
+- `simple` / `numeric` / `block` 的 `colors` / `na_color` 含义与 `ggheatmap` 一致
+  （dict / 颜色序列 / `Scale` / `color_ramp2()`）。
+- 每种类型只接受自己表里的关键字；未知参数报 `HeatmapError`，不静默忽略。
+
+#### 5.5.3 挂载位置与对齐
+
+- `ggheatmap(annotation=track 或 [tracks])`：每条轨道按自身 `side` 进入网格——
+  `top` / `bottom` 轨道占本体列范围的一行（与列切片对齐），`left` / `right`
+  轨道占本体行范围的一列（与行切片对齐）。同一侧多条轨道按**声明序由内向外**
+  排（第一条最贴近热图本体）。
+- 对齐规则（与主热图逐位一致）：轨道在轴方向的 limits = 同一切片的本体面板
+  limits（含切片 gap），轴位坐标 = `ggcore.layout.heatmap` 的 tile 中心；列/
+  行切分时每条轨道按切片各出一个面板，缝隙与本体切片一致。轨道 `n` 必须等于
+  主热图对应轴的轴位数（`nrow` / `ncol`），否则报 `HeatmapError`；`empty` 不限。
+- 轨道与本体共用同一个 `ggcore.composition` 网格，`PreparedHeatmap.cells` 里
+  的轨道格带 `kind="annotation_<side>"`、`track=<type>`、`track_name`、
+  `track_side` 与 `geom`。
+- 轨道图例只做到「**可被 `guides="collect"` / `guide_area()` 收集**」：
+  `simple` / `numeric` / `block` 的图例标题取轨道 `name`；热图外层网格把收集到
+  的图例放到顶层 guide-box；`set_guide_area(plot, "right" / "bottom" / ...)`
+  可把收集后的 guide-box 放进 guide area。多图例二维排布与 `guide_custom`
+  兜底留给 stage 5（SIL-1426），本阶段不铺开。
+- 返回的 `Patchwork` 可继续 `+ theme(...)`；轨道对象可 `+ theme(...)` /
+  `+ geom_*()`（作用在 `.plot` 上）。`legend=False` 关闭该轨道图例。
+
+#### 5.5.4 独立使用与 stage 4 的「只拼注释」载体
+
+每条轨道的 `.plot` 本身就是标准 `ggplot`，用**轴位索引坐标**：
+
+- 列轨道：`x = 0..n-1`（每格宽 1），`xlim = (-0.5, n-0.5)`；厚度方向
+  `ylim = (0, size_pt)`（数值轨道是数据值域）。
+- 行轨道：自顶向下 `y = n-1..0`，`ylim = (-0.5, n-0.5)`；厚度方向
+  `xlim = (0, size_pt)`（数值轨道是数据值域）。
+
+因此：
+
+- **只拼注释（stage 4）**：同一轴、同一 `n` 的多条轨道直接
+  `wrap_plots([t1.plot, t2.plot, ...], ncol=1, heights=[t.size_pt, ...], guides="collect")`
+  即可按索引逐位对齐；`labels` / `n` / `axis` 留在轨道对象上供 stage 4 排版。
+- `insert_left/right/top/bottom(data, track.plot, width=track.size_pt)`
+  （top/bottom 用 `height=track.size_pt`）是允许的载体形态：轨道 `.plot` 是标准
+  `ggplot`，宽度 / 高度权重就是轨道厚度（pt，与热图网格的权重同单位）。要按
+  主热图行列顺序对齐时优先用 `ggheatmap(annotation=...)`（内部按显示序重编译）。
+
+#### 5.5.5 本期验证口径与后置项
+
+- 几何：轨道格与本体格的切片 limits **逐位相等**（偏差 0.0 pt）；R 产物
+  `tests/fixtures/heatmap_cutree.json`（R 4.5.3 `hclust` + `cutree`）与
+  `examples/sil1209/refs/heatmap-pheatmap.csv`（R pheatmap 1.0.13 的 36 行 /
+  10 列叶序）用于锚定切分与顺序。
+- 像素：离散矩阵 + 顶部 simple 轨道渲染 PNG，按绝对网格坐标采样轨道格与本体格
+  中心，命中精确 RGB（`tests/test_heatmap_annotation.py`）；13 种类型逐个渲染成图。
+- **ComplexHeatmap 参考图对拍后置到 stage 8（SIL-1431）**：仓库当前
+  `pixi.lock` 里没有 `r-complexheatmap` / Bioconductor 参考环境（refs 线只到
+  aplot / pheatmap），新增 Bioconductor 环境会引入新依赖与整份锁文件变更，超出
+  stage 3 的 13 种轨道范围；stage 8 在本分支补参考环境后统一出 T2/T3 数字。
+- `horizon` / `zoom` / `link` / `textbox` 的后置原因登记在 §2。
 
 ## 6. 分支与合并约束（强制）
 
@@ -212,7 +354,7 @@ tests/test_heatmap_single.py
 | --- | --- | --- |
 | 1 | SIL-1428 | `gg4py-heatmap` 分支、本路线文档、`gg4py.heatmap` 模块骨架与导入 / 契约烟雾测试 |
 | 2 | SIL-1432 | 单热图核心（色标、标题、标签、顺序、尺寸、subset、树、切分与 gap）；已实现 `ggheatmap()` / `color_ramp2()` |
-| 3 | SIL-1430 | 注释轨道族 |
+| 3 | SIL-1430 | 注释轨道族（13 种类型、`AnnotationTrack` 契约、对齐与图例收集）；已实现 `heatmap_annotation()` |
 | 4 | SIL-1425 | 多热图拼接与行对齐 |
 | 5 | SIL-1426 | 图例与 guide 布局 |
 | 6 | SIL-1429 | 图层期装饰 |
