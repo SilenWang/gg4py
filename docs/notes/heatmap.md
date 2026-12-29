@@ -1,8 +1,9 @@
 # 复杂热图（`gg4py.heatmap`）：路线、边界与首期功能清单
 
 状态：stage 1 骨架（SIL-1428）、stage 2 单热图核心（SIL-1432）、stage 3 注释
-轨道（SIL-1430）与 stage 4 多热图拼接（SIL-1425）已落地。实现按 stage 5–8
-串行推进，所有改动只在 `gg4py-heatmap` 分支，详见 §6。
+轨道（SIL-1430）、stage 4 多热图拼接（SIL-1425）、stage 5 图例（SIL-1426）与
+stage 6 图层期装饰（SIL-1429）已落地。实现按 stage 7–8 串行推进，所有改动只在
+`gg4py-heatmap` 分支，详见 §6。
 
 来源：SIL-1423 调研与 SIL-1424 路线（用户于 2026-12-29 确认）。本文件是该路线的
 落盘版本；范围、计算边界、实现路线、分支约束、本期不做清单与首期功能清单以
@@ -125,12 +126,14 @@ src/gg4py/heatmap/
     _annotations.py # 注释轨道：AnnotationTrack、13 种轨道类型与面板编译
     _list.py        # 多热图拼接：共享行 / 列框架、顺序统一、只拼注释、尺寸权重
     _legend.py      # 图例归一与 guide 映射（stage 5：colourbar / legend / guide_custom）
+    _decorations.py # 图层期装饰（stage 6：标准 Layer 归一、data/cell/panel 坐标映射）
 docs/notes/heatmap.md
 tests/test_heatmap_skeleton.py
 tests/test_heatmap_single.py
 tests/test_heatmap_annotation.py
 tests/test_heatmap_list.py
 tests/test_heatmap_legend.py
+tests/test_heatmap_decoration.py
 ```
 
 后续阶段只在本包内增加模块（如矩阵准备、色标、树、切片、注释轨道、拼接、图例），
@@ -142,9 +145,9 @@ tests/test_heatmap_legend.py
 
 | 入口 | 签名约定 | 返回 | 所属阶段 |
 | --- | --- | --- | --- |
-| `ggheatmap(data, *, ..., legend=None)` | 单张热图的总入口；矩阵 / DataFrame-like 输入，关键字参数覆盖行列顺序、聚类、切分、标签、色标、尺寸、注释挂载、图例与主题；`legend=` 接受 bool / 方位字符串 / `Guide` / 选项 dict（见 §5.7） | 标准 `ggplot` 或 `Patchwork` | stage 2 已实现单热图核心；stage 3–5 扩展注释轨道 / 拼接 / 图例 |
-| `heatmap_annotation(data, *, type="simple", name=None, side="top", ..., legend=True)` | 单条注释轨道（`HeatmapAnnotation` 等价 helper）；`type` 取 simple / points / lines / barplot / boxplot / histogram / density / text / numeric / image / block / empty / summary；`name` 是默认图例标题，`legend=` 与 `ggheatmap` 同一套选项（见 §5.7） | `AnnotationTrack`（`.plot` 是标准 `ggplot`） | stage 3 已实现；stage 5 扩展轨道图例选项 |
-| `AnnotationTrack` | 轨道对象（`type` / `name` / `side` / `axis` / `size_pt` / `n` / `plot` 与 `with_size()` / `with_side()` / `+`）；见 §5.5 | 可挂到 `ggheatmap(annotation=...)` 或 `insert_*` | stage 3 已实现 |
+| `ggheatmap(data, *, ..., annotation=None, decorations=None, legend=None)` | 单张热图的总入口；矩阵 / DataFrame-like 输入，关键字参数覆盖行列顺序、聚类、切分、标签、色标、尺寸、注释挂载、图层期装饰、图例与主题；`decorations=` 接受标准 `Layer` / 选项 dict / 序列（见 §5.8），`legend=` 接受 bool / 方位字符串 / `Guide` / 选项 dict（见 §5.7） | 标准 `ggplot` 或 `Patchwork` | stage 2 已实现单热图核心；stage 3–6 扩展注释轨道 / 拼接 / 图例 / 装饰 |
+| `heatmap_annotation(data, *, type="simple", name=None, side="top", ..., legend=True, decorations=None)` | 单条注释轨道（`HeatmapAnnotation` 等价 helper）；`type` 取 simple / points / lines / barplot / boxplot / histogram / density / text / numeric / image / block / empty / summary；`name` 是默认图例标题，`legend=` 与 `ggheatmap` 同一套选项（见 §5.7），`decorations=` 与 `ggheatmap` 同一套装饰取值（见 §5.8） | `AnnotationTrack`（`.plot` 是标准 `ggplot`） | stage 3 已实现；stage 5 扩展轨道图例选项；stage 6 追加装饰入口 |
+| `AnnotationTrack` | 轨道对象（`type` / `name` / `side` / `axis` / `size_pt` / `n` / `decorations` / `plot` 与 `with_size()` / `with_side()` / `+`）；见 §5.5 / §5.8 | 可挂到 `ggheatmap(annotation=...)` 或 `insert_*` | stage 3 已实现；stage 6 追加 `decorations` |
 | `ggheatmap_list(*items, *, direction="horizontal", align_rows=True, widths=None, heights=None, guides=None, row_order=None, column_order=None)` | 多热图横向 / 纵向拼接、行对齐、只拼注释、尺寸权重；`guides=` 在 stage 4 模式下追加选项 dict（`mode` / `area` / `layout`），见 §5.7 | 标准 `Patchwork` | stage 4 已实现；stage 5 扩展多图例排布 |
 | `color_ramp2(colors, values=None, *, space="Lab", ...)` | `colorRamp2` 等价 helper，供 `ggheatmap(color=...)` 与注释轨道色标使用 | 标准 `ggcore.components.Scale`（`fill_gradientn`） | stage 2 已实现 |
 | `HeatmapError` | 非法输入 / 冲突参数的显式异常 | `ValueError` 子类 | stage 2 起 |
@@ -158,12 +161,13 @@ tests/test_heatmap_legend.py
 - `gg4py.heatmap` 不进入 `gg4py.__all__`，也不注册新的 `geom_*` / `stat_*` /
   `scale_*` 名字到注册表；需要自定义绘制时走 stage 6 的图层期 / 自定义 `Geom`
   约定。
-- stage 1–5 的公共入口均已落地；stage 6–8 若还有未实现入口，占位只抛
+- stage 1–6 的公共入口均已落地；stage 7–8 若还有未实现入口，占位只抛
   `NotImplementedError` 并指向本文件与对应 stage，不返回假对象；导入与契约由
   `tests/test_heatmap_skeleton.py` 守住。
 - 新增关键字参数保持 keyword-only，避免锁死位置参数；稳定参数的完整清单在
-  stage 2–5 实现时补进本节与 docstring（stage 4 见 §5.6，stage 5 见 §5.7）。
-  stage 5 不新增公共名字：`gg4py.heatmap.__all__` 与
+  stage 2–6 实现时补进本节与 docstring（stage 4 见 §5.6，stage 5 见 §5.7，
+  stage 6 见 §5.8）。stage 5 / stage 6 都不新增公共名字：
+  `gg4py.heatmap.__all__` 与
   `tests/test_heatmap_skeleton.py::EXPECTED_PUBLIC` 仍是同一组 6 个名字。
 
 ### 5.4 stage 2 单热图核心的稳定参数与边界
@@ -180,6 +184,7 @@ tests/test_heatmap_legend.py
 | 树 | `row_tree_style`、`column_tree_style`（`rectangular` / `diagonal` / `circular`）、`row_tree_width`、`column_tree_height`、`tree_colour`、`tree_linewidth` |
 | 注释轨道（stage 3 起） | `annotation`（单个 `AnnotationTrack` 或它的序列；按轨道自身的 `side` 挂载，见 §5.5） |
 | 图例（stage 5 起追加） | `legend`（bool / 方位字符串 / `Guide` / 选项 dict；见 §5.7） |
+| 装饰（stage 6 起追加） | `decorations`（标准 `Layer` / 选项 dict / 序列；见 §5.8） |
 | 预留（本阶段报错） | `row_km`、`column_km`（stage 7 / SIL-1427） |
 
 行为口径（stage 2）：
@@ -217,6 +222,7 @@ size=None, labels=None, na_color="#DDDDDD", limits=None, legend=True, **kwargs)`
 | `scale` | 轨道自己的 `fill` 标度（`simple` / `numeric` / `block`） |
 | `labels` | 调用方给的轴位标签（元数据，默认 `None`；长度必须等于 `n`） |
 | `legend` | 是否保留轨道图例；stage 5 起可为图例选项（方位 / `Guide` / dict，见 §5.7） |
+| `decorations` | 归一后的图层期装饰（stage 6 / §5.8；随轨道重编译与重排） |
 | `plot` | 标准 `ggplot`；独立坐标系口径见 5.5.4 |
 | `with_size(size_pt)` | 改厚度并重编译 `.plot`，返回新轨道（会丢弃之前靠 `+` 追加的图层 / 主题修改） |
 | `with_side(side)` | 改挂载位置（同时换 `axis`）并重编译 `.plot`，返回新轨道（同上） |
@@ -607,6 +613,163 @@ dict（`ggheatmap_list()` 的返回仍是标准 `Patchwork`）：
 - **热图里的轨道图例**（主图例关闭，`#654321`）：`784` 像素，包围盒
   `x=261..276, y=90..140`，中心 `(101, 67, 33)`。
 
+### 5.8 stage 6 图层期装饰的稳定参数与边界
+
+这一节是 **stage 6（SIL-1429）** 写死的图层期装饰公开面；不改 §5.4–§5.7 的
+形态，只在既有 `ggheatmap()` 与 `heatmap_annotation()` 上追加 keyword-only
+参数 `decorations=`。**不新增公共名字**：`gg4py.heatmap.__all__` 与
+`tests/test_heatmap_skeleton.py::EXPECTED_PUBLIC` 仍是同一组 6 个名字，
+`gg4py.__all__` 与注册表不变；装饰全部是既有标准 `Layer`，**不新增 layer
+类型、不改 IR / 渲染器 / 注册表语义**。
+
+#### 5.8.1 入口与参数表
+
+```text
+ggheatmap(data, *, ..., annotation=None, decorations=None, legend=None, ...)
+heatmap_annotation(data, *, type="simple", ..., legend=True, decorations=None, **kwargs)
+```
+
+`decorations=` 接受：`None`；单个标准 `Layer` / `LayerGroup`（来自
+`annotate()`、`geom_*()`、`annotation_raster()` 或自定义 `Geom` 的 `Layer`）；
+选项 dict；或它们的序列（嵌套序列会展开）。选项 dict 的全部键（keyword-only
+语义；未知键报 `HeatmapError`，不静默忽略）：
+
+| 键 | 稳定口径 |
+| --- | --- |
+| `layer` | **必需**。一个标准 `Layer` / `LayerGroup`，或它们的序列。`annotate()` / `geom_*()` / `annotation_raster()` 与自定义 `Geom` 都走这一条路径，不新造 layer 类型。 |
+| `coords` | 坐标约定：`"data"`（默认）/ `"cell"` / `"panel"`；口径见 5.8.2。 |
+| `slices` | 可省略。只把装饰追加到选中的切片面板：主热图给 `{"row": ..., "column": ...}`（值为 0 起的切片下标 int 或序列，键可省；不接受裸下标）；注释轨道给 int / 序列（沿轨道的轴）或单键 dict（`row` 轨道只能给 `row`、`column` 轨道只能给 `column`；给错轴报 `HeatmapError`）。 |
+
+`AnnotationTrack` 对象新增只读字段 `decorations`（归一后的装饰元组，默认
+空）；`with_size()` / `with_side()` 重编译 `.plot` 时保留它，挂到
+`ggheatmap(annotation=...)` 时随主热图的行列顺序与切片重编译。
+
+行为口径：
+
+- **图层期，不是 draw 后回调**：装饰在 helper 组装阶段用既有
+  `ggplot + layer` 追加到目标面板（本体或轨道），位于基础 geom / 标度之后；
+  不注册 layer、不改 IR 节点、不碰渲染器。**明确不复刻 ComplexHeatmap
+  `decorate_*` 的 draw 后追加当前视口语义**，也**不支持 `cell_fun` /
+  `layer_fun` 的绘制期闭包**；装饰在图层期 / 组装期一次完成，坐标是组装时
+  已确定的面板坐标。
+- **只改写标准位置美学**：`coords="cell"` / `"panel"` 会改写图层数据里的
+  `x` / `y` / `xmin` / `xmax` / `ymin` / `ymax` / `xend` / `yend`；非位置列
+  （`fill` / `colour` / `label` …）与图层参数原样保留。`coords="data"` 不改
+  写图层，原样追加。`coords="cell"` / `"panel"` 要求图层自带数据（`data=...`）
+  且位置列是数值列；没有数据或非数值报 `HeatmapError`。自定义 `Geom` 若使用
+  这些标准位置列即可按 cell / panel 坐标映射；用别的位置列时请走
+  `coords="data"` 自己换算。
+- **返回对象仍标准**：`ggheatmap()` / `ggheatmap_list()` 仍返回标准
+  `ggplot` / `Patchwork`，`+ theme()` / `+ guides()` 可继续改；装饰后的本体
+  面板与轨道 `.plot` 仍是标准 `ggplot`，`+ layer` / `+ theme()` 可继续改
+  （`track + layer` 仍返回 `AnnotationTrack`）。
+- 装饰图层的图例 / 映射按标准 `Layer` 语义处理；helper 不额外改写
+  `show.legend`。
+
+#### 5.8.2 坐标约定（data / cell / panel）
+
+| `coords` | 主热图本体 | 注释轨道 | 是否重排 / 切分跟随 |
+| --- | --- | --- | --- |
+| `"data"` | 本体面板原生数据坐标：`ggcore.layout.heatmap` 的全局 pt 坐标（含切片 gap，`x` 为列 tile 中心、`y` 为行 tile 中心） | §5.5.4 的独立坐标系：列轨道 `x=0..n-1`（轴位索引）、行轨道自顶向下 `y=n-1..0`，厚度轴是 `0..size_pt` 或数值值域 | 原样追加；切片靠 `coord_cartesian` 裁剪 |
+| `"cell"` | **输入序单元格编号**：`x` 是列号（0 起、自左向右），`y` 是行号（0 起、自上而下）；第 `k` 格占 `[k-0.5, k+0.5]` | 轴方向用**输入序轴位编号**（列轨道 `x` 为列号、行轨道 `y` 为行号，均自上/左起 0 起）；厚度方向仍用轨道的数据坐标（`0..size_pt` 或数值值域） | 按 `row_order` / `column_order` 与切片布局映射到全局 pt，**重排 / 切分 / 拼接后跟随原行列** |
+| `"panel"` | 每个本体切片面板的归一化 `[0, 1] × [0, 1]`（y 向上），按该面板的 `xlim` / `ylim` 映射 | 轨道面板的归一化 `[0, 1] × [0, 1]`（x 向右、y 向上），按轨道格/切片的 `xlim` / `ylim` 映射 | 每个被选中的切片面板各画一份；切分后随面板 limits 缩放 |
+
+cell 坐标的边界取法（与测试逐字对应）：第 `k` 格占据 `[k-0.5, k+0.5]`；
+`xmin` / `ymin` 是编号区间的下界（几何左沿 / 上沿，按 `floor(v+0.5)` 取格），
+`xmax` / `ymax` 是编号区间的上界（几何右沿 / 下沿，按 `ceil(v-0.5)` 取格），
+所以 `xmin=j-0.5, xmax=j+0.5` 正好覆盖第 `j` 格（不含格间 gap），跨格矩形
+则包含中间的完整 gap。行轨道 `coords="data"` 的 y 是几何 y 向上（`n-1..0`），
+helper 会先换回输入序行号再映射；行轨道的 `ymin` / `ymax` 按几何下沿 / 上沿
+取边界。`cell` / `panel` 坐标越界（cell 超出 `-0.5..n-0.5`、panel 超出
+`0..1`）报 `HeatmapError`。
+
+#### 5.8.3 与切分 / 拼接的对齐和边界
+
+- **重排**：`row_order` / `column_order`（含 `ggheatmap_list()` 统一顺序后的
+  重建）不改变 cell 坐标的“输入序”语义；helper 用 `row_order` /
+  `column_order` 的逆映射把源行号 / 列号落到新的显示位。
+- **切片**：`row_split` / `column_split` 后本体拆成多个 composition 子图。
+  cell 坐标 / data 坐标装饰按**全局 pt 坐标**追加到被选中的每个本体面板，
+  由各面板的 `coord_cartesian` 裁剪，只出现在它所属切片；panel 坐标装饰按
+  每个切片面板自己的 limits 映射后追加（`slices=` 可限定只画在其中几个）。
+  轨道上的装饰同样按主热图切片重编译：cell / data 坐标落在全局轨道坐标，
+  panel 坐标按轨道切片面板映射。
+- **拼接**：`ggheatmap_list()` 重建热图时保留 `decorations`（顺序统一 /
+  共享本体尺寸都重新映射 cell / panel 坐标）；`|` / `/` 直接拼接标准
+  `Patchwork` / `ggplot` 子图，装饰随各自面板一起缩放对齐；需要按行列身份
+  对齐用 `ggheatmap_list(align_rows=True)` 或把装饰挂在 `ggheatmap` 上再拼。
+- **边界**：不复刻 ComplexHeatmap `decorate_*` 的 draw 后追加语义；
+  `cell_fun` / `layer_fun` 的绘制期闭包**不支持**（要“按单元格画自定义内容”
+  请用标准 `Layer` 的 `coords="cell"` 在图层期声明，或在组装前后用既有
+  `geom_*` / 自定义 `Geom` 表达）。不新增 layer 类型、不改 IR / 渲染器 /
+  注册表；不新增公共名字。
+
+#### 5.8.4 参考图对拍口径与原因
+
+- **本 PR 不新增 Bioconductor / ComplexHeatmap 环境**（留给 stage 8 /
+  SIL-1431）：仓库 `pixi.lock` 没有 `r-complexheatmap` 及其 Bioconductor
+  依赖，新增会引入新依赖与整份锁文件变更，超出 stage 6 的装饰范围；stage 8
+  在本分支补参考环境后统一出 T2 / T3 对拍数字。
+- 装饰的几何 / 像素证据沿用 stage 3 / 4 / 5 口径，用仓库现有夹具与快照锚定：
+  `tests/fixtures/heatmap_cutree.json`（R 4.5.3 `hclust` + `cutree`）与
+  `examples/sil1209/refs/heatmap-pheatmap.csv`（R pheatmap 1.0.13 的 36 行 /
+  10 列叶序）锚定顺序 / 切分，装饰的绝对网格坐标与精确 RGB 由
+  `tests/test_heatmap_decoration.py` 逐位断言。
+
+#### 5.8.5 本阶段实测数字（`tests/test_heatmap_decoration.py`）
+
+几何（`PreparedHeatmap` / 装饰图层 `data` 列逐位断言）：
+
+- **重排跟随**：3×3 离散热图矩阵（`a` / `b` / `c`），`row_order=(2, 0, 1)`、
+  `column_order=(1, 2, 0)`；源 `row=2 / col=1` 落在显示第 0 行 / 第 0 列，
+  装饰 `xmin/xmax = 0.0 / 20.0`、`ymin/ymax = 60.0 / 40.0`，与 `ord_row=0,
+  ord_col=0` 的 tile 边界（`x 0..20`、`y 40..60`）逐值相等。
+- **重排 / 切分拼接后的面板坐标**：4×4 离散热图、`row_split` 两组 /
+  `column_split` 两组、本体 `100 pt`、`gap_pt=20`；`coords="panel"` 的
+  `0.4..0.6` 方块在四个切片面板上分别为
+  `(24.0, 36.0, 64.0, 76.0)`、`(76.0, 84.0, 64.0, 76.0)`、
+  `(24.0, 36.0, 16.0, 24.0)`、`(76.0, 84.0, 16.0, 24.0)`。
+- **切分对齐**：同一 4×4 切分图上，源 `row=1 / col=1` 的 cell 装饰
+  `xmin/xmax = 20.0 / 40.0`、`ymin/ymax = 80.0 / 60.0`；`slices={"row": 1,
+  "column": 1}` 时只有切片 `(1, 1)` 的本体面板带装饰层，源 `row=3 / col=3`
+  落在 `xmin/xmax = 80.0 / 100.0`、`ymin/ymax = 20.0 / 0.0`。
+- **轨道重排**：2×3 矩阵 + 顶部 3 轴位 simple 轨道（20 pt），
+  `column_order=(1, 0, 2)`；源列 1 的装饰独立 `.plot` 为 `x = 0.5..1.5`，
+  挂到热图重编译后为 `x = 0.0..20.0`（与本体 tile 对齐）。
+- **轨道切分**：4×4 + `row_split` 两行的左侧 4 轴位轨道，源 `row=2` 的装饰
+  在两个轨道切片格里都是 `ymin/ymax = 40.0 / 20.0`（全局坐标，只在所属切片
+  可见）。
+- **`ggheatmap_list()` 重建**：第一张热图（单位行序）+ 第二张
+  `row_order=(1, 0)` 且带 cell 装饰；合并后第二张重建为 `row_order=(0, 1)`，
+  源 `row=1` 的装饰 `xmin/xmax = 20.0 / 40.0`、`ymin/ymax = 20.0 / 0.0`。
+
+像素（`gg4py.ggsave` 按 pt→英寸渲染，72 dpi，绝对网格坐标采样；坐标取格子
+中心，避开交界抗锯齿像素）：
+
+- **主热图 `annotate()`**：2×2 离散热图（红 / 绿），源 `row=1 / col=1` 盖
+  `#0000FF`；4 个采样点 `(10, 30)` / `(30, 30)` / `(10, 10)` / `(30, 10)`
+  分别命中 `(255, 0, 0)` / `(0, 255, 0)` / `(0, 255, 0)` / `(0, 0, 255)`。
+- **主热图 `annotation_raster()`**：4×4 像素的洋红 PNG 铺在 2×2 热图的源 `row=1 / col=1`
+  上；采样 `(30, 10)` 命中 `(255, 0, 255)`。
+- **自定义 `Geom`**：`draw()` 返回的 12 pt 方块 grob 画在源 `row=0 / col=1`
+  的中心 `(30, 30)`，采样命中 `(255, 0, 255)`。
+- **切分后（4×4 / 4 in / `gap_pt=20`）**：cell 装饰与 panel 装饰分别在
+  `(30, 70)` 命中 `#FF00FF`；panel 坐标在四个面板中心 `(30, 70)`、`(80, 70)`、
+  `(30, 20)`、`(80, 20)` 全部命中 `(255, 0, 255)`。
+- **轨道重排**：2×3 矩阵 + 顶部轨道（60×60 pt）采样 `(10, 50)` 命中
+  `(255, 0, 255)`、`(30, 50)` 命中 `(255, 0, 0)`。
+- **轨道切分**：4×4 + 左侧轨道（60×100 pt）采样 `(10, 30)` 命中
+  `(255, 0, 255)`、`(10, 90)` 命中 `(255, 0, 0)`、`(10, 70)` 命中
+  `(0, 255, 0)`。
+- **`ggheatmap_list()`**：两张 2×2 横排（80×40 pt）采样 `(70, 10)` 命中
+  `(0, 0, 255)`、`(50, 10)` 命中 `(0, 255, 0)`、`(70, 30)` 命中 `(0, 255, 0)`。
+- **`|` 拼接**：2×2（底列标签，80×54 pt）采样 `(30, 24)` 命中
+  `(0, 0, 255)`、`(10, 24)` 命中 `(0, 255, 0)`、`(30, 44)` 命中 `(0, 255, 0)`、
+  `(70, 24)` 命中 `(255, 0, 0)`。
+- **`/` 拼接**：2×2（右行标签，54×80 pt）采样 `(30, 50)` 命中
+  `(0, 0, 255)`、`(10, 50)` 命中 `(0, 255, 0)`、`(30, 70)` 命中 `(0, 255, 0)`、
+  `(30, 10)` 命中 `(255, 0, 0)`。
+
 ## 6. 分支与合并约束（强制）
 
 - 全部实现、示例、文档与汇总只在独立分支 **`gg4py-heatmap`** 上进行；该分支
@@ -654,6 +817,6 @@ dict（`ggheatmap_list()` 的返回仍是标准 `Patchwork`）：
 | 3 | SIL-1430 | 注释轨道族（13 种类型、`AnnotationTrack` 契约、对齐与图例收集）；已实现 `heatmap_annotation()` |
 | 4 | SIL-1425 | 多热图拼接与行对齐（横 / 纵拼接、只拼注释、尺寸权重）；已实现 `ggheatmap_list()` |
 | 5 | SIL-1426 | 图例与 guide 布局；已实现 `ggheatmap(legend=...)` 非 bool、`AnnotationTrack(legend=/name=)` 与 `ggheatmap_list(guides=...)` 选项 |
-| 6 | SIL-1429 | 图层期装饰 |
+| 6 | SIL-1429 | 图层期装饰（`decorations=`：标准 `Layer` / `annotate()` / `geom_*()` / `annotation_raster()` / 自定义 `Geom`，data / cell / panel 坐标与切分 / 拼接对齐）；已实现 |
 | 7 | SIL-1427 | 计算 helper 与默认聚类接入 |
 | 8 | SIL-1431 | 验收与汇总（对拍、双端、IR 预算、示例文档） |

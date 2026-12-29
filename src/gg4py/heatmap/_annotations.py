@@ -42,6 +42,9 @@ from ggcore.stat_longtail import _compute_density
 from ggcore.theme import margin, theme
 from ggio.frame import to_column_table
 
+from ._decorations import DecorationSpec
+from ._decorations import apply_track_decorations as _apply_track_decorations
+from ._decorations import normalize_decorations as _normalize_decorations
 from ._errors import HeatmapError
 from ._legend import (
     LegendPlan,
@@ -273,6 +276,8 @@ class AnnotationTrack:
     legend_spec: LegendSpec | None = None
     #: 已落到具体 guide 的图例方案（stage 5；面板照它加 `guides()` / 主题）。
     legend_plan: LegendPlan | None = None
+    #: 归一后的图层期装饰（stage 6 / SIL-1429；随轨道重编译与重排）。
+    decorations: tuple[DecorationSpec, ...] = ()
 
     # -- 小工具 -----------------------------------------------------------
 
@@ -336,6 +341,7 @@ def make_track(
     na_color: str = "#DDDDDD",
     limits: Any = None,
     legend: bool = True,
+    decorations: Any = None,
     **kwargs: Any,
 ) -> AnnotationTrack:
     """`heatmap_annotation()` 的实现：校验输入并编译独立坐标系的 `.plot`。"""
@@ -349,6 +355,12 @@ def make_track(
     if name is not None and not isinstance(name, str):
         raise HeatmapError(f"name 必须是字符串，收到 {type(name).__name__}")
     legend_spec = resolve_legend(legend, owner="heatmap_annotation")
+    decoration_specs = _normalize_decorations(
+        decorations,
+        owner="heatmap_annotation",
+        target="track",
+        axis=SIDE_AXIS[side],
+    )
 
     options = _resolve_options(
         type,
@@ -395,6 +407,7 @@ def make_track(
         plot=None,
         legend_spec=legend_spec,
         legend_plan=legend_plan,
+        decorations=decoration_specs,
     )
     return replace(track, plot=_build_standalone(track))
 
@@ -794,7 +807,25 @@ def _build_standalone(track: AnnotationTrack) -> Any:
         axis_limits=axis_limits,
         cell_span=cell_span,
     )
-    return panel.plot
+    n = 1 if track.n is None else track.n
+    if track.axis == "column":
+        row_slice, column_slice = None, 0
+    else:
+        row_slice, column_slice = 0, None
+    return _apply_track_decorations(
+        panel.plot,
+        track.decorations,
+        axis=track.axis,
+        n=n,
+        order=range(n),
+        centres=centres,
+        lows=lows,
+        highs=highs,
+        axis_limits=axis_limits,
+        thickness_limits=value_limits if value_limits is not None else (0.0, float(track.size_pt)),
+        row_slice=row_slice,
+        column_slice=column_slice,
+    )
 
 
 # ---------------------------------------------------------------------------
