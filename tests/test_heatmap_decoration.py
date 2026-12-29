@@ -541,6 +541,67 @@ def test_track_decoration_follows_column_order_when_attached(tmp_path: Path) -> 
     assert png_pixel(image, 30.0, 50.0, width=60.0, height=60.0) == (255, 0, 0, 255)
 
 
+def test_track_data_coordinates_use_the_standalone_axis_indices(tmp_path: Path) -> None:
+    track = heatmap_annotation(
+        ["a", "b", "c"],
+        type="simple",
+        side="top",
+        colors=COLORS,
+        size=20.0,
+        legend=False,
+        decorations={
+            "layer": annotate(
+                "rect",
+                xmin=0.5,
+                xmax=1.5,
+                ymin=0.0,
+                ymax=20.0,
+                fill="#FF00FF",
+                colour=None,
+            ),
+            "coords": "data",
+        },
+    )
+    standalone = track.plot.layers[-1]
+    # §5.5.4 独立坐标系：列轨道 x 是输入序轴位索引 0..n-1。
+    assert layer_column(standalone, "xmin") == [0.5]
+    assert layer_column(standalone, "xmax") == [1.5]
+    assert layer_column(standalone, "ymin") == [0.0]
+    assert layer_column(standalone, "ymax") == [20.0]
+    prepared = build_heatmap(
+        np.asarray([["a", "b", "c"], ["c", "a", "b"]], dtype=object),
+        cluster_rows=False,
+        cluster_columns=False,
+        column_order=(1, 0, 2),
+        row_names=False,
+        column_names=False,
+        legend=False,
+        width=60.0,
+        height=40.0,
+        annotation=track,
+    )
+    assert prepared.column_order == (1, 0, 2)
+    attached = track_cells(prepared, "top")[0].plot.layers[-1]
+    # 源列 1 在显示序第 0 位：轴坐标按 column_order 映射为 x 0..20，厚度轴原样。
+    assert layer_column(attached, "xmin") == [0.0]
+    assert layer_column(attached, "xmax") == [20.0]
+    assert layer_column(attached, "ymin") == [0.0]
+    assert layer_column(attached, "ymax") == [20.0]
+    image = render(prepared.plot, tmp_path / "track-data.png", width_pt=60.0, height_pt=60.0)
+    assert png_pixel(image, 10.0, 50.0, width=60.0, height=60.0) == (255, 0, 255, 255)
+
+
+def test_track_decoration_without_layer_data_names_data_in_the_error() -> None:
+    with pytest.raises(HeatmapError, match="data=") as excinfo:
+        heatmap_annotation(
+            [1.0, 2.0],
+            type="points",
+            side="top",
+            decorations={"layer": geom_point(), "coords": "data"},
+        )
+    assert "coords='data'" not in str(excinfo.value)
+
+
 def test_row_track_decoration_follows_row_split(tmp_path: Path) -> None:
     track = heatmap_annotation(
         ["a", "b", "c", "d"],

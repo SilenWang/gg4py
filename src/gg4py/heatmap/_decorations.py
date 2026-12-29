@@ -265,8 +265,8 @@ def _map_layer(
         raise HeatmapError(f"decorations 里只能是 Layer / LayerGroup，收到 {type(layer).__name__}")
     if layer.data is None:
         raise HeatmapError(
-            "decorations 用 coords='cell' / 'panel' 时图层必须自带数据（data=...）；"
-            "没有数据的图层请用 coords='data'"
+            "decorations 的图层必须自带数据（data=...）：装饰在组装阶段按坐标约定"
+            "映射后追加到面板，不继承 plot 的映射数据"
         )
     table = to_column_table(layer.data)
     columns: dict[str, Any] = {}
