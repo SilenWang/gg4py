@@ -26,6 +26,10 @@ from typing import Any, Literal
 
 import numpy as np
 
+from ggcore.cluster import ClusterError
+from ggcore.cluster import dist as _cluster_dist
+from ggcore.cluster import hclust as _cluster_hclust
+from ggcore.cluster import kmeans as _cluster_kmeans
 from ggcore.components import Scale
 from ggcore.layout import assemble_table
 from ggcore.layout.heatmap import (
@@ -282,7 +286,6 @@ def build_heatmap(
     tracks = normalize_annotation(annotation)
     decoration_specs = _normalize_decorations(decorations, owner="ggheatmap", target="heatmap")
     _build_call["decorations"] = decoration_specs or None
-    _stage_gates(row_km=row_km, column_km=column_km)
     legend_spec = resolve_legend(legend, owner="ggheatmap")
     _validate_options(
         row_names=row_names,
@@ -311,18 +314,41 @@ def build_heatmap(
     column_text = _resolve_labels(column_labels, source.column_labels, "column_labels")
     source = replace(source, row_labels=row_text, column_labels=column_text)
 
-    row_tree, row_explicit = _resolve_axis(cluster_rows, row_order, source.row_labels, "row")
+    row_tree, row_explicit = _resolve_axis(
+        cluster_rows,
+        row_order,
+        source.row_labels,
+        "row",
+        values=source.values,
+        km=row_km,
+        split=row_split,
+    )
     column_tree, column_explicit = _resolve_axis(
-        cluster_columns, column_order, source.column_labels, "column"
+        cluster_columns,
+        column_order,
+        source.column_labels,
+        "column",
+        values=source.values.T,
+        km=column_km,
+        split=column_split,
     )
     _check_tree_size(row_tree, source.nrow, "row")
     _check_tree_size(column_tree, source.ncol, "column")
 
-    row_plan = _resolve_split(
-        row_split, source.row_labels, "row", tree_present=row_tree is not None
+    row_plan = (
+        _km_plan(source.values, row_km, "row")
+        if row_km is not None
+        else _resolve_split(row_split, source.row_labels, "row", tree_present=row_tree is not None)
     )
-    column_plan = _resolve_split(
-        column_split, source.column_labels, "column", tree_present=column_tree is not None
+    column_plan = (
+        _km_plan(source.values.T, column_km, "column")
+        if column_km is not None
+        else _resolve_split(
+            column_split,
+            source.column_labels,
+            "column",
+            tree_present=column_tree is not None,
+        )
     )
 
     if row_tree is None:
@@ -588,18 +614,6 @@ def _reject_unknown(kwargs: Mapping[str, Any]) -> None:
         raise HeatmapError(f"ggheatmap() 不认识的参数：{names}")
 
 
-def _stage_gates(
-    *,
-    row_km: int | None,
-    column_km: int | None,
-) -> None:
-    if row_km is not None or column_km is not None:
-        raise NotImplementedError(
-            "ggheatmap(row_km=/column_km=) 的默认聚类在 stage 7（SIL-1427）接入；"
-            "本阶段请传入预计算 linkage / order / 分组（docs/notes/heatmap.md）"
-        )
-
-
 def _validate_options(**options: Any) -> None:
     for name in ("row_names", "column_names", "border"):
         if not isinstance(options[name], bool):
@@ -677,17 +691,45 @@ def _resolve_axis(
     order: Any,
     labels: Sequence[str],
     axis: str,
+    *,
+    values: np.ndarray,
+    km: Any = None,
+    split: Any = None,
 ) -> tuple[Tree | None, tuple[int, ...] | None]:
+    """解析一个方向的「树 / 显式顺序 / k-means 分组」三选一。
+
+    ``values`` 是**观测矩阵**（行方向是矩阵本身，列方向是转置），默认聚类在
+    这里现算：``hclust(dist(values))``，即 R 4.5.3 的默认 ``euclidean`` +
+    ``complete``。只有 1 个观测时不画树（无法聚类），直接自然顺序。
+
+    ``km`` 给出时该方向改为 k-means 分组切片：不画整体树，行 / 列在切片内
+    保持输入序；与显式顺序、调用方分组、linkage / Tree 都不兼容（两套分组
+    口径不能并存），冲突显式报错。
+    """
     axis_name = "row" if axis == "row" else "column"
     explicit = resolve_order(order, labels, axis_name)
+    if km is not None:
+        _validate_km(km, int(values.shape[0]), f"{axis_name}_km")
+        if split is not None:
+            raise HeatmapError(
+                f"{axis_name}_km 与 {axis_name}_split 不能同时给；"
+                "k-means 分组本身就是切片（docs/notes/heatmap.md §5.9）"
+            )
+        if explicit is not None:
+            raise HeatmapError(
+                f"{axis_name}_km 与 {axis_name}_order 不能同时给；"
+                "k-means 会自己决定切片顺序（docs/notes/heatmap.md §5.9）"
+            )
+        if cluster is not None and not isinstance(cluster, (bool, np.bool_)):
+            raise HeatmapError(
+                f"{axis_name}_km 与调用方传入的 linkage / Tree 不能同时给；"
+                "默认聚类与预计算入口只保留一个"
+            )
+        return None, None
     if isinstance(cluster, (bool, np.bool_)):
         if cluster:
             if explicit is None:
-                raise HeatmapError(
-                    f"cluster_{axis_name}s=True 的默认聚类由 stage 7（SIL-1427）接入；"
-                    f"本阶段请传入预计算 linkage / Tree，或显式 {axis_name}_order，"
-                    f"或设 cluster_{axis_name}s=False（docs/notes/heatmap.md）"
-                )
+                return _default_tree(values, axis_name), None
             return None, explicit
         return None, explicit
     if cluster is None:
@@ -699,6 +741,51 @@ def _resolve_axis(
             "两者只保留一个（显式顺序请设 cluster_* = False）"
         )
     return tree, None
+
+
+def _default_tree(observations: np.ndarray, axis_name: str) -> Tree | None:
+    """默认聚类：``hclust(dist(observations), method="complete")``（R 默认口径）。"""
+    if observations.shape[0] < 2:
+        # 单个观测无法聚类：与 pheatmap 的「一行/一列」退化面一致——不画树、
+        # 用自然顺序，而不是让默认的 cluster_*=True 在退化输入上报错。
+        return None
+    distances = _cluster_dist(observations, "euclidean")
+    if not np.all(np.isfinite(distances)):
+        raise HeatmapError(
+            f"{axis_name} 默认聚类需要有限的矩阵值（某对观测没有共同的有效坐标，如全缺失行）；"
+            "请先处理缺失值、传入预计算 linkage / Tree，"
+            f"或设 cluster_{axis_name}s=False（docs/notes/heatmap.md §5.9）"
+        )
+    try:
+        result = _cluster_hclust(distances, "complete")
+    except ClusterError as exc:  # pragma: no cover - 距离已校验，防御性兜底
+        raise HeatmapError(f"{axis_name} 默认聚类失败：{exc}") from exc
+    return tree_from_hclust(result["merge"], result["height"])
+
+
+def _validate_km(km: Any, n: int, name: str) -> int:
+    if isinstance(km, (bool, np.bool_)) or not isinstance(km, (int, np.integer)):
+        raise HeatmapError(f"{name} 必须是正整数（簇数），收到 {km!r}")
+    clusters = int(km)
+    if not 1 <= clusters <= n:
+        raise HeatmapError(f"{name} 必须在 1..{n} 之间，收到 {clusters}")
+    return clusters
+
+
+def _km_plan(observations: np.ndarray, km: Any, axis: str) -> _SplitPlan:
+    """k-means 分组 → 切片计划（切片名 ``Cluster 1..k``，与 cutree 同口径）。"""
+    axis_name = "row" if axis == "row" else "column"
+    clusters = _validate_km(km, int(observations.shape[0]), f"{axis_name}_km")
+    try:
+        result = _cluster_kmeans(observations, clusters, seed=0)
+    except ClusterError as exc:
+        raise HeatmapError(f"{axis_name}_km 失败：{exc}") from exc
+    labels = np.asarray(result["cluster"], dtype=np.int64)
+    groups = tuple(
+        (f"Cluster {cluster}", tuple(int(index) for index in np.flatnonzero(labels == cluster)))
+        for cluster in range(1, clusters + 1)
+    )
+    return _SplitPlan("groups", groups=groups)
 
 
 def _tree_from_argument(value: Any, axis: str) -> Tree:
@@ -757,8 +844,9 @@ def _resolve_split(
             raise HeatmapError(f"{axis}_split 的 k 必须在 1..{n}，收到 {k}")
         if not tree_present:
             raise HeatmapError(
-                f"{axis}_split={k} 需要调用方传入 linkage / Tree；"
-                "没有树时请给分组序列（stage 2 不做默认聚类，见 docs/notes/heatmap.md）"
+                f"{axis}_split={k} 需要调用方传入 linkage / Tree"
+                "（或设 cluster_*=True 现算默认聚类）；"
+                "没有树时请给分组序列（见 docs/notes/heatmap.md §5.9）"
             )
         return _SplitPlan("k", k=k)
     if isinstance(split, (float, np.floating)):
@@ -767,8 +855,9 @@ def _resolve_split(
             raise HeatmapError(f"{axis}_split 的高度必须是有限数值，收到 {split!r}")
         if not tree_present:
             raise HeatmapError(
-                f"{axis}_split={h} 需要调用方传入 linkage / Tree；"
-                "没有树时请给分组序列（stage 2 不做默认聚类，见 docs/notes/heatmap.md）"
+                f"{axis}_split={h} 需要调用方传入 linkage / Tree"
+                "（或设 cluster_*=True 现算默认聚类）；"
+                "没有树时请给分组序列（见 docs/notes/heatmap.md §5.9）"
             )
         return _SplitPlan("h", h=h)
     if isinstance(split, Mapping):
@@ -776,7 +865,7 @@ def _resolve_split(
             raise HeatmapError(
                 f"{axis}_split 按调用方分组在有树时本阶段不支持；"
                 "请用 k / h 切分，或设 cluster_* = False 后按分组切分"
-                "（stage 2 边界见 docs/notes/heatmap.md）"
+                "（见 docs/notes/heatmap.md §5.4 / §5.9）"
             )
         groups: list[tuple[str, tuple[int, ...]]] = []
         seen_names: set[str] = set()
@@ -801,7 +890,7 @@ def _resolve_split(
             raise HeatmapError(
                 f"{axis}_split 按调用方分组在有树时本阶段不支持；"
                 "请用 k / h 切分，或设 cluster_* = False 后按分组切分"
-                "（stage 2 边界见 docs/notes/heatmap.md）"
+                "（见 docs/notes/heatmap.md §5.4 / §5.9）"
             )
         groups = []
         for index, selector in enumerate(items, start=1):
@@ -812,7 +901,7 @@ def _resolve_split(
         raise HeatmapError(
             f"{axis}_split 按调用方分组在有树时本阶段不支持；"
             "请用 k / h 切分，或设 cluster_* = False 后按分组切分"
-            "（stage 2 边界见 docs/notes/heatmap.md）"
+            "（见 docs/notes/heatmap.md §5.4 / §5.9）"
         )
     if len(items) != n:
         raise HeatmapError(

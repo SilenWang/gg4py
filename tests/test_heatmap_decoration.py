@@ -179,13 +179,19 @@ def test_decorations_are_keyword_only_and_add_no_public_names() -> None:
         parameters = inspect.signature(getattr(gg4py.heatmap, name)).parameters
         assert "decorations" in parameters, name
         assert parameters["decorations"].kind is inspect.Parameter.KEYWORD_ONLY
+    # stage 7（SIL-1427）追加计算 helper 的四个公开名字（同一个惰性子命名空间，
+    # 仍不进 `gg4py.__all__`）。
     assert tuple(gg4py.heatmap.__all__) == (
         "AnnotationTrack",
         "HeatmapError",
         "color_ramp2",
+        "cutree",
+        "dist",
         "ggheatmap",
         "ggheatmap_list",
+        "hclust",
         "heatmap_annotation",
+        "kmeans",
     )
     for forbidden in ("decorate", "heatmap_decorate", "Decoration", "decorations"):
         assert forbidden not in gg4py.__all__

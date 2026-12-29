@@ -321,10 +321,12 @@ def test_subset_and_order_errors() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_default_clustering_waits_for_stage7_and_explicit_order_wins() -> None:
-    with pytest.raises(HeatmapError, match="SIL-1427"):
-        build_heatmap(MATRIX, cluster_columns=False)
-    # 显式顺序时 cluster_*=True 不再要求 linkage（顺序优先，不画树）。
+def test_default_clustering_uses_r_stats_and_explicit_order_wins() -> None:
+    # stage 7（SIL-1427）已接入默认聚类：cluster_rows=True 现算 hclust(dist(x))。
+    clustered = build_heatmap(MATRIX, cluster_columns=False)
+    assert clustered.row_tree is not None
+    assert sorted(clustered.row_order) == [0, 1, 2, 3]
+    # 显式顺序仍然优先（不画树）。
     prepared = build_heatmap(MATRIX, row_order=[3, 2, 1, 0], cluster_columns=False)
     assert prepared.row_order == (3, 2, 1, 0)
     assert prepared.row_tree is None
@@ -348,8 +350,9 @@ def test_tree_and_explicit_order_conflict_and_size_mismatch() -> None:
 
 
 def test_stage_gated_parameters_point_at_their_issues() -> None:
-    with pytest.raises(NotImplementedError, match="SIL-1427"):
-        build_heatmap(MATRIX, row_km=2, cluster_rows=False, cluster_columns=False)
+    # stage 7（SIL-1427）已实现 row_km / column_km：k-means 切片（见 tests/test_cluster.py）。
+    km = build_heatmap(MATRIX, row_km=2, cluster_rows=False, cluster_columns=False)
+    assert [slice_.name for slice_ in km.row_slices] == ["Cluster 1", "Cluster 2"]
     # stage 3（SIL-1430）已实现 annotation：非轨道输入报 HeatmapError。
     with pytest.raises(HeatmapError, match="AnnotationTrack"):
         build_heatmap(MATRIX, annotation=object(), cluster_rows=False, cluster_columns=False)
