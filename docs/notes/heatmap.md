@@ -124,11 +124,13 @@ src/gg4py/heatmap/
     _single.py      # 单热图核心：layout/heatmap 坐标 + composition 子图拼版
     _annotations.py # 注释轨道：AnnotationTrack、13 种轨道类型与面板编译
     _list.py        # 多热图拼接：共享行 / 列框架、顺序统一、只拼注释、尺寸权重
+    _legend.py      # 图例归一与 guide 映射（stage 5：colourbar / legend / guide_custom）
 docs/notes/heatmap.md
 tests/test_heatmap_skeleton.py
 tests/test_heatmap_single.py
 tests/test_heatmap_annotation.py
 tests/test_heatmap_list.py
+tests/test_heatmap_legend.py
 ```
 
 后续阶段只在本包内增加模块（如矩阵准备、色标、树、切片、注释轨道、拼接、图例），
@@ -140,10 +142,10 @@ tests/test_heatmap_list.py
 
 | 入口 | 签名约定 | 返回 | 所属阶段 |
 | --- | --- | --- | --- |
-| `ggheatmap(data, *, ...)` | 单张热图的总入口；矩阵 / DataFrame-like 输入，关键字参数覆盖行列顺序、聚类、切分、标签、色标、尺寸、注释挂载、图例与主题 | 标准 `ggplot` 或 `Patchwork` | stage 2 已实现单热图核心（stage 3+ 扩展可选组件） |
-| `heatmap_annotation(data, *, type="simple", name=None, side="top", ...)` | 单条注释轨道（`HeatmapAnnotation` 等价 helper）；`type` 取 simple / points / lines / barplot / boxplot / histogram / density / text / numeric / image / block / empty / summary | `AnnotationTrack`（`.plot` 是标准 `ggplot`） | stage 3 已实现 |
+| `ggheatmap(data, *, ..., legend=None)` | 单张热图的总入口；矩阵 / DataFrame-like 输入，关键字参数覆盖行列顺序、聚类、切分、标签、色标、尺寸、注释挂载、图例与主题；`legend=` 接受 bool / 方位字符串 / `Guide` / 选项 dict（见 §5.7） | 标准 `ggplot` 或 `Patchwork` | stage 2 已实现单热图核心；stage 3–5 扩展注释轨道 / 拼接 / 图例 |
+| `heatmap_annotation(data, *, type="simple", name=None, side="top", ..., legend=True)` | 单条注释轨道（`HeatmapAnnotation` 等价 helper）；`type` 取 simple / points / lines / barplot / boxplot / histogram / density / text / numeric / image / block / empty / summary；`name` 是默认图例标题，`legend=` 与 `ggheatmap` 同一套选项（见 §5.7） | `AnnotationTrack`（`.plot` 是标准 `ggplot`） | stage 3 已实现；stage 5 扩展轨道图例选项 |
 | `AnnotationTrack` | 轨道对象（`type` / `name` / `side` / `axis` / `size_pt` / `n` / `plot` 与 `with_size()` / `with_side()` / `+`）；见 §5.5 | 可挂到 `ggheatmap(annotation=...)` 或 `insert_*` | stage 3 已实现 |
-| `ggheatmap_list(*items, *, direction="horizontal", align_rows=True, widths=None, heights=None, guides=None, row_order=None, column_order=None)` | 多热图横向 / 纵向拼接、行对齐、只拼注释、尺寸权重；稳定参数表见 §5.6 | 标准 `Patchwork` | stage 4 已实现 |
+| `ggheatmap_list(*items, *, direction="horizontal", align_rows=True, widths=None, heights=None, guides=None, row_order=None, column_order=None)` | 多热图横向 / 纵向拼接、行对齐、只拼注释、尺寸权重；`guides=` 在 stage 4 模式下追加选项 dict（`mode` / `area` / `layout`），见 §5.7 | 标准 `Patchwork` | stage 4 已实现；stage 5 扩展多图例排布 |
 | `color_ramp2(colors, values=None, *, space="Lab", ...)` | `colorRamp2` 等价 helper，供 `ggheatmap(color=...)` 与注释轨道色标使用 | 标准 `ggcore.components.Scale`（`fill_gradientn`） | stage 2 已实现 |
 | `HeatmapError` | 非法输入 / 冲突参数的显式异常 | `ValueError` 子类 | stage 2 起 |
 
@@ -156,11 +158,13 @@ tests/test_heatmap_list.py
 - `gg4py.heatmap` 不进入 `gg4py.__all__`，也不注册新的 `geom_*` / `stat_*` /
   `scale_*` 名字到注册表；需要自定义绘制时走 stage 6 的图层期 / 自定义 `Geom`
   约定。
-- stage 1–4 的公共入口均已落地；stage 5–8 若还有未实现入口，占位只抛
+- stage 1–5 的公共入口均已落地；stage 6–8 若还有未实现入口，占位只抛
   `NotImplementedError` 并指向本文件与对应 stage，不返回假对象；导入与契约由
   `tests/test_heatmap_skeleton.py` 守住。
 - 新增关键字参数保持 keyword-only，避免锁死位置参数；稳定参数的完整清单在
-  stage 2–5 实现时补进本节与 docstring（stage 4 见 §5.6）。
+  stage 2–5 实现时补进本节与 docstring（stage 4 见 §5.6，stage 5 见 §5.7）。
+  stage 5 不新增公共名字：`gg4py.heatmap.__all__` 与
+  `tests/test_heatmap_skeleton.py::EXPECTED_PUBLIC` 仍是同一组 6 个名字。
 
 ### 5.4 stage 2 单热图核心的稳定参数与边界
 
@@ -175,7 +179,8 @@ tests/test_heatmap_list.py
 | 尺寸 / raster | `width`、`height`（**热图本体** pt，与 `ggcore.layout.heatmap` 同单位）、`cell_size`、`use_raster` |
 | 树 | `row_tree_style`、`column_tree_style`（`rectangular` / `diagonal` / `circular`）、`row_tree_width`、`column_tree_height`、`tree_colour`、`tree_linewidth` |
 | 注释轨道（stage 3 起） | `annotation`（单个 `AnnotationTrack` 或它的序列；按轨道自身的 `side` 挂载，见 §5.5） |
-| 预留（本阶段报错） | `row_km`、`column_km`（stage 7 / SIL-1427）、`legend` 非 bool（stage 5 / SIL-1426） |
+| 图例（stage 5 起追加） | `legend`（bool / 方位字符串 / `Guide` / 选项 dict；见 §5.7） |
+| 预留（本阶段报错） | `row_km`、`column_km`（stage 7 / SIL-1427） |
 
 行为口径（stage 2）：
 
@@ -186,7 +191,7 @@ tests/test_heatmap_list.py
 - **对齐与拼版**：每个子图的 `coord_cartesian` 范围与它在 composition 网格里的宽度 / 高度权重取同一段 pt 数（含 gap）；`theme_void()` + 零 panel margin + `guides="collect"` 让 panel 恰好占满格子，同一行 / 列的 body / 树 / 标签子图严格对齐。`border=True` 在每个切片本体四周画 4 条 `geom_segment` 边框。
 - **raster**：`use_raster=True` 走 `geom_raster`，`False` 走 `geom_tile`，`None` 按格子数 ≥ 2000 自动选 raster；切片内单行 / 单列的子图自动回落 tile（等距像素在单格上无法定尺寸）。
 - **标签 / 标题**：行列标签可放右 / 左、下 / 上并设旋转；总体 `row_title` / `column_title` 作为外侧条带 nesting 拼到网格外（不改变内部网格比例），旋转默认行 0°、列 90°；默认字号 10 pt / 12 pt。
-- **图例**：stage 2 只支持 `legend=None/True`（收集后的默认色标图例）与 `legend=False`（隐藏）；排布属 stage 5。
+- **图例**：stage 2 支持 `legend=None/True`（收集后的默认色标图例）与 `legend=False`（隐藏）；stage 5 追加非 bool 形态（方位 / `Guide` / 选项 dict、多图例二维排布与 `guide_custom` 兜底），见 §5.7。
 
 ### 5.5 stage 3 注释轨道的稳定 API 契约
 
@@ -211,7 +216,7 @@ size=None, labels=None, na_color="#DDDDDD", limits=None, legend=True, **kwargs)`
 | `numeric` / `levels` | 分类 / 数值信息；`simple` / `block` 用 `levels` 保持与主热图一样的 R `factor()` 水平序 |
 | `scale` | 轨道自己的 `fill` 标度（`simple` / `numeric` / `block`） |
 | `labels` | 调用方给的轴位标签（元数据，默认 `None`；长度必须等于 `n`） |
-| `legend` | 是否保留轨道图例 |
+| `legend` | 是否保留轨道图例；stage 5 起可为图例选项（方位 / `Guide` / dict，见 §5.7） |
 | `plot` | 标准 `ggplot`；独立坐标系口径见 5.5.4 |
 | `with_size(size_pt)` | 改厚度并重编译 `.plot`，返回新轨道（会丢弃之前靠 `+` 追加的图层 / 主题修改） |
 | `with_side(side)` | 改挂载位置（同时换 `axis`）并重编译 `.plot`，返回新轨道（同上） |
@@ -275,8 +280,8 @@ size=None, labels=None, na_color="#DDDDDD", limits=None, legend=True, **kwargs)`
 - 轨道图例只做到「**可被 `guides="collect"` / `guide_area()` 收集**」：
   `simple` / `numeric` / `block` 的图例标题取轨道 `name`；热图外层网格把收集到
   的图例放到顶层 guide-box；`set_guide_area(plot, "right" / "bottom" / ...)`
-  可把收集后的 guide-box 放进 guide area。多图例二维排布与 `guide_custom`
-  兜底留给 stage 5（SIL-1426），本阶段不铺开。
+  可把收集后的 guide-box 放进 guide area。stage 5（SIL-1426）在其上追加轨道
+  图例选项、二维排布与 `guide_custom` 兜底，见 §5.7（不改本节形态）。
 - 返回的 `Patchwork` 可继续 `+ theme(...)`；轨道对象可 `+ theme(...)` /
   `+ geom_*()`（作用在 `.plot` 上）。`legend=False` 关闭该轨道图例。
 
@@ -417,7 +422,8 @@ width_pt = text_width_cm(label, label_size, default_metrics()) * 72.0 / 2.54
 
 - 图例本阶段只做到 **`guides="collect"` 可收集**（`ggheatmap_list()` 默认
   `guides=None → "collect"`）；多图例二维排布、`guide_area` 的具体位置与
-  `guide_custom` 兜底留给 stage 5（SIL-1426），本节不展开。
+  `guide_custom` 兜底在 stage 5（SIL-1426）以**追加**方式接入，见 §5.7，
+  本节形态不变。
 - **本 PR 不新增 Bioconductor / ComplexHeatmap 参考环境**（留给 stage 8 /
   SIL-1431）：仓库现有 `pixi.lock` 里没有 `r-complexheatmap` 及其 Bioconductor
   依赖，新增环境会引入新依赖与整份锁文件变更，超出 stage 4 的拼接 / 对齐范围；
@@ -461,6 +467,144 @@ width_pt = text_width_cm(label, label_size, default_metrics()) * 72.0 / 2.54
   全部命中精确 RGB：`(255, 0, 0)` / `(0, 255, 0)` / `(0, 0, 255)`。
 - **只拼注释**：3 轴位列轨道按 `heights=(14.0, 20.0)` 堆叠、行轨道按
   `widths=(20.0, 18.0)` 并排；`guides="collect"` 可被 `set_guide_area()` 使用。
+
+### 5.7 stage 5 图例的稳定参数与边界
+
+这一节是 **stage 5（SIL-1426）** 写死的图例公开面；不改 §5.4–§5.6 的形态，只在
+既有 `legend` / `guides` 参数上追加可取值。**不新增公共名字**（`gg4py.heatmap.__all__`
+仍是 `AnnotationTrack` / `HeatmapError` / `color_ramp2` / `ggheatmap` /
+`ggheatmap_list` / `heatmap_annotation`），也**不新造 guide 体系**：所有图例都落到
+`src/ggcore/guide.py` 的 `guide_colourbar()` / `guide_legend()` / `guide_custom()`。
+
+#### 5.7.1 统一图例选项（`ggheatmap(legend=...)` 与 `AnnotationTrack(legend=...)`）
+
+`ggheatmap` 与 `heatmap_annotation` 的 `legend=` 接受同一套取值：
+
+| 取值 | 稳定口径 |
+| --- | --- |
+| `None` / `True` | 默认图例：连续色标 → `guide_colourbar()`，离散色标 → `guide_legend()`；方位默认 `right` |
+| `False` | 不画图例（同 `"none"` / `guide_none()`） |
+| `"right"` / `"left"` / `"top"` / `"bottom"` / `"none"` | 方位；`"none"` 关闭。`top` / `bottom` 默认横排，`left` / `right` 默认竖排 |
+| `Guide` | `guide_colourbar()` / `guide_legend()` / `guide_bins()` / `guide_coloursteps()` / `guide_custom()` / `guide_none()` 原样接入 |
+| 选项 dict | 只接受下表键；未知键报 `HeatmapError` |
+
+选项 dict 的稳定键（全部可选，keyword-only 语义）：
+
+| 键 | 口径 |
+| --- | --- |
+| `position` | `right`（默认）/ `left` / `top` / `bottom` / `none` |
+| `direction` | `horizontal` / `vertical`；不写时按方位默认（`top` / `bottom` → 横排，`left` / `right` → 竖排） |
+| `title` | 字符串或 `None`（`None` 去掉标题）；不写时沿用默认标题（热图是映射列名，轨道优先 `name`） |
+| `guide` | `Guide` 实现，或名字 `legend` / `colourbar` / `bins` / `coloursteps` / `none`；与 `custom` 互斥 |
+| `custom` | `guide_custom()` 或 grob（内部包成 `guide_custom()`）；用于现有 guide 覆盖不到的自定义 / 组合 / 轨道图例兜底 |
+| `ticks` | `bool`，只与 `guide_colourbar` / 连续色标一起用 |
+| `nbin` | `int >= 2`，只与 `guide_colourbar` / 连续色标一起用 |
+| `breaks` | 连续色标的刻度序列（写入已有 `Scale.params["breaks"]`）；离散热图不接受（键来自离散水平） |
+| `labels` | 刻度标签：连续时长度必须等于 `breaks`；离散时长度必须等于水平数（写入 `Scale.params["labels"]`） |
+
+行为口径：
+
+- **连续 / 离散默认映射**：连续（`fill_gradientn`）默认 `guide_colourbar`；离散
+  （`fill_manual`）默认 `guide_legend`。对离散色标显式给 `guide_colourbar()` 报
+  `HeatmapError`；对离散给 `ticks` / `nbin` 报 `HeatmapError`。
+- **标题 / 刻度**：`title` 写进 guide 的 `title`；`breaks` / `labels` 写进既有
+  `Scale.params`，不新建标度类型。`name` 仍是 `heatmap_annotation()` 的默认图例
+  标题，显式 `legend={"title": ...}` 优先。
+- **横纵方向**：`position` 写进面板主题 `legend.position` 与顶层 `Patchwork`
+  注释主题（收集后的 guide-box 摆位）；`direction` 写进 guide 自身的 `direction`。
+- **`guide_custom` 兜底**：`legend={"custom": ...}`（或 `legend=guide_custom(...)`）
+  在面板上同时 `guides(fill = "none", __heatmap_custom__ = guide_custom(...))`，
+  因此自定义 / 组合 / 轨道图例不会被默认色标图例顶掉；它仍是既有 `GuideCustom`。
+- **轨道图例**：`heatmap_annotation(..., legend=..., name=...)` 的图例同样是
+  标准 `fill` 色标 guide（或 `guide_custom`），可被 `ggheatmap(annotation=...)`
+  与 `ggheatmap_list()` 的 `guides="collect"` 收集。
+- **改后的对象**：`ggheatmap()` / `ggheatmap_list()` 仍返回标准 `ggplot` /
+  `Patchwork`；`Patchwork + theme(legend.*)` 走既有注释主题；`Patchwork + guides(...)`
+  把图例设置下发给每个子图（组合层 `__add__` 的追加分支，嵌套组合递归），
+  收集后仍按结构去重。测试直接断言改后的标题 / 方位 / 隐藏效果。
+
+#### 5.7.2 `ggheatmap_list(guides=...)` 的追加选项
+
+stage 4 的 `None` / `"auto"` / `"collect"` / `"keep"` 保持原义；stage 5 追加选项
+dict（`ggheatmap_list()` 的返回仍是标准 `Patchwork`）：
+
+| 键 | 口径 |
+| --- | --- |
+| `mode` | `"collect"`（默认）/ `"auto"` / `"keep"`，写进 `wrap_plots(guides=)` |
+| `area` | `set_guide_area()` 的方位：`top-right` / `top-left` / `bottom-right` / `bottom-left` / `right` / `left` / `top` / `bottom`；要求 `mode` 为 `collect` |
+| `layout` | dict，键与 `ggcore.composition.set_guide_layout()` 一致：`guides_ncol` / `guides_byrow` / `guides_direction` / `legend_*` |
+| `guides_*` / `legend_*` | 直接写在 `guides` dict 顶层的快捷写法，等价于放进 `layout` |
+
+多图例二维排布全部复用 `ggcore.composition` 的 `guide_area()` / `set_guide_area()`
+/ `set_guide_layout()` / `guides="collect"`：`area` 调 `set_guide_area(plot, ...)`，
+`layout` 调 `set_guide_layout(plot, ...)`；组合层的 `ComposeError` 转成
+`HeatmapError`。多个子图共享同一 `legend.position` 时，合并后的顶层组合继承该方位
+（默认 `right`）。只拼注释同样支持。
+
+#### 5.7.3 参考图对拍口径与原因
+
+- **本 PR 不新增 Bioconductor / ComplexHeatmap 环境**（留给 stage 8 / SIL-1431）：
+  仓库 `pixi.lock` 没有 `r-complexheatmap` 及其 Bioconductor 依赖，新增会引入新
+  依赖与整份锁文件变更，超出 stage 5 的图例范围；stage 8 在本分支补参考环境后
+  统一出 T2 / T3 对拍数字。
+- 图例几何 / 像素证据改用**仓库现有 guide 夹具与上游快照用例**锚定：
+  `tests/fixtures/guide_r_reference.json`（R 4.5.3 / ggplot2 4.0.3 的
+  `theme_void` 离散图例尺寸）、`tests/test_guide.py`（`legend.key.size` = 1.2
+  lines = 0.6096 cm）与 `docs/cases/upstream-guides-legend-on-right/expected.svg`
+  / `docs/cases/guide-colourbar/expected.svg`（上游 guide 快照：键底框
+  `17.28pt × 17.28pt`、色条 `17.28pt × 86.40pt`）。
+
+#### 5.7.4 本阶段实测数字（`tests/test_heatmap_legend.py`）
+
+几何（`ShaperMetrics()`；`tests/test_heatmap_legend.py` 逐项断言）：
+
+- **R 夹具锚定**：3 水平离散（`4` / `6` / `8`、标题 `cyl`）在热图 `theme_void`
+  面板下实测图例宽 × 高 = `0.9755572973149733 cm × 2.3692185863774733 cm`；
+  R 夹具 `theme_void` 为 `0.979432891933029 cm × 2.38609900304414 cm`，偏差
+  `0.0038756 cm` / `0.0168804 cm`（均 ≤ 0.05 cm 容差）。
+- **key 尺寸**：`legend.key.size` 实测键框 `0.6096 cm × 0.6096 cm`（1.2 lines
+  = `17.28pt × 17.28pt`），与上游快照 `upstream-guides-legend-on-right` 的键底框
+  `width='17.28' height='17.28'` 逐值相等。
+- **横向图例**：`legend={"position": "top"}` 与 `direction="horizontal"` 实测
+  `3.980849637839493 cm × 0.6096 cm`，方向 `horizontal`。
+- **连续色标**：`breaks=(0, 4, 8, 11)`、`labels=(low, q1, q3, high)`、`nbin=32`
+  实测图例 `1.389836919710807 cm × 3.5884185863774733 cm`，色条
+  `0.6096 cm × 3.048 cm` = `17.28pt × 86.40pt`（与上游快照
+  `guide-colourbar` 的 `width='17.28' height='86.40'` 逐值相等），4 个刻度标签
+  逐项等于给定 labels。
+- **`guide_custom` 兜底**：1 cm 方块 + 标题 `Custom` 实测图例
+  `1.33697265625 cm × 1.5588 cm`；`legend={"custom": ...}` / `{"guide": ...}` /
+  裸 `guide_custom()` 三种写法都是 `GuideCustom`。
+- **轨道图例**：`heatmap_annotation(..., name="cat", legend={"position": "bottom",
+  "direction": "horizontal"})` 实测 `4.567669977466229 cm × 0.6096 cm`（标题
+  `Group` 覆盖 `name`）；`legend={"guide": guide_colourbar(nbin=32, title="Score"),
+  "position": "top"}` 落到 `GuideColourbar` + `horizontal`。
+- **多图例二维排布**：3 条列轨道 + `guides={"mode": "collect", "area": "right",
+  "layout": {"guides_ncol": 2, "guides_byrow": True, "guides_direction": "horizontal"}}`
+  实测 guide-box `2.3377203784960043 cm × 5.125042956621004 cm`（2 列 × 2 行）；
+  三个图例位置 / 尺寸逐项为 `(0.0, 2.755824370243531, 0.9755572973149733,
+  2.3692185863774733)`、`(1.3621630811810312, 2.755824370243531,
+  0.9755572973149733, 2.3692185863774733)`、`(0.0, 0.0, 0.9755572973149733,
+  2.3692185863774733)`。直接调用 `set_guide_area(set_guide_layout(...))` 得到同一组
+  数字；`wrap_plots(..., guide_area(), guides="collect")` 也能把两条轨道图例收进
+  guide area。
+- **主图例 + 轨道图例收集**：两张热图各带主图例 `main` 与轨道图例 `top0` / `top1`，
+  `guides={"mode": "collect", "area": "right", "layout": {"guides_ncol": 1,
+  "guides_direction": "vertical"}}` 收集到 3 条（`main` 去重成 1 条），guide-box 竖排
+  高 > 宽。
+
+像素（`gg4py.ggsave` PNG，`width=4 in, height=3 in`，轨道独立图 `height=2 in`；
+扫描只出现在图例里的颜色，断言包围盒与中心像素精确 RGB）：
+
+- **离散图例键**（`override_aes={"fill": "#123456"}`）：`784` 像素，包围盒
+  `x=261..276, y=90..140`，中心 `(18, 52, 86)`。
+- **热图 `guide_custom`**（`#ABCDEF` 方块）：`676` 像素，包围盒
+  `x=237..262, y=117..142`，中心 `(171, 205, 239)`。
+- **独立轨道图例**（`#654321`）：`784` 像素，包围盒 `x=261..276, y=54..104`，
+  中心 `(101, 67, 33)`；轨道自定义图例（`#ABCDEF`）`676` 像素，包围盒
+  `x=237..262, y=81..106`。
+- **热图里的轨道图例**（主图例关闭，`#654321`）：`784` 像素，包围盒
+  `x=261..276, y=90..140`，中心 `(101, 67, 33)`。
 
 ## 6. 分支与合并约束（强制）
 
@@ -508,7 +652,7 @@ width_pt = text_width_cm(label, label_size, default_metrics()) * 72.0 / 2.54
 | 2 | SIL-1432 | 单热图核心（色标、标题、标签、顺序、尺寸、subset、树、切分与 gap）；已实现 `ggheatmap()` / `color_ramp2()` |
 | 3 | SIL-1430 | 注释轨道族（13 种类型、`AnnotationTrack` 契约、对齐与图例收集）；已实现 `heatmap_annotation()` |
 | 4 | SIL-1425 | 多热图拼接与行对齐（横 / 纵拼接、只拼注释、尺寸权重）；已实现 `ggheatmap_list()` |
-| 5 | SIL-1426 | 图例与 guide 布局 |
+| 5 | SIL-1426 | 图例与 guide 布局；已实现 `ggheatmap(legend=...)` 非 bool、`AnnotationTrack(legend=/name=)` 与 `ggheatmap_list(guides=...)` 选项 |
 | 6 | SIL-1429 | 图层期装饰 |
 | 7 | SIL-1427 | 计算 helper 与默认聚类接入 |
 | 8 | SIL-1431 | 验收与汇总（对拍、双端、IR 预算、示例文档） |

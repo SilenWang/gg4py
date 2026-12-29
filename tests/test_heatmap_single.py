@@ -353,8 +353,14 @@ def test_stage_gated_parameters_point_at_their_issues() -> None:
     # stage 3（SIL-1430）已实现 annotation：非轨道输入报 HeatmapError。
     with pytest.raises(HeatmapError, match="AnnotationTrack"):
         build_heatmap(MATRIX, annotation=object(), cluster_rows=False, cluster_columns=False)
-    with pytest.raises(NotImplementedError, match="SIL-1426"):
-        build_heatmap(MATRIX, legend="right", cluster_rows=False, cluster_columns=False)
+    # stage 5（SIL-1426）已实现图例非 bool 形态：方位 / Guide / 选项 dict 见
+    # tests/test_heatmap_legend.py。
+    assert (
+        build_heatmap(
+            MATRIX, legend="right", cluster_rows=False, cluster_columns=False
+        ).legend_position
+        == "right"
+    )
     with pytest.raises(HeatmapError, match="不认识的参数"):
         build_heatmap(MATRIX, cluster_rows=False, cluster_columns=False, typo=True)
 
