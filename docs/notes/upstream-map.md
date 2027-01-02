@@ -61,6 +61,7 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 | `ggcore.layout` | — | `LayoutResult` / `assemble_table()` / `tessellate()` | 已实现 | SIL-1215 建立的布局骨架；SIL-1209 §2 的「布局只返回坐标表」契约，见 `docs/notes/layout.md` |
 | `ggcore.layout.tree` | —（扩展包 `ggraph` / `dendextend` 的树布局语义） | `layout_tree()`（矩形 / 圆形 / 斜向三投影） | 已实现 | SIL-1216：叶序与 R `hclust$order` 34/34 逐位一致，矩形段 ≤0.1 pt；`tests/test_layout_tree.py` |
 | `ggcore.layout.heatmap` | —（扩展包 `pheatmap`） | `layout_heatmap()`（行列聚类顺序 + 切分 + 注释轨道） | 已实现 | SIL-1220：`cutree()` / `find_gaps()` 与 R 4.5.3 夹具逐位一致，tile 矩形 ≤0.1 pt；`tests/test_layout_heatmap.py` |
+| `ggcore.cluster` | R `stats::dist` / `stats::hclust` / `stats::cutree` / `stats::kmeans` | `dist()`（六种 metric）/ `hclust()`（八种 method）/ `kmeans()`；`cutree` 仍由 `ggcore.layout.heatmap` 提供 | 部分实现 | SIL-1427：`dist` / `hclust` 的 metric、method、NA 缩放与 tie-break 对齐 R 4.5.3（`tests/fixtures/cluster_parity.json` + `tests/test_cluster.py`）；缺口：`kmeans()` 是确定性 Lloyd + k-means++（seed 固定），不复刻 R 的 Hartigan-Wong / R RNG 初始化，分离良好数据上只对拍分区 / 中心；口径见 `docs/notes/heatmap.md` §5.9 |
 | `ggcore.layout.sankey` | —（扩展包 `ggalluvial` / `ggsankey` / `networkD3` 的桑基语义） | `sankey_layout()` / `alluvial_layout()` / `barycenter_order()` / `link_crossings()` | 已实现 | SIL-1224：最长路径分层 + 重心排序（并列按 (重心值, 输入索引)）+ 全局 ky 的流量带离散；6 例见 `examples/sil1209/sankey.py`，口径 `docs/notes/layout.md` §14。缺口：T2（r-ggalluvial）参考图未接入（`r-ggalluvial` 不在 `refs-ext-layout` 的 8 个包清单），当前 T3 |
 | `ggcore.layout.treemap` | —（扩展包 `treemapify` 2.5.x 的 squarified 布局） | `treemapify()` / `squarify()`（降序 + 稳定排序、`worst_ar()` 选 k） | 已实现 | SIL-1217：逐条移植 `treemapify::treemap_squarified()` / `tile_row()` / `tile_column()`；5 例（行 101/102/103/104/134，104 为 SIL-1227 的交互首帧）面积误差 ≤0.5%、嵌套与 padding 见 `docs/notes/layout.md` §2，`tests/test_layout_treemap.py` 24 条。T3：treemapify 2.5.6 坐标最大偏差 ≤8.9e-16 只作补证，参考 PNG 未过 2%（§2.4 / §8.3） |
 | `ggcore.layout.chord` | circlize 的 `chordDiagram()` / `circos.link()` / `circos.initialize()` / `circos.trackPlotRegion()` 语义 | `chord_layout()` / `circular_layout()` / `circular_points()` / `circular_rect()` / `circular_axis()` / `link_ribbons()` / `ribbon_deviation()` | 已实现 | SIL-1222：行 27–36 共 10 例；扇区 / 流量宽度按 circlize 口径，ribbon 走 `tessellate()`（偏差 ≤0.15 pt），标签不压弧；T2（r-circlize 扇区角 / 流量宽度）已接入（SIL-1240 的 `refs-ext-geom-circlize`，偏差 0.000°），ribbon 形状走 T3，口径见 `docs/notes/layout.md` §15 |
@@ -270,3 +271,18 @@ Python 模块，反之亦然；反过来，标着 `—` 的模块是上游没有
 7. **表头固定**：状态列必须叫「状态」，第一列必须叫「Python 模块」。旧的
    「Python 模块（计划）」写法是漂移的源头（它暗示整表都可以先占位），门禁拒绝
    带「计划」的表头。
+
+## 复杂热图高层 helper（SIL-1428–1431）
+
+`gg4py.heatmap` 是**惰性子命名空间**（不进 `gg4py.__all__`），不在 `src/ggcore`
+的反向门禁范围内；它把 ComplexHeatmap 的视觉 / 功能面投影到标准
+`ggplot` / `Patchwork`，不复刻 grid 实现。入口与验收见
+`docs/notes/heatmap.md` / `docs/notes/heatmap-acceptance.md`。
+
+| 入口 | 上游参考（ComplexHeatmap 2.26.1 / R stats 4.5.3） | 状态 | 依据 / 缺口 |
+| --- | --- | --- | --- |
+| `gg4py.heatmap.ggheatmap` | `Heatmap()`：矩阵 / 色标 / 标签 / 顺序 / 尺寸 / 树 / `row_split` / `column_split` / 图例 / 装饰 | 已实现 | SIL-1432–1431：单热图、注释、拼接、图例、装饰、默认聚类；R 对拍 6 条 T2（本体 / 顺序 / 切分）见 `heatmap-acceptance.md` §3 |
+| `gg4py.heatmap.heatmap_annotation` | `HeatmapAnnotation()` / `anno_*()`：simple / points / lines / barplot / boxplot / histogram / density / text / numeric / image / block / empty / summary | 已实现 | SIL-1430：13 种轨道 + `AnnotationTrack` 契约；simple 几何 / RGB 逐格一致，整套注释版面 / summary 语义记 T3，见 §7 |
+| `gg4py.heatmap.ggheatmap_list` | `HeatmapList` / `+`：横 / 纵拼接、行对齐、只拼注释、尺寸权重 | 已实现 | SIL-1425：共享行框架 / `Patchwork`；R `list-two` 行对齐 Δ0.0000 pt、整套外圈边距记 T3 |
+| `gg4py.heatmap.color_ramp2` | `circlize::colorRamp2()`（ComplexHeatmap 依赖） | 已实现 | 连续色标锚点 / Lab 插值；R 本体 PNG 0.0000% 对拍 |
+| `gg4py.heatmap.dist` / `hclust` / `kmeans` / `cutree` | `stats::dist` / `stats::hclust` / `stats::kmeans` / `stats::cutree` | 部分实现 | SIL-1427：`dist` 6 metric / `hclust` 8 method / `cutree(k/h)` 与 R 4.5.3 逐位一致；`kmeans` 是确定性 Lloyd + k-means++（seed=0），只对拍分离良好数据的分区 / 中心，不复刻 R Hartigan-Wong / RNG；口径见 `docs/notes/heatmap.md` §5.9 |

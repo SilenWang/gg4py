@@ -233,6 +233,22 @@ class GuideLayout:
         )
 
 
+def _apply_guides_to_plot(item: Any, guides_entry: Any) -> Any:
+    """把 `Guides` 作用到组合里的每个子图（嵌套 `Patchwork` 递归）。"""
+    if isinstance(item, Patchwork):
+        return replace(
+            item,
+            plots=tuple(_apply_guides_to_plot(child, guides_entry) for child in item.plots),
+        )
+    if isinstance(item, (Spacer, GuideArea)):
+        return item
+    try:
+        updated = item + guides_entry
+    except TypeError:
+        return item
+    return item if updated is NotImplemented else updated
+
+
 @dataclass(frozen=True)
 class Patchwork:
     """patchwork 对象：子图（`ggplot` / `Patchwork` / `Spacer`）+ 网格设置。"""
@@ -277,6 +293,15 @@ class Patchwork:
         if isinstance(other, Theme):
             base = self.annotation_theme or Theme()
             return replace(self, annotation_theme=merge_theme(base, other))
+        from ggcore.components import Guides
+
+        if isinstance(other, Guides):
+            # `Patchwork + guides(...)`：把图例设置下发给每个子图（嵌套组合
+            # 递归），不新增组合层字段；`guides="collect"` 仍按子图重建收集。
+            return replace(
+                self,
+                plots=tuple(_apply_guides_to_plot(item, other) for item in self.plots),
+            )
         if is_composable(other):
             return replace(self, plots=(*self.plots, other))
         return NotImplemented

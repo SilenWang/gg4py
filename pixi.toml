@@ -155,6 +155,34 @@ solve-group = "refs-ext-geom-ggpattern"
 [environments.refs-ext-geom-ggpattern.dependencies]
 r-ggpattern = ">=1.3.1,<2"
 
+# ---------------------------------------------------------------------------
+# SIL-1431 · stage 8：ComplexHeatmap 参考实现环境。
+#
+# 与本仓 refs / refs-ext-* 同一套隔离规则：只在出复杂热图参考产物时用，不带进
+# dev / prod / refs。`bioconductor-complexheatmap` 2.26.1 是 bioconda 当前唯一
+# 支持 r-base 4.5 的版本；R 4.5.* 与 refs / refs-ext-layout 同 pin，参考图版面
+# 口径一致。跑法：`pixi run -e refs-ext-heatmap refs:ext-heatmap`。
+# ---------------------------------------------------------------------------
+[feature.refs-ext-heatmap]
+# ComplexHeatmap 只发布在 bioconda（conda-forge 没有 r-complexheatmap /
+# bioconductor-complexheatmap）；这个 feature 局部加 channel，不污染其它环境。
+channels = ["conda-forge", "bioconda"]
+
+[feature.refs-ext-heatmap.tasks]
+# SIL-1431：复杂热图 stage 8 的 ComplexHeatmap 2.26.1 参考产物（几何夹具 +
+# PNG 参考图）。
+"refs:ext-heatmap" = "LC_ALL=C.UTF-8 LANG=C.UTF-8 Rscript tools/refs/heatmap_complex_ref.R"
+
+[feature.refs-ext-heatmap.dependencies]
+"r-base" = "4.5.*"
+# 与 refs / refs-ext-layout 同一 pin：参考图口径（svglite / 字体 / 版面）一致。
+r-svglite = ">=2.2,<3"
+bioconductor-complexheatmap = "==2.26.1"
+
+[environments.refs-ext-heatmap]
+features = ["refs-ext-heatmap"]
+solve-group = "refs-ext-heatmap"
+
 [dependencies]
 python = "3.12.*"
 nodejs = "22.*"
@@ -347,6 +375,21 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 # 各 `plot.py` 的 docstring），所以任务名必须与目录名一一对应——`docs:links`
 # 会核对这层对应关系，新增示例时在这里加一行。
 "examples:heatmap" = "PYTHONPATH=src python examples/heatmap/plot.py"
+# SIL-1431：复杂热图四组示例（单热图 / 13 轨道 / 多热图横拼 / 只拼注释）。
+# `:check` 守每条 IR ≤ 512 KiB 且 PNG/SVG 两次渲染逐字节相同。
+"examples:heatmap:complex" = "PYTHONPATH=src python examples/heatmap/complex.py"
+"examples:heatmap:complex:check" = "PYTHONPATH=src python examples/heatmap/complex.py --check"
+# SIL-1431：与 R ComplexHeatmap 2.26.1 的几何 + 像素对拍（夹具 / 参考图入库，
+# CI 不装 R）。
+"examples:heatmap:parity" = "PYTHONPATH=src python tools/refs/heatmap_parity.py"
+"examples:heatmap:parity:check" = "PYTHONPATH=src python tools/refs/heatmap_parity.py --check"
+# --- SIL-1752 · gg4py.upset / gg4py.sankey 高层 helper 示例 -------------------
+# 确定性数据；`:check` 断言 UpSet 计数 / 柱高 / 点阵 / 集合大小条，以及
+# Sankey / Alluvial 节点高 / 带宽比例 / 端口 / IR ≤ 512 KiB 与构建确定性。
+"examples:upset" = "PYTHONPATH=src python examples/upset/plot.py"
+"examples:upset:check" = "PYTHONPATH=src python examples/upset/plot.py --check"
+"examples:sankey" = "PYTHONPATH=src python examples/sankey/plot.py"
+"examples:sankey:check" = "PYTHONPATH=src python examples/sankey/plot.py --check"
 "examples:bump-chart" = "PYTHONPATH=src python examples/bump-chart/plot.py"
 "examples:circular-barplot" = "PYTHONPATH=src python examples/circular-barplot/plot.py"
 "examples:mirrored-density" = "PYTHONPATH=src python examples/mirrored-density/plot.py"
@@ -635,6 +678,9 @@ r-quantreg = ">=6.1,<7"
 "refs:tree" = "LC_ALL=C.UTF-8 LANG=C.UTF-8 Rscript tools/refs/tree_ref.R"
 # SIL-1220：聚类热图的 cutree(k / h) + pheatmap 缝隙夹具（base R，不装 pheatmap）。
 "refs:heatmap" = "LC_ALL=C.UTF-8 LANG=C.UTF-8 Rscript tools/refs/heatmap_ref.R"
+# SIL-1427：计算 helper 的对拍夹具（dist 六种 metric / hclust 八种 method /
+# kmeans 分离数据分区；base R，不装扩展包）。
+"refs:cluster" = "LC_ALL=C.UTF-8 LANG=C.UTF-8 Rscript tools/refs/cluster_ref.R"
 # SIL-871：`facet_wrap(strip.position = "bottom"/"left"/"right")` 的 3 条参考图。
 # 只**新增**这三条（不重写历史 expected.svg）。
 "refs:wrap-strip-cases" = "LC_ALL=C.UTF-8 LANG=C.UTF-8 Rscript tools/refs/wrap_strip_cases_ref.R"
@@ -805,6 +851,10 @@ bench = "pytest benchmarks -q --benchmark-autosave"
 # 之外，把 `docs/cases/*/plot.py` 全部在两端各跑一遍，逐条比 IR 的 sha256。
 # 两端都走 `ggcore.metrics.fallback.TableMetrics`（浏览器里没有 skia / HarfBuzz）。
 "gate:pyodide" = { cmd = "python tools/gates/check_pyodide_ir.py", depends-on = ["spike:e1:assets"] }
+# SIL-1431：复杂热图同源 CPython / Pyodide → IR 逐字节一致（四组：单图 /
+# 13 轨道 / 横拼 / 只拼注释）。`:selftest` 注入一位差异，门禁必须红。
+"gate:pyodide:heatmap" = { cmd = "PYTHONPATH=src python tools/gates/check_heatmap_pyodide.py", depends-on = ["spike:e1:assets"] }
+"gate:pyodide:heatmap:selftest" = { cmd = "PYTHONPATH=src python tools/gates/check_heatmap_pyodide.py --expect-diff", depends-on = ["spike:e1:assets"] }
 # 负向对照：让 Pyodide 侧故意差 1 个比特，门禁必须判红才说明它真的在看字节。
 # 负向对照覆盖两个相位：冒烟翻一个字节、全量相位翻一条 case 的摘要，两者都必须红。
 "gate:pyodide:selftest" = { cmd = "python tools/gates/check_pyodide_ir.py --expect-diff", depends-on = ["spike:e1:assets"] }
@@ -870,6 +920,13 @@ check = { depends-on = [
   "examples:sil1209:tree:check",
   # SIL-1220：聚类热图的 IR 预算 + 轨道/tile 边界 ≤ 0.1 pt（cutree 在 pytest 里）。
   "examples:sil1209:heatmap:check",
+  # SIL-1431：复杂热图四组示例的 IR 预算 / 逐字节确定性 + R ComplexHeatmap
+  # 2.26.1 对拍（夹具与参考图入库，CI 不装 R）。
+  "examples:heatmap:complex:check",
+  "examples:heatmap:parity:check",
+  # SIL-1752：gg4py.upset / gg4py.sankey 高层入口示例的计数 / 几何 / IR 预算。
+  "examples:upset:check",
+  "examples:sankey:check",
   # SIL-1218：8 张圆装箱示例的 IR ≤ 512 KiB + 包含 / 不重叠 / 半径比三断言。
   # 性能门槛不在这里（`bench:layout-pack`）：那是随机器抖动的数字，不进 CI。
   "examples:sil1209:pack:check",
