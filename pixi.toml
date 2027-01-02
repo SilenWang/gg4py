@@ -383,6 +383,13 @@ ggsave = "PYTHONPATH=src python -m ggskia.cli.ggsave"
 # CI 不装 R）。
 "examples:heatmap:parity" = "PYTHONPATH=src python tools/refs/heatmap_parity.py"
 "examples:heatmap:parity:check" = "PYTHONPATH=src python tools/refs/heatmap_parity.py --check"
+# --- SIL-1752 · gg4py.upset / gg4py.sankey 高层 helper 示例 -------------------
+# 确定性数据；`:check` 断言 UpSet 计数 / 柱高 / 点阵 / 集合大小条，以及
+# Sankey / Alluvial 节点高 / 带宽比例 / 端口 / IR ≤ 512 KiB 与构建确定性。
+"examples:upset" = "PYTHONPATH=src python examples/upset/plot.py"
+"examples:upset:check" = "PYTHONPATH=src python examples/upset/plot.py --check"
+"examples:sankey" = "PYTHONPATH=src python examples/sankey/plot.py"
+"examples:sankey:check" = "PYTHONPATH=src python examples/sankey/plot.py --check"
 "examples:bump-chart" = "PYTHONPATH=src python examples/bump-chart/plot.py"
 "examples:circular-barplot" = "PYTHONPATH=src python examples/circular-barplot/plot.py"
 "examples:mirrored-density" = "PYTHONPATH=src python examples/mirrored-density/plot.py"
@@ -917,6 +924,9 @@ check = { depends-on = [
   # 2.26.1 对拍（夹具与参考图入库，CI 不装 R）。
   "examples:heatmap:complex:check",
   "examples:heatmap:parity:check",
+  # SIL-1752：gg4py.upset / gg4py.sankey 高层入口示例的计数 / 几何 / IR 预算。
+  "examples:upset:check",
+  "examples:sankey:check",
   # SIL-1218：8 张圆装箱示例的 IR ≤ 512 KiB + 包含 / 不重叠 / 半径比三断言。
   # 性能门槛不在这里（`bench:layout-pack`）：那是随机器抖动的数字，不进 CI。
   "examples:sil1209:pack:check",
