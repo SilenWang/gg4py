@@ -80,7 +80,7 @@ pixi run examples:upset:check    # 计数 / 柱高 / 点阵 / 连接线 / 集合
 pixi run test -- tests/test_upset.py
 ```
 
-2026-01-02 本机实测（`pixi run examples:upset:check`）：
+2027-01-02 本机实测（`pixi run examples:upset:check`）：
 
 - 4 集合：13 个非空交集，总频次 504，实心点 26，连接线 9，集合大小条 4，
   单图 IR 2958 B（预算 512 KiB）；

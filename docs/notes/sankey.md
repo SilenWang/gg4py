@@ -87,7 +87,7 @@ pixi run examples:sankey:check    # 节点 / 带宽比例 / 端口 / 多边形 /
 pixi run test -- tests/test_sankey.py
 ```
 
-2026-01-02 本机实测（`pixi run examples:sankey:check`）：
+2027-01-02 本机实测（`pixi run examples:sankey:check`）：
 
 - 桑基（能源三阶段）：3 层、8 节点、12 链路；带宽 / 值 = 0.006400（每个链路
   `thickness == value × ky`，逐位相等）；节点高度 = 节点值 × `ky`；出边 x0 在
